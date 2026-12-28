@@ -57,9 +57,9 @@ Bronze is loaded by Python. Silver and Gold are dbt models, run once per deliver
 
 | Strategy | Progress marker | Consumers read | Vulnerable to |
 |---|---|---|---|
-| `baseline` | Delivery is in Bronze | The tables dbt writes to | F01, F03, F04 |
-| `arrival-order` | Delivery is in Bronze | The tables dbt writes to | F02, and all of the above |
-| `resilient` | Delivery is part of a publication | `published` | None of the cases tested |
+| `baseline` | Delivery is in Bronze | The tables dbt writes to | F01, F03, F04, F05 |
+| `arrival-order` | Delivery is in Bronze | The tables dbt writes to | F02, F06, and all of the above |
+| `resilient` | Delivery is part of a publication | `published` | An undeclared change of meaning (F05), a batch that never arrives (F03) |
 
 `baseline` and `arrival-order` are experimental controls.
 
@@ -82,9 +82,11 @@ inconsistent, which is why consumers do not read it.
 ```mermaid
 stateDiagram-v2
     [*] --> accepted: contract holds
-    [*] --> rejected: contract broken
-    [*] --> unverifiable: no usable manifest
+    [*] --> rejected: contract or schema broken
+    [*] --> unverifiable: no usable manifest, or unknown schema version
     accepted --> transformed: dbt models and tests pass
+    accepted --> suspect: dbt tests fail
+    suspect --> transformed: orders rebuilt from history, tests pass
     transformed --> published: nothing is blocking
     rejected --> [*]: superseded by a valid resend
     unverifiable --> [*]: superseded by a valid resend
@@ -93,7 +95,8 @@ stateDiagram-v2
 - **Visible:** a state becomes visible when the publication transaction commits, and not before.
 - **Published:** the content of `published`, described by the latest row of `control.publications`.
 - **Blocking:** a publication is withheld while any delivery is accepted but not transformed, or is
-  refused without a later copy of its batch having been transformed. A batch that is announced and
+  refused without a later copy of its batch having been transformed. A `suspect` delivery is accepted and not
+  transformed, so it blocks too. A batch that is announced and
   missing does not block; it raises an alert.
 - **Resuming:** run the pipeline again. Published deliveries are skipped, and the others continue
   from their last committed step.
@@ -139,8 +142,8 @@ outcome explicitly.
 is classified as `missing`, `unexpected`, `wrong_multiplicity` or `wrong_content`.
 
 **Execution and integrity are separate statuses.** `execution_status` says whether the pipeline
-finished, and `integrity_status` whether the state is right. If execution fails, integrity is
-`not_evaluated`.
+finished, and `integrity_status` whether the state is right. If execution fails in a way that the
+experiment did not plan, integrity is `not_evaluated`.
 
 **The resilient strategy recomputes instead of accumulating.** Event versions are added by set
 difference over their full content, and affected orders are recomputed from their history. Doing it
@@ -185,7 +188,20 @@ from its database alone.
 **The orchestrator stays outside.** The core does not know Dagster, and a test runs it with Dagster
 made impossible to import.
 
-**Scenarios are Python, not YAML.** Six scenarios do not justify a file format and a parser. There
+**A state that failed its tests is rebuilt, not merged into.** An incremental model adds to what is there. If
+that is damaged, more merging cannot repair it, so the next attempt recomputes `orders` from the event
+history. The trigger is a failed dbt test, which any pipeline could have. The oracle plays no part in it.
+
+**A broken schema and an unknown one are different verdicts.** A file that contradicts its declared version is
+`rejected`. A file of a version that nobody here knows is `unverifiable`: it may be perfect.
+
+**Some failures are results.** A pipeline that stops because of a missing column did what the hypothesis says.
+Only errors about data count as such. If the lab itself fails, the run is a failure and its data is not judged.
+
+**The report is computed in Python, and drawn in the browser.** Two implementations of a verdict would
+eventually disagree. The [Explorer](explorer.md) has no framework, no server and no database.
+
+**Scenarios are Python, not YAML.** Eight scenarios do not justify a file format and a parser. There
 is therefore no top-level `scenarios/` directory.
 
 **No product entity.** No rule or indicator needs one yet.

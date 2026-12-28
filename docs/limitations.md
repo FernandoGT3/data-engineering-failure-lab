@@ -1,0 +1,39 @@
+# Known limitations
+
+This is an experimental laboratory. It has never processed production data, and is not validated as
+infrastructure.
+
+## Scope
+
+- One writer per run, on one machine. Several experiments can run at once, but the results say nothing about
+  concurrent writers to one database, distributed systems or exactly-once delivery.
+- Verified on Linux with Python 3.12 only. Interruptions use POSIX signals, so Windows is not supported.
+- The lab runs from a source checkout, not from an installed wheel.
+- All data is synthetic: one domain, one event type, small volumes.
+
+## The resilient strategy
+
+- It withstood most of the cases tested here. That is not a general guarantee.
+- It is **defeated** by a change of meaning that the producer does not declare ([F05](incidents/F05-schema-drift.md)).
+- It cannot bring back a batch that never arrives ([F03](incidents/F03-partial-delivery.md)). It reports it.
+- Atomic publication works because data and checkpoint share one database.
+- A refused batch holds back all publications until a valid copy arrives.
+- It trusts the manifest and the calendar. What the producer leaves out of them goes unseen.
+- Quarantined events have no resolution workflow.
+- Every publication copies the consumer tables, and the quarantine is recomputed from the full history. Both
+  are fine at laboratory scale only.
+
+## Measurements
+
+- Durations are single measurements on one machine. They are not benchmarks and not recovery objectives.
+- Arrival times come from a simulated clock.
+- A test that found nothing says something about these incidents and these tests, not about dbt.
+
+## Evidence
+
+- Traces and timelines are reconstructed from a journal, not observed live.
+- If an attempt dies unobserved, the moment of its death is unknown, and is shown as unknown.
+- A run records the first 50 divergences in full, and only counts the others.
+
+More in each incident's document, and in [concurrency](concurrency.md#limitations),
+[orchestration](orchestration.md#limitations) and [the Explorer](explorer.md#limitations).

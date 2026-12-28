@@ -1,5 +1,7 @@
 # History, logs, metrics and traces
 
+For a visual view of the same evidence, see the [Explorer](explorer.md).
+
 Everything on this page is derived from what a run leaves in its directory. There is no index and no
 collector. Nothing here takes part in recovery, and nothing is sent anywhere.
 

@@ -4,7 +4,7 @@
 uv run failure-lab evaluate
 ```
 
-This runs every variant of every incident with every relevant strategy, 37 experiments, and saves the
+This runs every variant of every incident with every relevant strategy, 60 experiments, and saves the
 table to `artifacts/evaluations/<id>/`.
 
 ## Criteria
@@ -30,9 +30,12 @@ baseline can recover *and* have exposed an inconsistent state.
 
 ## Results
 
-Seed 42, 20 orders, 5 batches. All 37 results matched the hypotheses in `scenarios.py`. The 18
-resilient experiments are left out of this table: consumers never saw an inconsistent state, and the
-final state was correct in all but one, where a batch never arrives.
+Seed 42, 20 orders, 5 batches. All 60 results matched the hypotheses in `scenarios.py`, which include
+cases where the resilient strategy is expected to end up wrong. Its 28 experiments are left out of this
+table. Two of them did end up wrong: a batch that never arrives, and an undeclared change of meaning. Only
+in the second one did consumers see an inconsistent state.
+
+[The Explorer](explorer.md) shows all of them, with the raw data behind each cell.
 
 | Incident | Case | Control | Consumers saw | Final state | Conventional dbt tests | Domain dbt tests |
 |---|---|---|---|---|---|---|
@@ -52,6 +55,22 @@ final state was correct in all but one, where a batch never arrives.
 | F04 | `after-bronze`, three times in a row | baseline | inconsistent | violated | – | as for once |
 | F03 | `missing-delivery`, arrives after its deadline | baseline | consistent | conformant | – | `has_contiguous_sequences` before it arrives |
 | F03 | `missing-delivery`, never arrives | baseline | consistent, incomplete | violated | – | `has_contiguous_sequences` |
+| F05 | `optional-field` | baseline | consistent | conformant | – | – |
+| F05 | `undeclared-field` | baseline | inconsistent | violated | only after the resend: `unique` | – |
+| F05 | `removed-field`, `renamed-field` | baseline | consistent, 1 behind | violated | – | – |
+| F05 | `changed-type`, `unsupported-version`, `changed-meaning` | baseline | inconsistent | violated | only after the resend: `unique` | – |
+| F06 | all three keys | baseline | consistent | conformant | – | – |
+| F06 | `last-event` | arrival-order | inconsistent | violated | `unique` | `holds_latest_sequence` |
+| F06 | `order-date-merge` | arrival-order | inconsistent | violated | `unique` | `covers_every_order` |
+| F06 | `order-date-replace` | arrival-order | inconsistent | violated | – | `covers_every_order` |
+
+With `removed-field` and `renamed-field` the pipeline stopped with an error, as hypothesised. That is a
+failure somebody notices.
+
+### Earlier results
+
+The 37 experiments of phase 3 were repeated in phase 4. Their identifiers, states, verdicts, file hashes and
+detections are identical. The new test `covers_every_order` runs in them too, and reported nothing.
 
 The 31 experiments of phase 2 were repeated in phase 3. Their identifiers, visible states,
 divergences, verdicts and file hashes are identical. Two entries about detection changed:
@@ -63,14 +82,15 @@ divergences, verdicts and file hashes are identical. Two entries about detection
 
 ## What dbt tests can and cannot see
 
-All tests in this section were executed, 15 per control and observation. The controls do not run them
+All tests in this section were executed, 16 per control and observation. The controls do not run them
 as part of their pipelines: the lab runs them on a copy of the database to see what they *would* have
 said. The resilient pipeline does run its tests, as a gate before each publication.
 
 | Kind | Tests | Failed for |
 |---|---|---|
+| Unit (dbt) | One per incremental model, on a few rows | Nothing: the SQL was never wrong |
 | Conventional (shipped with dbt) | `unique`, `not_null`, `accepted_values`, `relationships` | Duplicates, and nothing else |
-| Domain (written for this project) | `contains_every_bronze_event`, `matches_orders`, `holds_latest_sequence`, `has_contiguous_sequences` | Lost deliveries, layers that disagree, overwritten states, gaps |
+| Domain (written for this project) | `contains_every_bronze_event`, `covers_every_order`, `matches_orders`, `holds_latest_sequence`, `has_contiguous_sequences` | Lost deliveries, lost orders, layers that disagree, overwritten states, gaps |
 
 - **`unique` earns its place.** It catches F01 in full, even when revenue is unaffected.
 - **`not_null`, `accepted_values` and `relationships` never failed.** These incidents produce rows
@@ -80,6 +100,9 @@ said. The resilient pipeline does run its tests, as a gate before each publicati
   resend, not the damaged delivery.
 - **No test sees `altered` before the resend.** A plausible but wrong amount can only be detected by
   comparing with something outside the pipeline, here the hash declared by the producer.
+- **No test sees F05 before the resend either.** A wrong unit is a valid number.
+- **For F06, the kind of test decides.** Unit tests see nothing, `unique` sees repetitions, and only
+  `covers_every_order` sees orders that are gone ([details](incidents/F06-wrong-update-key.md#results)).
 - `matches_orders` does not fail for F01: Gold faithfully summarizes duplicated orders. Agreement
   between layers does not mean that they are right.
 
@@ -90,8 +113,8 @@ including checks against external data, that were not tried.
 
 | Verification | Effect | Available outside a laboratory? |
 |---|---|---|
-| Manifest and file hashes | Blocks: the delivery is refused, publications wait | Yes |
-| dbt tests of the resilient models | Block: the state is never published | Yes |
+| Manifest, file hashes and schema version | Block: the delivery is refused, publications wait | Yes |
+| dbt tests of the resilient models | Block: the state is never published, and the next attempt rebuilds it | Yes |
 | Accepted but untransformed delivery | Blocks publications | Yes |
 | Gap in an order's sequence | Informs: gaps are normal while events are late | Yes |
 | Calendar: late or missing batch | Informs | Yes |

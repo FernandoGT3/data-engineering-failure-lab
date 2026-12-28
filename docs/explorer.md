@@ -1,0 +1,86 @@
+# Failure Lab Explorer
+
+The Explorer shows what past runs left behind. Dagster answers "what ran, and did it finish?". The Explorer
+answers "what did consumers see, who noticed, and is it right now?".
+
+![Two strategies in the same incident](images/explorer-compare-light.png)
+
+## Build it
+
+```bash
+uv run failure-lab report
+uv run failure-lab report --run-id <run_id> --run-id <run_id> --output reports/selected
+uv run failure-lab demo
+```
+
+`report` covers every run in `artifacts/`, or the ones you name. `demo` first runs every incident with every
+strategy, which takes a few minutes, and reports only those runs. Both print the address of a page. Open it
+in a browser: it needs no server and no network.
+
+## Views
+
+| View | Question |
+|---|---|
+| Overview | How did all of it end? |
+| Incidents | What is this incident, and which experiments are about it? |
+| Compare | What did each strategy do with the same data and the same fault? |
+| Timeline | What happened, in which attempt, and how well is each moment known? |
+| Data state | Which rows are missing, unexpected, repeated or wrong? |
+| Detection | Which check would have noticed, and when? |
+| Runs | Everything, with filters by incident, strategy, status, date, volume and more |
+
+Filters are part of the address, so any selection can be bookmarked.
+
+## How to read it
+
+| Sign | A state that consumers saw |
+|---|---|
+| `=` | Correct and current |
+| `−2` | Correct, but two deliveries old |
+| `≠` | Wrong: it was never the right state at any moment |
+| `?` | Not evaluated |
+
+- **A run without a result is never counted as a success.** Waiting, running, interrupted and unreadable runs
+  are shown with what is known about them, as a snapshot.
+- **Runs that differ in more than the strategy are marked as not comparable,** and their revenue is not
+  drawn in one chart.
+- **Timelines are reconstructed.** The end of a step was recorded when it happened. Its start is inferred
+  from the entry before it. If a process died, the hatched part is the time between its last sign of life
+  and the moment somebody noticed.
+- **A pruned run keeps its verdict.** The views say which tables are gone.
+
+## Where the numbers come from
+
+```mermaid
+flowchart LR
+    R[result.json<br/>progress.json<br/>journal.jsonl] --> P[report.py] --> D[data/*.js<br/>data/*.json] --> V[HTML, CSS and JavaScript]
+```
+
+`report.py` is the only place that interprets evidence. It repeats no verdict of the oracle and no rule of the
+recovery: it copies and classifies what the runs recorded. It never opens a run's database, because another
+process may be writing to it. The pages only draw.
+
+Each data page lists the files it was made from with their SHA-256, so any figure can be traced back. The
+data has its own `report_schema_version`.
+
+The Explorer is not a source of truth. It is a copy, made at the time shown on every page.
+
+## Why there is no framework
+
+There are seven pages of tables and bars, and no state beyond the address. Plain HTML, CSS and JavaScript
+need no build step and no dependency to keep up to date. The data is loaded as scripts because browsers do
+not let a page opened from disk fetch files.
+
+## Tests
+
+`tests/test_report.py` compares the report with the raw artifacts. `tests/test_explorer.py` opens the pages in
+headless Chrome and compares what they show with the same artifacts. It is skipped if Chrome is not
+installed, except on CI, where that is an error.
+
+## Limitations
+
+- It does not update itself. Build the report again after new runs.
+- Every run in the report is listed on one page. It was used with 108 runs, not with thousands.
+- Checked in Chrome only.
+- Error messages are part of the report. Paths to the repository and to the home directory are removed from
+  them, but read a report before you share it.
