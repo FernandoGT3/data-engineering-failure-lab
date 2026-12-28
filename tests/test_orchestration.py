@@ -180,8 +180,21 @@ def test_a_control_that_ends_up_wrong_is_a_successful_experiment(tmp_path, insta
     assert _checks(instance, run_id) == {
         "matches_ground_truth": (False, "WARN"),
         "announced_batches_arrived": (True, "WARN"),
+        "events_do_not_conflict": (True, "WARN"),
         "hypothesis_held": (True, "ERROR"),
     }
+
+
+def test_conflicting_events_are_a_warning_in_dagster_too(tmp_path, instance):
+    config = _config(tmp_path, scenario="schema-drift", drift="changed-meaning")
+    result = _in_process(instance, config)
+    assert result.success  # the pipeline did its job, and says that somebody has to look
+    [check] = [
+        e for e in result.get_asset_check_evaluations() if e.check_name == "events_do_not_conflict"
+    ]
+    assert (check.passed, check.severity.value) == (False, "WARN")
+    counts = {k: v.value for k, v in check.metadata.items() if k in ("events", "versions")}
+    assert counts["versions"] == 2 * counts["events"] > 0
 
 
 def _in_process(instance, config):

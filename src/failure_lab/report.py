@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from failure_lab.catalog import INCIDENTS, STRATEGIES
+from failure_lab.conflicts import describe_conflicts
 from failure_lab.evaluation import judge, moments
 from failure_lab.experiment import SCENARIO_OPTIONS
 from failure_lab.history import describe, find_run
@@ -50,6 +51,7 @@ STEP_CLASSES = {
     "withheld": "withhold",
     "state-rejected": "reject",
     "expectations-checked": "check",
+    "conflicts-checked": "check",
     "fault-injected": "fault",
     "skipped": "skip",
 }
@@ -374,6 +376,8 @@ def _step_detail(entry: dict) -> str:
         )
     if step == "fault-injected":
         return f"{entry['mode']} at {entry['point']}"
+    if step == "conflicts-checked":
+        return describe_conflicts(entry) if entry["events"] else "no events contradict each other"
     if step == "expectations-checked":
         return ", ".join(f"{b} {s}" for b, s in entry["alerts"].items()) or "nothing is overdue"
     return entry.get("reason", "")

@@ -55,9 +55,14 @@ def measure(database: Path, strategy: str, journal: list[dict], attempts: list[d
     metrics["publications_withheld"] = sum(e["step"] == "withheld" for e in journal)
     # Noticed by the contract, by the gate before publishing, or by the pipeline not surviving it.
     noticed = refused or [e for e in journal if e["step"] == "state-rejected"]
+    disputed = [e for e in journal if e["step"] == "conflicts-checked" and e["events"]]
     if noticed:
         seq, noticed_at = noticed[0]["delivery_seq"], noticed[0]["at"]
         metrics["detection_seconds"] = _seconds(_arrival(journal, seq), noticed_at)
+    elif disputed:
+        # From the arrival of the delivery that contradicted an earlier one.
+        seq = max(disputed[0]["deliveries"])
+        metrics["detection_seconds"] = _seconds(_arrival(journal, seq), disputed[0]["at"])
     elif stopped := next(
         (a for a in attempts if a["outcome"] == "failed" and a["as_planned"]), None
     ):
@@ -93,14 +98,19 @@ def detection(journal: list[dict], attempts: list[dict], observations: list[dict
             signals.add(f"delivery {entry['verdict']}")
         signals |= {f"delivery {state}" for state in entry.get("alerts", {}).values()}
         signals |= {f"state rejected by {test}" for test in entry.get("failed_tests", [])}
+        signals |= {f"events in {kind} conflict" for kind in entry.get("kinds", {})}
         for name in entry.get("dbt_warnings") or []:
             signals.add(f"warning from {name.removeprefix('resilient_').split('_resilient')[0]}")
+    labels = {a["attempt"]: a["label"] for a in attempts}
+    disputed = [e for e in journal if e["step"] == "conflicts-checked" and e["events"]]
     probed = any(o["dbt_tests"] is not None for o in observations)
     unit_tests = [t for o in observations for t in o.get("dbt_unit_tests", [])]
     return {
         "pipeline": sorted(signals),
         "conventional_dbt_tests": _first_failures(observations, "conventional") if probed else None,
         "domain_dbt_tests": _first_failures(observations, "domain") if probed else None,
+        # The moment matters here too. A conflict only shows once both versions have arrived.
+        **({"conflicts_noticed": labels[disputed[0]["attempt"]]} if disputed else {}),
         **({"dbt_unit_tests": _unit_test_verdict(unit_tests)} if unit_tests else {}),
     }
 

@@ -26,6 +26,7 @@ STEPS = {
     "withheld": "withhold",
     "state-rejected": "reject-state",
     "expectations-checked": "check-expectations",
+    "conflicts-checked": "check-conflicts",
 }
 _TRACED_FIELDS = (
     "run_id",
@@ -69,6 +70,8 @@ def prometheus(runs: Iterable[dict], runs_dir: Path) -> str:
             add("deliveries_refused", **of, verdict=refused["verdict"])
         for state in run["absent_batches"].values():
             add("batches_absent", **of, state=state)
+        for unit in ("events", "versions", "orders") if run["conflicts"] else ():
+            add("conflicts_open", run["conflicts"][unit], **of, unit=unit)
         for outcome in run["outcomes"]:
             add("attempts", **of, outcome=outcome or "unfinished")
         if run["integrity"] != "not_evaluated":
@@ -105,6 +108,7 @@ _HELP = {
     "deliveries_received": "Deliveries that reached the landing zone.",
     "deliveries_refused": "Deliveries that broke their contract, by verdict.",
     "batches_absent": "Announced batches that were late or missing at the last check.",
+    "conflicts_open": "Events in quarantine because they contradict each other, at the last check.",
     "publications": "Publications recorded by the pipeline.",
     "divergences": "Rows that differ from the ground truth in final states.",
     "deliveries_behind_max": "Most deliveries that a consistent visible state was behind.",
@@ -176,7 +180,15 @@ def _attempt_spans(run_id: str, root: str, attempt: dict, journal: list[dict]) -
     for position, (entry, start, end) in enumerate(timed_steps(entries)):
         details = {
             f"failure_lab.{k}": entry[k]
-            for k in ("delivery_seq", "batch_id", "verdict", "generation")
+            for k in (
+                "delivery_seq",
+                "batch_id",
+                "verdict",
+                "generation",
+                "events",
+                "versions",
+                "orders",
+            )
             if k in entry
         }
         spans.append(

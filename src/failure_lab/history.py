@@ -106,11 +106,20 @@ def _summary(
             if e["verdict"] != "accepted"
         ],
         "absent_batches": {b: s["state"] for b, s in batches.items() if s["state"] in ALERTS},
+        # What the pipeline said itself. None if this strategy or this version never looked.
+        "conflicts": _last_conflicts(journal),
         "last_publication": _last_publication(result, journal),
         "deliveries_behind": [o["deliveries_behind"] for o in result.get("observations", [])],
         "divergences": sum(result.get("divergence_counts", {}).values()),
         "error": result.get("error"),
     }
+
+
+def _last_conflicts(journal: list[dict]) -> dict | None:
+    checks = [e for e in journal if e["step"] == "conflicts-checked"]
+    if not checks:
+        return None
+    return {k: checks[-1][k] for k in ("events", "versions", "orders", "kinds", "deliveries")}
 
 
 def _last_publication(result: dict, journal: list[dict]) -> dict | None:

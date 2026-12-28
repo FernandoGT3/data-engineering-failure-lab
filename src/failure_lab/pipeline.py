@@ -11,6 +11,7 @@ from pathlib import Path
 
 import duckdb
 
+from failure_lab.conflicts import open_conflicts
 from failure_lab.contract import verify_delivery
 from failure_lab.control import (
     create_control,
@@ -87,6 +88,16 @@ def check_expectations(run_dir: Path, now: datetime, journal) -> None:
             "alerts": alerts,
         }
     )
+
+
+def check_conflicts(run_dir: Path, journal) -> None:
+    """Say how many events are in quarantine, even if that is none.
+
+    Informative, like the calendar: nothing is withheld, because the undisputed events are still
+    right. It looks at everything that is open, not at what the last delivery brought, so an attempt
+    that dies before it gets here loses no alert. The next one raises it.
+    """
+    journal.append({"step": "conflicts-checked", **open_conflicts(run_dir / "lab.duckdb")})
 
 
 def _process_naively(

@@ -16,6 +16,7 @@ from typing import Any
 
 import dagster as dg
 
+from failure_lab.conflicts import describe_conflicts
 from failure_lab.evaluation import evaluate, judge
 from failure_lab.experiment import ExperimentConfig, experiment_id, prepare
 from failure_lab.live import read_clock, situation
@@ -142,6 +143,25 @@ def announced_batches_arrived(
     )
 
 
+@dg.asset_check(asset="consumer_tables")
+def events_do_not_conflict(
+    context: dg.AssetCheckExecutionContext, artifacts: Artifacts
+) -> dg.AssetCheckResult:
+    """Do received events contradict each other? Known from the events alone, without the truth.
+
+    A warning: the tables are published without the disputed events, and a person has to decide.
+    """
+    conflicts = _record(context, artifacts)["conflicts"]
+    counts = (
+        {k: conflicts[k] for k in ("events", "versions", "orders", "kinds")} if conflicts else {}
+    )
+    return dg.AssetCheckResult(
+        passed=not counts.get("events"),
+        severity=dg.AssetCheckSeverity.WARN,
+        metadata={**counts, "quarantine_checked": conflicts is not None},
+    )
+
+
 @dg.asset_check(asset="experiment_result")
 def hypothesis_held(
     context: dg.AssetCheckExecutionContext, artifacts: Artifacts
@@ -224,7 +244,12 @@ evaluation = dg.define_asset_job("evaluation", selection=dg.AssetSelection.group
 
 defs = dg.Definitions(
     assets=[ground_truth, pipeline, evaluation_matrix],
-    asset_checks=[matches_ground_truth, announced_batches_arrived, hypothesis_held],
+    asset_checks=[
+        matches_ground_truth,
+        announced_batches_arrived,
+        events_do_not_conflict,
+        hypothesis_held,
+    ],
     jobs=[experiment, evaluation, react_to_deliveries],
     sensors=[watch_deliveries],
     resources={
@@ -282,6 +307,8 @@ def _advance(context, run_dir: Path) -> dict:
         raise _permanent(context, f"{type(error).__name__}: {error}") from error
     for attempt in record["attempts"]:
         context.log.info(f"attempt {attempt['attempt']}: {attempt['label']}, {attempt['outcome']}")
+    if (conflicts := record["conflicts"]) and conflicts["events"]:
+        context.log.warning(describe_conflicts(conflicts))
     return record
 
 

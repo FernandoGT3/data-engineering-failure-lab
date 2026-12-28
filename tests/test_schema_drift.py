@@ -8,10 +8,12 @@ import pytest
 from failure_lab import runner
 from failure_lab.contract import verify_delivery, write_manifest
 from failure_lab.faults import DRIFTS, deliver_in_order, drift_schema
+from failure_lab.history import load_history
 from failure_lab.ingestion import land_delivery, publish_batch
 from failure_lab.journal import read_journal
 from failure_lab.runner import ExperimentConfig, run_experiment
 from failure_lab.schemas import CONTRACTS
+from failure_lab.telemetry import prometheus
 from failure_lab.transform import TransformError
 
 
@@ -138,6 +140,31 @@ def test_a_changed_meaning_gets_past_every_defence(tmp_path):
     assert record["observed"]["rows"]["quarantined_events"] == 6  # both versions of three events
 
 
+def test_the_pipeline_says_so_when_a_correction_contradicts_what_it_had(tmp_path):
+    """The alert explains nothing and repairs nothing. But nobody has to find out by accident."""
+    record, _ = _run(tmp_path, "resilient", "changed-meaning")
+    conflicts = record["conflicts"]
+    assert (conflicts["events"], conflicts["versions"]) == (3, 6)
+    assert conflicts["kinds"] == {"identity": 3}
+    assert conflicts["deliveries"] == [2, 4]
+    assert "events in identity conflict" in record["detection"]["pipeline"]
+    # Too late to protect consumers: before the correction there was nothing to compare with.
+    assert record["detection"]["conflicts_noticed"] == "after resend"
+    assert record["containment"] == "exposed"
+    assert 0 < record["metrics"]["detection_seconds"] < record["metrics"]["total_seconds"]
+    [run] = load_history(tmp_path)
+    assert (run["conflicts"]["events"], run["conflicts"]["orders"]) == (3, conflicts["orders"])
+    assert 'conflicts_open{scenario="schema-drift",strategy="resilient",unit="versions"} 6' in (
+        prometheus([run], tmp_path / "runs")
+    )
+
+
+def test_strategies_without_a_quarantine_claim_nothing_about_conflicts(tmp_path):
+    record, _ = _run(tmp_path, "baseline", "changed-meaning")
+    assert record["conflicts"] is None
+    assert not [s for s in record["detection"]["pipeline"] if "conflict" in s]
+
+
 def test_a_failure_of_the_lab_is_not_taken_for_a_failure_of_the_pipeline(tmp_path, monkeypatch):
     def broken(*args, **kwargs):
         raise TransformError("dbt could not parse the project")
@@ -168,4 +195,4 @@ def test_the_matrix_covers_every_drift():
     from failure_lab.evaluation import cases
 
     assert {o["drift"] for _, o in cases(3) if "drift" in o} == set(DRIFTS)
-    assert runner.RESULT_SCHEMA_VERSION == 4
+    assert runner.RESULT_SCHEMA_VERSION == 5

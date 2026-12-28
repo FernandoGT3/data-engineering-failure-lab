@@ -42,9 +42,15 @@ from failure_lab.locking import RunLock
 from failure_lab.metrics import detection, has_layers, layer_state, measure
 from failure_lab.observation import observe
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
-from failure_lab.pipeline import DATA_ERRORS, check_expectations, consumer_schema, run_pipeline
+from failure_lab.pipeline import (
+    DATA_ERRORS,
+    check_conflicts,
+    check_expectations,
+    consumer_schema,
+    run_pipeline,
+)
 from failure_lab.scenarios import SCENARIOS, Stage, expected_execution, expected_integrity
-from failure_lab.transform import probe_with_dbt_tests, unit_test_models
+from failure_lab.transform import StateRejected, probe_with_dbt_tests, unit_test_models
 from failure_lab.validation import RELATIONS, State, compare_states, read_state, summarize
 
 __all__ = [
@@ -59,7 +65,7 @@ __all__ = [
     "run_experiment",
 ]
 
-RESULT_SCHEMA_VERSION = 4
+RESULT_SCHEMA_VERSION = 5
 MAX_RECORDED_DIVERGENCES = 50
 
 
@@ -351,6 +357,7 @@ class _Session:
             "containment": "not_evaluated",
             "recovery": "not_evaluated",
             "expectations": _last_expectations(journal),
+            "conflicts": _last_conflicts(journal),
             "detection": {},
             "metrics": {},
         }
@@ -406,10 +413,16 @@ def perform(
 ) -> None:
     """What one attempt does, in whichever process it runs."""
     deliveries: Sequence[Delivery] = experiment.deliveries[: stage.upto]
-    run_pipeline(
-        run_dir, config.strategy, deliveries, journal, stage.interruption, stage.regression
-    )
+    try:
+        run_pipeline(
+            run_dir, config.strategy, deliveries, journal, stage.interruption, stage.regression
+        )
+    except StateRejected:
+        # The rejection must not hide that events contradict each other, which may be its cause.
+        check_conflicts(run_dir, journal)
+        raise
     if config.strategy == "resilient":
+        check_conflicts(run_dir, journal)
         check_expectations(run_dir, stage.as_of, journal)
 
 
@@ -449,6 +462,13 @@ def _last_expectations(journal: list[dict]) -> dict:
     """Every announced batch, as of the last time it was checked. Empty if nobody ever checked."""
     checks = [e for e in journal if e["step"] == "expectations-checked"]
     return {"as_of": checks[-1]["now"], "batches": checks[-1]["batches"]} if checks else {}
+
+
+def _last_conflicts(journal: list[dict]) -> dict | None:
+    """What the pipeline last said about its quarantine. ``None`` if it never looked at one."""
+    checks = [e for e in journal if e["step"] == "conflicts-checked"]
+    fields = ("events", "versions", "orders", "kinds", "deliveries", "listed")
+    return {field: checks[-1][field] for field in fields} if checks else None
 
 
 def _completed_deliveries(journal: list[dict]) -> list[dict]:

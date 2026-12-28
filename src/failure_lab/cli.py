@@ -14,6 +14,7 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
+from failure_lab.conflicts import describe_conflicts
 from failure_lab.demo import build_demo
 from failure_lab.evaluation import as_markdown, evaluate
 from failure_lab.expectations import FIRST_DAY, state_of
@@ -337,6 +338,8 @@ def _history(args: argparse.Namespace) -> int:
 def _notes(run: dict) -> str:
     notes = [f"{batch} {state}" for batch, state in run["absent_batches"].items()]
     notes += [f"delivery {d['delivery_seq']} {d['verdict']}" for d in run["deliveries_refused"]]
+    if run["conflicts"] and run["conflicts"]["events"]:
+        notes.append(describe_conflicts(run["conflicts"]))
     if run["hypothesis_held"] is False:
         notes.append("HYPOTHESIS REFUTED")
     if run["error"]:
@@ -384,6 +387,17 @@ def _inspect(args: argparse.Namespace) -> int:
     for refused in summary["deliveries_refused"]:
         reasons = "; ".join(refused["reasons"] or [])
         print(f"\ndelivery {refused['delivery_seq']} {refused['verdict']}: {reasons}")
+    if summary["conflicts"] and summary["conflicts"]["events"]:
+        print(f"\n{describe_conflicts(summary['conflicts'])}")
+        for c in (record.get("conflicts") or {}).get("listed", []):
+            orders, deliveries = ", ".join(c["orders"]), ", ".join(map(str, c["deliveries"]))
+            print(
+                f"  {c['event_id']}  {c['kind']:<8}  {c['versions']} versions, "
+                f"orders {orders}, deliveries {deliveries}"
+            )
+        print(
+            "  the pipeline does not choose between them; the full rows are in quarantined_events"
+        )
     if batches:
         print(f"\nannounced batches, as of {record['expectations']['as_of']}:")
     for batch, s in batches.items():
