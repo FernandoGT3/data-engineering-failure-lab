@@ -3,12 +3,12 @@
 from datetime import datetime
 from pathlib import Path
 
-import duckdb
+from failure_lab.database import connect
 
 
 def layer_state(database: Path, strategy: str) -> dict:
     """How far each layer had got, to answer "what was materialized, and what was published?"."""
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         layers = {"bronze": _sequence(connection, "select delivery_seq from bronze.deliveries")}
         if strategy == "resilient":
             layers["transformed"] = _sequence(
@@ -20,7 +20,7 @@ def layer_state(database: Path, strategy: str) -> dict:
 
 
 def measure(database: Path, strategy: str, journal: list[dict], attempts: list[dict]) -> dict:
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         rows, distinct = connection.execute(
             "select count(*), count(distinct event_id) from bronze.order_events"
         ).fetchone()

@@ -1,9 +1,9 @@
 """F04: attempts that die halfway, and what resuming does to the data."""
 
-import duckdb
 import pytest
 
 from failure_lab import runner
+from failure_lab.database import connect
 from failure_lab.domain import Batch
 from failure_lab.faults import deliver_in_order
 from failure_lab.interruption import FAIL_POINTS, InjectedFault, Interruption
@@ -125,7 +125,7 @@ def test_a_state_that_fails_its_dbt_tests_is_not_published(tmp_path, fixture_bat
     deliveries = deliver_in_order(fixture_batches)
     database = tmp_path / "lab.duckdb"
     run_pipeline(tmp_path, "resilient", deliveries[:1], [])
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         connection.execute(
             "insert into bronze.order_events select * replace ('evt-lost' as event_id) "
             "from bronze.order_events limit 1"

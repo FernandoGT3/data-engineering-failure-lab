@@ -7,13 +7,13 @@ Everything here lives in the same database as the data, so that "these tables we
 from collections.abc import Callable
 from pathlib import Path
 
-import duckdb
+from failure_lab.database import connect
 
 PUBLISHED_RELATIONS = ("order_events", "orders", "daily_revenue", "quarantined_events")
 
 
 def create_control(database: Path) -> None:
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         connection.execute("create schema if not exists control")
         connection.execute("create schema if not exists published")
         connection.execute(
@@ -37,7 +37,7 @@ def create_control(database: Path) -> None:
 
 
 def delivery_status(database: Path, delivery_seq: int) -> str | None:
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         row = connection.execute(
             "select status from control.deliveries where delivery_seq = ?", [delivery_seq]
         ).fetchone()
@@ -45,7 +45,7 @@ def delivery_status(database: Path, delivery_seq: int) -> str | None:
 
 
 def record_status(database: Path, delivery_seq: int, batch_id: str, status: str) -> None:
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         connection.execute(
             "insert or replace into control.deliveries values (?, ?, ?)",
             [delivery_seq, batch_id, status],
@@ -54,7 +54,7 @@ def record_status(database: Path, delivery_seq: int, batch_id: str, status: str)
 
 def published_through(database: Path) -> int:
     """The last delivery included in what consumers see; 0 if nothing was ever published."""
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         return connection.execute(
             "select coalesce(max(through_delivery_seq), 0) from control.publications"
         ).fetchone()[0]
@@ -62,7 +62,7 @@ def published_through(database: Path) -> int:
 
 def publish(database: Path, before_commit: Callable[[], None]) -> int:
     """Replace what consumers see with the working state, in one transaction."""
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         connection.begin()
         for relation in PUBLISHED_RELATIONS:
             connection.execute(

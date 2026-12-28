@@ -7,6 +7,7 @@ from pathlib import Path
 
 import duckdb
 
+from failure_lab.database import connect
 from failure_lab.domain import EVENT_COLUMNS, Batch, Delivery
 
 _EVENT_TYPES_SQL = {
@@ -55,7 +56,7 @@ def land_delivery(delivery: Delivery, landing: Path) -> LandedFile:
 
 def create_bronze(database: Path) -> None:
     columns = ", ".join(f"{name} {_EVENT_TYPES_SQL[name]} not null" for name in EVENT_COLUMNS)
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         connection.execute("create schema if not exists bronze")
         connection.execute(
             """
@@ -76,7 +77,7 @@ def create_bronze(database: Path) -> None:
 
 
 def is_in_bronze(database: Path, delivery_seq: int) -> bool:
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         return connection.execute(
             "select count(*) > 0 from bronze.deliveries where delivery_seq = ?", [delivery_seq]
         ).fetchone()[0]
@@ -90,7 +91,7 @@ def load_bronze(
 ) -> None:
     """Append one delivery, atomically. Bronze records what arrived and never deduplicates."""
     columns = ", ".join(EVENT_COLUMNS)
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         connection.begin()
         connection.execute(
             "insert into bronze.deliveries values (?, ?, ?, ?, ?, ?)",

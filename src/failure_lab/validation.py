@@ -4,8 +4,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-import duckdb
-
+from failure_lab.database import connect
 from failure_lab.domain import EVENT_COLUMNS
 
 # A state maps each relation name to its rows, in the column order declared below.
@@ -51,7 +50,7 @@ class Divergence:
 
 def read_state(database: Path, schema: str) -> State:
     """Read every relation of a schema. A relation that does not exist has no rows."""
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         present = {
             name
             for (name,) in connection.execute(

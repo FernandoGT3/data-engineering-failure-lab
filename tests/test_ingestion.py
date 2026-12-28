@@ -1,5 +1,4 @@
-import duckdb
-
+from failure_lab.database import connect
 from failure_lab.faults import deliver_in_order, replay_batch
 from failure_lab.ingestion import create_bronze, land_delivery, load_bronze, publish_batch
 
@@ -17,7 +16,7 @@ def test_bronze_keeps_both_arrivals_of_a_replayed_batch(tmp_path, fixture_batche
     for delivery in replay_batch(deliver_in_order(fixture_batches), 2):
         load_bronze(database, delivery, land_delivery(delivery, landing))
 
-    with duckdb.connect(str(database)) as connection:
+    with connect(database) as connection:
         deliveries = connection.execute(
             "select delivery_seq, batch_id, row_count, file_sha256 "
             "from bronze.deliveries order by delivery_seq"
