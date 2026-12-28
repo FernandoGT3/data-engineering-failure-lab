@@ -8,9 +8,10 @@ from datetime import UTC, datetime
 from multiprocessing import get_context
 from pathlib import Path
 
-from failure_lab.faults import DAMAGES
+from failure_lab.experiment import ExperimentConfig
+from failure_lab.faults import ARRIVALS, DAMAGES
 from failure_lab.interruption import FAIL_POINTS
-from failure_lab.runner import ExperimentConfig, run_experiment
+from failure_lab.runner import run_experiment
 from failure_lab.scenarios import SCENARIOS
 
 COLUMNS = (
@@ -36,6 +37,8 @@ def cases(last_delivery: int) -> list[tuple[str, dict]]:
         *(("partial-delivery", {"damage": damage}) for damage in DAMAGES),
         *(("partial-write", {"fail_point": point}) for point in FAIL_POINTS),
         ("partial-write", {"fail_point": "after-silver", "fail_delivery": last_delivery}),
+        ("partial-write", {"fail_point": "after-bronze", "fail_times": 3}),
+        *(("missing-delivery", {"arrival": arrival}) for arrival in ARRIVALS),
     ]
 
 

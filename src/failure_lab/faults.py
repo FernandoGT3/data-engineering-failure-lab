@@ -6,8 +6,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from failure_lab.domain import Batch, Delivery
+from failure_lab.expectations import FIRST_DAY, INTERVAL, Expectation
 
-FIRST_RECEIPT = datetime(2025, 1, 10)
+ARRIVALS = ("after-deadline", "never")
 DAMAGES = (
     "partial",  # the file has only the first half of the events
     "missing-file",  # the manifest arrives, the file does not
@@ -41,6 +42,29 @@ def delay_batch(batches: Sequence[Batch], position: int) -> list[Delivery]:
     late = batches[position - 1]
     deliveries = deliver_in_order([*(b for b in batches if b is not late), late])
     return [*deliveries[:-1], replace(deliveries[-1], injected_fault="F02")]
+
+
+def withhold_batch(
+    batches: Sequence[Batch], calendar: Sequence[Expectation], position: int, arrival: str
+) -> list[Delivery]:
+    """F03: one batch does not arrive when announced. Nothing is delivered in its place."""
+    if len(batches) < 2 or not 1 <= position <= len(batches):
+        raise ValueError(
+            f"missing batch must be between 1 and {len(batches)}, out of at least 2 batches"
+        )
+    if arrival not in ARRIVALS:
+        raise ValueError(f"unknown arrival: {arrival}")
+    on_time = [
+        (batch, expected.expected_at)
+        for batch, expected in zip(batches, calendar, strict=True)
+        if expected is not calendar[position - 1]
+    ]
+    deliveries = [Delivery(seq, b, at) for seq, (b, at) in enumerate(on_time, start=1)]
+    if arrival == "after-deadline":
+        overdue = max(calendar[position - 1].missing_after, on_time[-1][1]) + timedelta(hours=2)
+        late = Delivery(len(deliveries) + 1, batches[position - 1], overdue, "F03")
+        deliveries.append(late)
+    return deliveries
 
 
 def damage_and_resend(deliveries: Sequence[Delivery], position: int, damage: str) -> list[Delivery]:
@@ -80,4 +104,4 @@ def apply_damage(
 
 
 def _received_at(delivery_seq: int) -> datetime:
-    return FIRST_RECEIPT + timedelta(hours=delivery_seq)
+    return FIRST_DAY + delivery_seq * INTERVAL

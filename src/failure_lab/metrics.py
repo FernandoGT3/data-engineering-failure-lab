@@ -48,8 +48,9 @@ def measure(database: Path, strategy: str, journal: list[dict], attempts: list[d
             if e["step"] == "received" and e["delivery_seq"] == refused[0]["delivery_seq"]
         )
         metrics["detection_seconds"] = _seconds(arrival["at"], refused[0]["at"])
-    if len(attempts) > 1:
-        metrics["recovery_seconds"] = attempts[1]["duration_seconds"]
+    recovery = next((a for a in attempts if a["recovers"] and a["as_planned"]), None)
+    if recovery:
+        metrics["recovery_seconds"] = recovery["duration_seconds"]
     fault = next((e for e in journal if e["step"] == "fault-injected"), None)
     if fault:
         # From just before the fault until the lab saw that the process had ended.
@@ -67,6 +68,7 @@ def detection(journal: list[dict], attempts: list[dict], observations: list[dict
     for entry in journal:
         if entry["step"] == "verified" and entry["verdict"] != "accepted":
             signals.add(f"delivery {entry['verdict']}")
+        signals |= {f"delivery {state}" for state in entry.get("alerts", {}).values()}
         for name in entry.get("dbt_warnings") or []:
             signals.add(f"warning from {name.removeprefix('resilient_').split('_resilient')[0]}")
     probed = any(o["dbt_tests"] is not None for o in observations)

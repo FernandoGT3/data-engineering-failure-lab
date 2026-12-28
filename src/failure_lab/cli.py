@@ -13,10 +13,11 @@ import sys
 from pathlib import Path
 
 from failure_lab.evaluation import as_markdown, evaluate
-from failure_lab.faults import DAMAGES
+from failure_lab.experiment import SCENARIO_OPTIONS, ExperimentConfig
+from failure_lab.faults import ARRIVALS, DAMAGES
 from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
-from failure_lab.runner import SCENARIO_OPTIONS, ExperimentConfig, run_experiment
+from failure_lab.runner import run_experiment
 from failure_lab.scenarios import SCENARIOS, STRATEGIES
 
 EXIT_OK, EXIT_EXECUTION_FAILED, EXIT_INTEGRITY = 0, 1, 3
@@ -84,6 +85,15 @@ def _build_parser() -> argparse.ArgumentParser:
         )
         command.add_argument(
             "--late-batch", type=int, help="late-events only: 1-based batch that arrives last"
+        )
+        command.add_argument(
+            "--fail-times", type=int, help="partial-write only: attempts in a row that stop there"
+        )
+        command.add_argument(
+            "--missing-batch", type=int, help="missing-delivery only: 1-based batch not delivered"
+        )
+        command.add_argument(
+            "--arrival", choices=ARRIVALS, help="missing-delivery only: when it does arrive"
         )
     run.add_argument("--strategy", choices=STRATEGIES, default="resilient")
     return parser

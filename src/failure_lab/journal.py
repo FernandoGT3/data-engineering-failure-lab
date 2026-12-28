@@ -12,12 +12,12 @@ from pathlib import Path
 
 
 class Journal:
-    def __init__(self, path: Path, attempt: int) -> None:
+    def __init__(self, path: Path, attempt: int, context: dict | None = None) -> None:
         self._path = path
-        self._attempt = attempt
+        self._context = {**(context or {}), "attempt": attempt}
 
     def append(self, entry: dict) -> None:
-        line = {"attempt": self._attempt, "at": datetime.now(UTC).isoformat(), **entry}
+        line = {"at": datetime.now(UTC).isoformat(), **self._context, **entry}
         with self._path.open("a") as handle:
             handle.write(json.dumps(line, default=str) + "\n")
             handle.flush()

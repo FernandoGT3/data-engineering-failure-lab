@@ -5,9 +5,11 @@ Everything here lives in the same database as the data, so that "these tables we
 """
 
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
 
 from failure_lab.database import connect
+from failure_lab.expectations import Arrival
 
 PUBLISHED_RELATIONS = ("order_events", "orders", "daily_revenue", "quarantined_events")
 
@@ -24,7 +26,8 @@ def create_control(database: Path) -> None:
                 status varchar not null check (
                     status in ('accepted', 'transformed', 'rejected', 'unverifiable')
                 ),
-                reasons varchar[] not null
+                reasons varchar[] not null,
+                received_at timestamp
             )
             """
         )
@@ -48,13 +51,27 @@ def delivery_status(database: Path, delivery_seq: int) -> str | None:
 
 
 def record_status(
-    database: Path, delivery_seq: int, batch_id: str, status: str, reasons: Sequence[str] = ()
+    database: Path,
+    delivery_seq: int,
+    batch_id: str,
+    status: str,
+    reasons: Sequence[str] = (),
+    received_at: datetime | None = None,
 ) -> None:
     with connect(database) as connection:
         connection.execute(
-            "insert or replace into control.deliveries values (?, ?, ?, ?)",
-            [delivery_seq, batch_id, status, list(reasons)],
+            "insert or replace into control.deliveries values (?, ?, ?, ?, ?)",
+            [delivery_seq, batch_id, status, list(reasons), received_at],
         )
+
+
+def known_arrivals(database: Path) -> list[Arrival]:
+    with connect(database) as connection:
+        rows = connection.execute(
+            "select batch_id, received_at, status in ('accepted', 'transformed') "
+            "from control.deliveries where received_at is not null order by delivery_seq"
+        ).fetchall()
+    return [Arrival(*row) for row in rows]
 
 
 def published_through(database: Path) -> int:

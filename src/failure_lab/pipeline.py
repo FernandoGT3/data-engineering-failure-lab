@@ -5,6 +5,7 @@ what is left to do from the state it committed earlier.
 """
 
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 
@@ -12,12 +13,14 @@ from failure_lab.contract import verify_delivery
 from failure_lab.control import (
     create_control,
     delivery_status,
+    known_arrivals,
     publication_blockers,
     publish,
     published_through,
     record_status,
 )
 from failure_lab.domain import Delivery
+from failure_lab.expectations import ALERTS, assess, read_calendar
 from failure_lab.ingestion import create_bronze, is_in_bronze, land_delivery, load_bronze
 from failure_lab.interruption import Interruption
 from failure_lab.transform import run_dbt
@@ -49,6 +52,24 @@ def run_pipeline(
                 interruption.strike(journal)
 
         process(run_dir, strategy, delivery, journal, reach)
+
+
+def check_expectations(run_dir: Path, now: datetime, journal) -> None:
+    """Compare what arrived with what was announced. Works without any new delivery.
+
+    Informative: it never blocks a publication. A refused batch can be replaced by its producer, but
+    waiting for one that may never come would withhold everything else for good.
+    """
+    states = assess(read_calendar(run_dir), known_arrivals(run_dir / "lab.duckdb"), now)
+    alerts = {batch: s["state"] for batch, s in states.items() if s["state"] in ALERTS}
+    journal.append(
+        {
+            "step": "expectations-checked",
+            "now": now.isoformat(),
+            "batches": states,
+            "alerts": alerts,
+        }
+    )
 
 
 def _process_naively(
@@ -92,7 +113,7 @@ def _process_resiliently(
     if status is None:
         verdict = verify_delivery(landed.path.parent, batch_id)
         status = verdict.status
-        record_status(database, seq, batch_id, status, verdict.reasons)
+        record_status(database, seq, batch_id, status, verdict.reasons, delivery.received_at)
         note("verified", verdict=status, reasons=list(verdict.reasons))
     if status in ("rejected", "unverifiable"):
         # Kept in the landing zone as evidence. It never reaches Bronze.
@@ -106,7 +127,7 @@ def _process_resiliently(
     if status != "transformed":
         # Includes the dbt tests: a state that fails them is never marked as transformed.
         warnings = run_dbt(database, strategy, seq, run_dir / "dbt", lambda: reach("after-silver"))
-        record_status(database, seq, batch_id, "transformed")
+        record_status(database, seq, batch_id, "transformed", received_at=delivery.received_at)
         note("transformed", dbt_warnings=warnings)
     if blockers := publication_blockers(database):
         note("withheld", blockers=blockers)
