@@ -81,3 +81,10 @@ def test_a_batch_that_cannot_be_late_is_rejected(tmp_path, late_batch):
     with pytest.raises(ValueError, match="late batch"):
         _run(tmp_path, "resilient", late_batch=late_batch)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("scenario", ["duplicate-batch", "partial-delivery", "partial-write"])
+def test_arrival_order_is_also_vulnerable_to_the_other_incidents(tmp_path, scenario):
+    record = run_experiment(ExperimentConfig(scenario, "arrival-order", source="fixture"), tmp_path)
+    assert record["execution_status"] == "succeeded"
+    assert record["integrity_status"] == record["expected_integrity_status"] == "violated"
