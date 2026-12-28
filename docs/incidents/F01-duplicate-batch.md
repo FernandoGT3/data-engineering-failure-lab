@@ -58,6 +58,11 @@ uv run failure-lab run duplicate-batch --strategy baseline --source fixture --re
 Paid revenue is correct (145.00) and there are 4 orders, as expected, but `order_events` has 10 rows
 instead of 8. A check on the final indicator would pass. This is why the lab validates every layer.
 
+## Detection
+
+dbt's `unique` test, run on the baseline tables, fails in both cases above. This is the one incident
+of the four that conventional tests catch completely. See [evaluation.md](../evaluation.md).
+
 ## What this does not show
 
 The experiment covers sequential redelivery to a single local database. It does not cover

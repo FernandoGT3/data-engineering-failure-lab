@@ -11,7 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -19,6 +19,5 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest
-      # Exits non-zero if either strategy does not behave as hypothesised.
-      - run: uv run failure-lab compare healthy
-      - run: uv run failure-lab compare duplicate-batch
+      # Exits non-zero if any strategy does not behave as hypothesised.
+      - run: uv run failure-lab evaluate

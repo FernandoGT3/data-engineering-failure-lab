@@ -36,17 +36,93 @@ Amounts are integer cents. `order_date` is the date the order was placed, and do
   unknown state and does not count towards revenue.
 - Daily revenue is the sum of the amounts of orders whose current status is `paid`, by `order_date`.
 
+The rules for late and out-of-order events are in [F02](incidents/F02-late-events.md).
+
 ## Layers
 
 | Layer | Content | Rule |
 |---|---|---|
-| Landing | One Parquet file per delivery | Kept as delivered |
+| Outside the pipeline | Producer, transit, oracle | Faults are injected here or by stopping the process |
+| Landing | One directory per delivery: `<batch>.parquet` and `manifest.json` | Kept as delivered, including refused deliveries |
 | Bronze | `bronze.deliveries`, `bronze.order_events` | Append only, never deduplicated, file hash recorded |
 | Silver | `order_events`, `orders` (and `event_versions`, `quarantined_events` in resilient) | The strategy under test |
-| Gold | `daily_revenue` | Same macro for both strategies, so differences come from Silver |
+| Gold | `daily_revenue` | Same macro for all strategies, so differences come from Silver |
+| Published | A copy of the resilient tables | What consumers of the resilient strategy read |
 
 Bronze is loaded by Python. Silver and Gold are dbt models, run once per delivery with
 `delivery_seq` as a variable. Each strategy has its own schema with the same table names.
+
+## Strategies
+
+| Strategy | Progress marker | Consumers read | Vulnerable to |
+|---|---|---|---|
+| `baseline` | Delivery is in Bronze | The tables dbt writes to | F01, F03, F04 |
+| `arrival-order` | Delivery is in Bronze | The tables dbt writes to | F02, and all of the above |
+| `resilient` | Delivery is part of a publication | `published` | None of the cases tested |
+
+`baseline` and `arrival-order` are experimental controls.
+
+## Consistency model of the resilient strategy
+
+### Transaction boundaries
+
+| Transaction | Contents |
+|---|---|
+| Bronze load | Rows of one delivery and its ledger entry |
+| Each dbt model | That model only |
+| Status change | One row of `control.deliveries` |
+| Publication | The four consumer tables and one row of `control.publications` |
+
+A dbt invocation as a whole is **not** atomic. Between two models, the `resilient` schema can be
+inconsistent, which is why consumers do not read it.
+
+### States of a delivery
+
+```mermaid
+stateDiagram-v2
+    [*] --> accepted: contract holds
+    [*] --> rejected: contract broken
+    [*] --> unverifiable: no usable manifest
+    accepted --> transformed: dbt models and tests pass
+    transformed --> published: nothing is blocking
+    rejected --> [*]: superseded by a valid resend
+    unverifiable --> [*]: superseded by a valid resend
+```
+
+- **Visible:** a state becomes visible when the publication transaction commits, and not before.
+- **Published:** the content of `published`, described by the latest row of `control.publications`.
+- **Blocking:** a publication is withheld while any delivery is accepted but not transformed, or is
+  refused without a later copy of its batch having been transformed.
+- **Resuming:** run the pipeline again. Published deliveries are skipped, and the others continue
+  from their last committed step.
+- **Interrupted attempts:** nothing is cleaned up. Repeating a step gives the same result.
+- **Not recoverable by retrying:** a landed file lost before the Bronze commit, a refused batch that
+  is never resent, a state that keeps failing its dbt tests, a corrupted database file.
+
+Consistent is not the same as current. After a failure, consumers keep a correct state that may be
+several deliveries old. How old is measured, not hidden.
+
+## Identities
+
+| Identity | Scope | Same when repeated? |
+|---|---|---|
+| `experiment_id` | Configuration and logical inputs | Yes, on any machine |
+| `run_id` | One execution, one directory | No |
+| `attempt` | One try within a run: 1, 2, 3 | – |
+| `batch_id` | A batch, given by the producer | Yes, for a resend |
+| `delivery_seq` | One arrival | No |
+| `generation` | One publication within a run | – |
+
+Everything needed to investigate a run is in its directory:
+
+| Question | Where |
+|---|---|
+| Where did it fail? | `attempts[].last_step` in `result.json`, `journal.jsonl` |
+| What was received? | `landing/`, `deliveries` with verdicts and hashes |
+| What was materialized? | `observations[].layers` |
+| What was published? | `observations[].layers.publication`, `control.publications` |
+| How did it recover? | `journal.jsonl` for the later attempts: what was skipped, redone, published |
+| Did it work, and is it right? | `recovery`, `integrity_status`, `divergences` |
 
 ## Decisions
 
@@ -70,14 +146,35 @@ a batch that is resent with additions.
 
 **One database per run.** Isolation comes from separate files, not from cleanup.
 
-**dbt runs inside the Python process.** Through `dbtRunner`, a delivery took about 0.7 s, compared
-with 3.6 s for a new `dbt` process (measured once, on one machine). The adapter keeps its connection
-open, so one process must not run experiments concurrently. The tests use separate worker processes.
+**Two baselines instead of one.** The phase 1 baseline is not vulnerable to late events. Changing it
+would have altered the F01 results and mixed two faults in one control, so F02 has its own.
+
+**The journal is evidence, not state.** Recovery decisions use only what is committed in the
+database. Otherwise a crash between writing the journal and committing would mislead them.
+
+**Publishing copies the tables.** It is the simplest way to change several tables in one
+transaction. Versioned tables or a pointer to a generation would avoid the copy, at the cost of more
+machinery than this data volume justifies.
+
+**Hold everything rather than publish with a known hole.** While a batch is refused, nothing is
+published, even if later batches are fine. A sequence gap, in contrast, only causes a warning,
+because late events are normal.
+
+**dbt runs inside the Python process.** Starting dbt takes seconds and parsing the project about
+two, so the project is parsed once per process. SQL is still compiled for every delivery. dbt keeps
+its connection open and has process-wide state, so a process never runs two experiments at the same
+time.
+
+**Interrupted attempts run in their own process.** It is forked from a clean server that has only
+imported modules, which makes it a real process to kill without paying for the imports each time.
+
+**One DuckDB thread per experiment.** The data is tiny, and one thread per core made parallel
+experiments slower.
 
 **dbt Core 1.x.** dbt v2 exists, but dbt-duckdb 1.12 was verified here with dbt Core 1.12, so the
 dependency is limited to `<2`.
 
-**Scenarios are Python, not YAML.** Two scenarios do not justify a file format and a parser. There
+**Scenarios are Python, not YAML.** Five scenarios do not justify a file format and a parser. There
 is therefore no top-level `scenarios/` directory.
 
 **No product entity.** No rule or indicator needs one yet.

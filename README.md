@@ -6,8 +6,14 @@ against a ground truth that was computed independently.
 
 The question it asks is not "did the job succeed?" but "is the data right?".
 
-**Status:** phase 1. One healthy scenario and one incident (F01, duplicate batch replay) are
-implemented.
+**Status:** phase 2. A healthy scenario and four incidents are implemented:
+
+| Incident | Scenario | What it shows |
+|---|---|---|
+| [F01](docs/incidents/F01-duplicate-batch.md) | `duplicate-batch` | A resent batch is counted twice |
+| [F02](docs/incidents/F02-late-events.md) | `late-events` | Old events overwrite newer ones |
+| [F03](docs/incidents/F03-partial-delivery.md) | `partial-delivery` | An incomplete file is taken for a complete one |
+| [F04](docs/incidents/F04-partial-write.md) | `partial-write` | A restart after a crash loses data and reports success |
 
 ## Why
 
@@ -25,22 +31,26 @@ dependencies, and Python 3.12 if it is missing. After that, everything runs loca
 
 ```bash
 uv sync --locked
-uv run failure-lab compare duplicate-batch
+uv run failure-lab compare partial-write
 ```
 
+This kills the pipeline halfway through a delivery and restarts it twice:
+
 ```
-                           ground truth      baseline     resilient
-order_events rows                    49            59            49
-orders rows                          20            24            20
-daily_revenue rows                    5             5             5
-quarantined_events rows               0             0             0
-paid revenue                    3212.60       4125.37       3212.60
-execution                                   succeeded     succeeded
-integrity                                    violated    conformant
-hypothesis                                   violated    conformant
+                             ground truth        baseline       resilient
+order_events rows                      49              39              49
+orders rows                            20              18              20
+daily_revenue rows                      5               5               5
+quarantined_events rows                 0               0               0
+paid revenue                      3212.60         2299.83         3212.60
+execution                                       succeeded       succeeded
+integrity                                        violated      conformant
+hypothesis                                       violated      conformant
+containment                                       exposed       contained
+recovery                                           failed       succeeded
 ```
 
-Both pipelines executed successfully. Only one of them is right.
+Both pipelines recovered and finished successfully. Only one of them has the right data.
 
 ## Running experiments
 
@@ -48,18 +58,29 @@ Both pipelines executed successfully. Only one of them is right.
 uv run failure-lab list
 uv run failure-lab run healthy
 uv run failure-lab run duplicate-batch --strategy baseline
-uv run failure-lab run duplicate-batch --strategy resilient
-uv run failure-lab compare duplicate-batch
+uv run failure-lab compare late-events
+uv run failure-lab compare partial-delivery --damage altered
+uv run failure-lab compare partial-write --fail-point after-silver
+uv run failure-lab evaluate
 ```
 
-| Option | Meaning |
-|---|---|
-| `--source generated` (default) | Synthetic data from `--seed` (42), `--orders` (20) and `--batches` (5) |
-| `--source fixture` | The eight hand-written events in `fixtures/orders_small/` |
-| `--replay-batch N` | Which batch is delivered twice (default: the middle one) |
-| `--artifacts-dir PATH` | Where runs are saved (default: `artifacts/`) |
+`run` executes one strategy, `compare` every strategy relevant to the scenario, and `evaluate` every
+variant of every incident ([how to read the result](docs/evaluation.md)).
 
-| Exit code | `run` | `compare` |
+| Option | Applies to | Meaning |
+|---|---|---|
+| `--source generated` (default) | all | Synthetic data from `--seed` (42), `--orders` (20) and `--batches` (5) |
+| `--source fixture` | all | The eight hand-written events in `fixtures/orders_small/` |
+| `--artifacts-dir PATH` | all | Where runs are saved (default: `artifacts/`) |
+| `--replay-batch N` | `duplicate-batch` | Which batch is delivered twice |
+| `--late-batch N` | `late-events` | Which batch arrives last |
+| `--damage KIND`, `--damage-batch N` | `partial-delivery` | What goes wrong in transit, and to which batch |
+| `--fail-point POINT`, `--fail-delivery N`, `--fail-mode MODE` | `partial-write` | Where, when and how the pipeline stops |
+| `--jobs N` | `evaluate` | Experiments at a time (default: 4) |
+
+`N` defaults to the middle batch.
+
+| Exit code | `run` | `compare`, `evaluate` |
 |---|---|---|
 | 0 | State is correct | Every strategy behaved as hypothesised |
 | 1 | Pipeline failed to execute | A pipeline failed to execute |
@@ -68,12 +89,14 @@ uv run failure-lab compare duplicate-batch
 
 Every run gets its own directory, `artifacts/runs/<run_id>/`, which is never reused:
 
-- `result.json`: configuration, seed, input hashes, versions, duration, statuses, divergence
-  counts and the first 50 divergences in full
+- `result.json`: configuration, seed, input hashes, versions, attempts, observations, statuses,
+  metrics, divergence counts and the first 50 divergences in full
+- `journal.jsonl`: every step of every attempt, written as it happened
 - `expected_state.json` and `observed_state.json`: the two states that were compared
-- `lab.duckdb`: the database, with Bronze, Silver and Gold, open to any query
-- `landing/`: the Parquet files as delivered
+- `lab.duckdb`: the database, with every layer, open to any query
+- `landing/`: the files and manifests as delivered
 - `dbt/`: compiled SQL and logs
+- `config.json`, `attempt-N.log`: input and output of the separate processes
 
 `run_id` identifies an execution. `experiment_id` identifies its configuration and inputs, so
 repetitions of the same experiment share it.
@@ -82,34 +105,50 @@ repetitions of the same experiment share it.
 
 ```mermaid
 flowchart LR
-    G[Generator or fixture] --> F[Fault injection] --> L[Landing<br/>Parquet] --> B[Bronze] --> S[Silver] --> A[Gold]
+    G[Generator or fixture] --> T[Transit<br/>F01 F02 F03] --> L[Landing<br/>data and manifest] --> C{Contract}
+    C -->|accepted| B[Bronze] --> W[Silver and Gold<br/>dbt models and tests] -->|one transaction| P[Published]
+    C -->|refused| E[Kept as evidence]
     G --> O[Oracle<br/>plain Python]
-    A --> V[Validation]
-    S --> V
+    P --> V[Validation]
     O --> V
     V --> R[result.json]
 ```
 
+This is the resilient strategy. The controls have no contract, no tests and no published layer. F04
+stops the process between any two of these steps.
+
 The oracle reads the source events *before* the fault is injected and shares no code with the dbt
 models. See [docs/architecture.md](docs/architecture.md) for the domain rules and design decisions,
-and [docs/incidents/F01-duplicate-batch.md](docs/incidents/F01-duplicate-batch.md) for the incident.
+and [docs/evaluation.md](docs/evaluation.md) for what each incident teaches, including which ones dbt
+tests can detect.
 
 ## Project structure
 
 ```
 src/failure_lab/
-  domain.py       events, batches, deliveries
-  generator.py    seeded synthetic data
-  fixtures.py     loader for the hand-written dataset
-  scenarios.py    scenario catalogue and hypotheses
-  faults.py       fault injection
-  ingestion.py    landing files and Bronze
-  transform.py    dbt invocation
-  oracle.py       independent ground truth
-  validation.py   state comparison
-  runner.py       experiment execution and records
-  cli.py          command line interface
-dbt_project/      Silver and Gold models: baseline/ and resilient/
+  domain.py        events, batches, deliveries
+  generator.py     seeded synthetic data
+  fixtures.py      loader for the hand-written dataset
+  scenarios.py     scenario catalogue, stages and hypotheses
+  faults.py        faults in what is delivered (F01, F02, F03)
+  interruption.py  faults in the process (F04)
+  contract.py      producer manifest and its verification
+  ingestion.py     landing zone and Bronze
+  transform.py     dbt invocation
+  control.py       delivery status and atomic publication
+  pipeline.py      how each strategy processes and resumes
+  journal.py       evidence of every step
+  attempt.py       attempts in their own process
+  oracle.py        independent ground truth
+  validation.py    state comparison
+  observation.py   judgement of what consumers see at a given moment
+  metrics.py       measurements and detection
+  runner.py        experiment execution and records
+  evaluation.py    the matrix of all incidents
+  cli.py           command line interface
+dbt_project/
+  models/          Silver and Gold: baseline/, arrival_order/, resilient/
+  tests/generic/   dbt tests written for this domain
 fixtures/         hand-written events and expected results
 tests/
 docs/
@@ -124,27 +163,32 @@ uv run ruff check .
 
 Tests that exercise a strategy run the real pipeline, dbt included.
 
+The suite takes a minute or two: many tests kill and restart real processes.
+
 ## Limitations
 
-- One process, one local database, one delivery at a time. The results say nothing about
-  concurrent writers, distributed systems or exactly-once delivery.
-- The resilient strategy is idempotent for redelivered events in the situations tested here. It is
-  not a general guarantee.
-- A crash between loading Bronze and finishing dbt is not handled. Partial writes are a separate
-  incident, not covered yet.
+- One process, one local database, one delivery at a time. The results say nothing about concurrent
+  writers, distributed systems or exactly-once delivery.
+- The resilient strategy withstood the cases tested here. That is not a general guarantee.
+- Atomic publication works because data and checkpoint share one database.
+- A refused batch holds back all publications until a valid copy arrives, and nothing notices a batch
+  that never arrives at all.
 - Quarantined events have no resolution workflow. They stay quarantined.
-- `resilient_quarantined_events` scans the full event history on every delivery. This is fine at
-  laboratory scale and would need work at a larger one.
-- Durations are recorded for reference. They are single measurements, not benchmarks.
+- Every publication copies the consumer tables, and the quarantine is recomputed from the full
+  history. Both are fine at laboratory scale only.
+- Durations are single measurements on one machine, not benchmarks and not recovery objectives.
+- Interruptions use POSIX signals, so Windows is not supported. Verified on Linux with Python 3.12
+  only.
 - The lab runs from a source checkout, not from an installed wheel.
-- Verified on Linux with Python 3.12 only.
+
+Each incident document lists its own limitations.
 
 ## Roadmap
 
 Nothing in this section is implemented.
 
-1. More incidents: late events, partial file delivery, failure after a partial write
-2. Orchestration, metrics and experiment history
+1. Orchestration and experiment history
+2. More incidents: schema changes, wrong update keys, silent corruption
 3. Visual reports
 4. Streaming, change data capture and table formats
 
