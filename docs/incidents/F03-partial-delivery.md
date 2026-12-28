@@ -138,4 +138,4 @@ Seed 42, 20 orders, 5 batches. Paid revenue in the ground truth: 3,212.60.
   missed.
 - Only the resilient strategy checks the calendar, and only when an attempt runs. Something has to run
   it even if nothing arrives; under Dagster, that is a [sensor](../orchestration.md).
-- An unsupported `schema_version` is refused, but schema evolution is not studied here.
+- What happens when the schema itself changes is a different incident, [F05](F05-schema-drift.md).
