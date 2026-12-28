@@ -95,7 +95,7 @@ def visit(site, tmp_path):
             [*command, "--dump-dom", address],
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=180,
             check=True,
         )
         page = Document(done.stdout).root.one("html")

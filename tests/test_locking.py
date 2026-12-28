@@ -54,7 +54,8 @@ def _hold(run_dir):
     return holder
 
 
-def _wait_for(condition, timeout=30):
+def _wait_for(condition, timeout=180):
+    """The limit is generous: right after an installation, importing dbt can take half a minute."""
     deadline = time.monotonic() + timeout
     while not condition():
         assert time.monotonic() < deadline, "the condition never became true"
@@ -98,7 +99,11 @@ def test_the_run_stays_locked_while_an_orphaned_child_is_still_working(tmp_path)
     script = run_dir / "supervisor.py"
     script.write_text(SUPERVISOR)
     supervisor = subprocess.Popen([sys.executable, str(script), str(run_dir)])
-    _wait_for(lambda: (run_dir / "child").exists() and (run_dir / "child").read_text())
+    try:
+        _wait_for(lambda: (run_dir / "child").exists() and (run_dir / "child").read_text())
+    except AssertionError:
+        supervisor.terminate()
+        raise
     child = int((run_dir / "child").read_text().split()[1])
 
     supervisor.kill()
