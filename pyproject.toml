@@ -22,6 +22,9 @@ dependencies = [
     "duckdb>=2.0,<3",
 ]
 
+[project.urls]
+Repository = "https://github.com/FernandoGT3/data-engineering-failure-lab"
+
 [project.scripts]
 failure-lab = "failure_lab.cli:main"
 

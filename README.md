@@ -101,6 +101,8 @@ You need Linux and [uv](https://docs.astral.sh/uv/getting-started/installation/)
 it is missing. After that, everything runs locally and offline. No account is needed.
 
 ```bash
+git clone https://github.com/FernandoGT3/data-engineering-failure-lab.git
+cd data-engineering-failure-lab
 uv sync --locked
 uv run failure-lab compare partial-write
 ```
