@@ -5,15 +5,66 @@ models:
     description: >
       Every distinct content ever received for every event. A retransmission adds nothing;
       conflicting content for a known event_id is kept as an additional version.
+    data_tests:
+      - contains_every_bronze_event
   - name: resilient_quarantined_events
     description: >
       Event versions whose identity is disputed: the event_id was received with different
       contents, or two events claim the same sequence of the same order.
   - name: resilient_order_events
-    description: Undisputed events, one row per event_id. The only input to the order state.
+    description: >
+      Undisputed events, one row per event_id. The only input to the order state.
+    data_tests:
+      - has_contiguous_sequences:
+          config:
+            # Late events are legitimate, so a gap is reported but does not block.
+            severity: warn
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_tests:
+          - not_null
+      - name: event_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [order_placed, order_updated, order_paid, order_cancelled]
   - name: resilient_orders
     description: >
       Current state per order, from its highest undisputed sequence. has_conflict marks orders
       with quarantined events, whose state may therefore be incomplete.
+    data_tests:
+      - holds_latest_sequence:
+          arguments:
+            events: ref('resilient_order_events')
+    columns:
+      - name: order_id
+        data_tests:
+          - unique
+          - not_null
+      - name: status
+        data_tests:
+          - not_null:
+              config:
+                # Unknown on purpose when every event of the order is quarantined.
+                where: not has_conflict
+          - accepted_values:
+              arguments:
+                values: [placed, paid, cancelled]
+      - name: last_event_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('resilient_order_events')
+                field: event_id
   - name: resilient_daily_revenue
-    description: Orders and paid revenue per order date.
+    description: >
+      Orders and paid revenue per order date.
+    data_tests:
+      - matches_orders:
+          arguments:
+            orders: ref('resilient_orders')
+    columns:
+      - name: order_date
+        data_tests: [unique, not_null]

@@ -9,8 +9,9 @@ import argparse
 import sys
 from pathlib import Path
 
+from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
-from failure_lab.runner import ExperimentConfig, run_experiment
+from failure_lab.runner import SCENARIO_OPTIONS, ExperimentConfig, run_experiment
 from failure_lab.scenarios import SCENARIOS, STRATEGIES
 
 EXIT_OK, EXIT_EXECUTION_FAILED, EXIT_INTEGRITY = 0, 1, 3
@@ -53,6 +54,17 @@ def _build_parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--replay-batch", type=int, help="duplicate-batch only: 1-based batch to replay"
         )
+        command.add_argument(
+            "--fail-point", choices=FAIL_POINTS, help="partial-write only: where the attempt stops"
+        )
+        command.add_argument(
+            "--fail-delivery", type=int, help="partial-write only: delivery being processed then"
+        )
+        command.add_argument(
+            "--fail-mode",
+            choices=FAIL_MODES,
+            help="partial-write only: SIGKILL (default) or a Python exception",
+        )
         command.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
     run.add_argument("--strategy", choices=STRATEGIES, default="resilient")
     return parser
@@ -66,11 +78,10 @@ def _configs(args: argparse.Namespace) -> list[ExperimentConfig]:
     }
     if generator and args.source == "fixture":
         raise ValueError("--seed, --orders and --batches do not apply to --source fixture")
+    options = {name: getattr(args, name) for name in SCENARIO_OPTIONS}
     strategies = [args.strategy] if args.command == "run" else STRATEGIES
     return [
-        ExperimentConfig(
-            args.scenario, s, source=args.source, replay_batch=args.replay_batch, **generator
-        )
+        ExperimentConfig(args.scenario, s, source=args.source, **options, **generator)
         for s in strategies
     ]
 
@@ -93,6 +104,7 @@ def _report_run(record: dict, args: argparse.Namespace) -> int:
         print(f"\n{'':<24} {'expected':>10} {'observed':>10}")
         for label, expected, observed in _measures(record):
             print(f"{label:<24} {expected:>10} {observed:>10}")
+    _print_timeline(record)
     if record["divergences"]:
         print(f"\n{sum(record['divergence_counts'].values())} divergences")
         for name, count in record["divergence_counts"].items():
@@ -111,17 +123,21 @@ def _report_run(record: dict, args: argparse.Namespace) -> int:
 
 def _report_compare(records: list[dict]) -> int:
     print(f"scenario: {records[0]['scenario']}\n")
-    print(f"{'':<24} {'ground truth':>14}" + "".join(f"{r['strategy']:>14}" for r in records))
+    print(f"{'':<24} {'ground truth':>16}" + "".join(f"{r['strategy']:>16}" for r in records))
     truth = [(label, expected) for label, expected, _ in _measures(records[0], observed=False)]
     for position, (label, expected) in enumerate(truth):
         cells = [str(_measures(r)[position][2]) if r["observed"] else "-" for r in records]
-        print(f"{label:<24} {expected:>14}" + "".join(f"{c:>14}" for c in cells))
+        print(f"{label:<24} {expected:>16}" + "".join(f"{c:>16}" for c in cells))
     for label, field in (
         ("execution", "execution_status"),
         ("integrity", "integrity_status"),
         ("hypothesis", "expected_integrity_status"),
+        ("containment", "containment"),
+        ("recovery", "recovery"),
     ):
-        print(f"{label:<24} {'':>14}" + "".join(f"{r[field]:>14}" for r in records))
+        print(f"{label:<24} {'':>16}" + "".join(f"{r[field]:>16}" for r in records))
+    for record in records:
+        _print_timeline(record)
     print()
     for record in records:
         print(f"{record['strategy']:<10} {record['run_id']}")
@@ -132,6 +148,26 @@ def _report_compare(records: list[dict]) -> int:
     held = all(r["integrity_status"] == r["expected_integrity_status"] for r in records)
     print(f"\nhypothesis {'held' if held else 'REFUTED'} for this configuration")
     return EXIT_OK if held else EXIT_INTEGRITY
+
+
+def _print_timeline(record: dict) -> None:
+    """What consumers could see after each attempt. Only interesting if there was more than one."""
+    if len(record["observations"]) < 2:
+        return
+    print(f"\nwhat consumers of {record['strategy']} see:")
+    for o in record["observations"]:
+        behind = o["deliveries_behind"]
+        if not o["consistent"]:
+            verdict = "INCONSISTENT"
+        elif behind:
+            verdict = f"consistent, {behind} behind"
+        else:
+            verdict = "consistent, current"
+        print(
+            f"  {o['label']:<24} {verdict:<24} {o['deliveries_received']} received, "
+            f"{o['events_missing']} events missing, "
+            f"revenue {o['visible']['revenue_cents'] / 100:.2f}"
+        )
 
 
 def _measures(record: dict, observed: bool = True) -> list[tuple[str, str, str]]:

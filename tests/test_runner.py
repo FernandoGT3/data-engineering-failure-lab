@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from failure_lab import runner
-from failure_lab.runner import ExperimentConfig, run_experiment
-from failure_lab.transform import TransformError
+from failure_lab import pipeline
+from failure_lab.runner import ExperimentConfig, experiment_id, prepare, run_experiment
+from failure_lab.transform import TransformError, run_dbt
 
 F01_BASELINE = ExperimentConfig("duplicate-batch", "baseline", source="fixture")
 F01_RESILIENT = ExperimentConfig("duplicate-batch", "resilient", source="fixture")
@@ -60,11 +60,12 @@ def test_successful_execution_with_wrong_state_is_an_integrity_violation(tmp_pat
 
 
 def test_operational_failure_is_recorded_and_integrity_is_not_judged(tmp_path, monkeypatch):
-    def failing_dbt(database, strategy, delivery_seq, work_dir):
+    def failing_dbt(database, strategy, delivery_seq, work_dir, before_gold):
         if delivery_seq == 2:
             raise TransformError("simulated")
+        run_dbt(database, strategy, delivery_seq, work_dir, before_gold)
 
-    monkeypatch.setattr(runner, "run_dbt", failing_dbt)
+    monkeypatch.setattr(pipeline, "run_dbt", failing_dbt)
     record = run_experiment(F01_RESILIENT, tmp_path)
     saved = json.loads((tmp_path / "runs" / record["run_id"] / "result.json").read_text())
 
@@ -76,14 +77,8 @@ def test_operational_failure_is_recorded_and_integrity_is_not_judged(tmp_path, m
 
 def test_experiment_id_distinguishes_configurations():
     def identify(**changes):
-        config = ExperimentConfig(
-            **{"scenario": "duplicate-batch", "strategy": "baseline"} | changes
-        )
-        batches, resolved = runner._resolve_input(config)
-        deliveries = runner.plan_deliveries(
-            runner.SCENARIOS[config.scenario], batches, resolved["replay_batch"]
-        )
-        return runner._experiment_id(resolved, deliveries)
+        base = {"scenario": "duplicate-batch", "strategy": "baseline"}
+        return experiment_id(prepare(ExperimentConfig(**base | changes)))
 
     assert identify() == identify()
     variants = [{}, {"seed": 1}, {"strategy": "resilient"}, {"replay_batch": 1}]

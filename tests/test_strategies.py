@@ -10,7 +10,7 @@ from failure_lab.domain import Batch
 from failure_lab.faults import deliver_in_order
 from failure_lab.generator import generate_batches
 from failure_lab.oracle import derive_ground_truth
-from failure_lab.runner import run_pipeline
+from failure_lab.pipeline import run_pipeline
 from failure_lab.transform import run_dbt
 from failure_lab.validation import compare_states, read_state
 

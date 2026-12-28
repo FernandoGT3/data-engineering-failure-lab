@@ -1,6 +1,6 @@
 import pytest
 
-from failure_lab import runner
+from failure_lab import pipeline
 from failure_lab.cli import main
 from failure_lab.transform import TransformError
 
@@ -31,7 +31,7 @@ def test_execution_failure_has_its_own_exit_code(tmp_path, monkeypatch):
     def failing_dbt(*_):
         raise TransformError("simulated")
 
-    monkeypatch.setattr(runner, "run_dbt", failing_dbt)
+    monkeypatch.setattr(pipeline, "run_dbt", failing_dbt)
     options = ["--source", "fixture", "--artifacts-dir", str(tmp_path)]
     assert main(["run", "healthy", *options]) == 1
     assert main(["compare", "healthy", *options]) == 1

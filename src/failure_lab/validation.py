@@ -49,27 +49,32 @@ class Divergence:
     observed: list[tuple]
 
 
-def read_state(database: Path, strategy: str) -> State:
+def read_state(database: Path, schema: str) -> State:
+    """Read every relation of a schema. A relation that does not exist has no rows."""
     with duckdb.connect(str(database)) as connection:
         present = {
             name
             for (name,) in connection.execute(
                 "select table_name from information_schema.tables where table_schema = ?",
-                [strategy],
+                [schema],
             ).fetchall()
         }
-        # The baseline has no quarantine, which is the same as never having quarantined anything.
-        required = set(RELATIONS) - {"quarantined_events"}
-        if missing := required - present:
-            raise LookupError(f"{strategy} did not materialize: {', '.join(sorted(missing))}")
         return {
             name: connection.execute(
-                f"select {', '.join(relation.columns)} from {strategy}.{name} order by all"
+                f"select {', '.join(relation.columns)} from {schema}.{name} order by all"
             ).fetchall()
             if name in present
             else []
             for name, relation in RELATIONS.items()
         }
+
+
+def summarize(state: State) -> dict:
+    revenue = RELATIONS["daily_revenue"].columns.index("revenue_cents")
+    return {
+        "rows": {name: len(rows) for name, rows in state.items()},
+        "revenue_cents": sum(row[revenue] for row in state["daily_revenue"]),
+    }
 
 
 def compare_states(expected: State, observed: State) -> list[Divergence]:

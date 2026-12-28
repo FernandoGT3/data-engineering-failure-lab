@@ -1,6 +1,7 @@
 """Landing files and the append-only Bronze layer."""
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,9 +40,15 @@ def publish_batch(batch: Batch, path: Path) -> None:
 
 
 def land_delivery(delivery: Delivery, landing: Path) -> LandedFile:
-    """Write what arrived. Files are deterministic, so a replayed batch yields identical bytes."""
+    """Write what arrived. Files are deterministic, so a replayed batch yields identical bytes.
+
+    A file that already landed is kept: a resumed attempt works with the original evidence.
+    """
     path = landing / f"{delivery.delivery_seq:04d}-{delivery.batch.batch_id}.parquet"
-    publish_batch(delivery.batch, path)
+    if not path.exists():
+        partial_file = path.with_suffix(".tmp")
+        publish_batch(delivery.batch, partial_file)
+        partial_file.rename(path)  # atomic, so an existing file is always a finished one
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     return LandedFile(path, digest, len(delivery.batch.events))
 
@@ -49,10 +56,10 @@ def land_delivery(delivery: Delivery, landing: Path) -> LandedFile:
 def create_bronze(database: Path) -> None:
     columns = ", ".join(f"{name} {_EVENT_TYPES_SQL[name]} not null" for name in EVENT_COLUMNS)
     with duckdb.connect(str(database)) as connection:
-        connection.execute("create schema bronze")
+        connection.execute("create schema if not exists bronze")
         connection.execute(
             """
-            create table bronze.deliveries (
+            create table if not exists bronze.deliveries (
                 delivery_seq integer primary key,
                 batch_id varchar not null,
                 received_at timestamp not null,
@@ -63,11 +70,24 @@ def create_bronze(database: Path) -> None:
             """
         )
         connection.execute(
-            f"create table bronze.order_events (delivery_seq integer not null, {columns})"
+            "create table if not exists bronze.order_events "
+            f"(delivery_seq integer not null, {columns})"
         )
 
 
-def load_bronze(database: Path, delivery: Delivery, landed: LandedFile) -> None:
+def is_in_bronze(database: Path, delivery_seq: int) -> bool:
+    with duckdb.connect(str(database)) as connection:
+        return connection.execute(
+            "select count(*) > 0 from bronze.deliveries where delivery_seq = ?", [delivery_seq]
+        ).fetchone()[0]
+
+
+def load_bronze(
+    database: Path,
+    delivery: Delivery,
+    landed: LandedFile,
+    before_commit: Callable[[], None] = lambda: None,
+) -> None:
     """Append one delivery, atomically. Bronze records what arrived and never deduplicates."""
     columns = ", ".join(EVENT_COLUMNS)
     with duckdb.connect(str(database)) as connection:
@@ -88,6 +108,7 @@ def load_bronze(database: Path, delivery: Delivery, landed: LandedFile) -> None:
             f"select ?, {columns} from read_parquet(?)",
             [delivery.delivery_seq, str(landed.path)],
         )
+        before_commit()
         connection.commit()
 
 

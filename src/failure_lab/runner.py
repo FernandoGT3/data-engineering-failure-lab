@@ -4,6 +4,9 @@ import hashlib
 import json
 import platform
 import secrets
+import signal
+import subprocess
+import sys
 import time
 from collections import Counter
 from collections.abc import Sequence
@@ -12,18 +15,30 @@ from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 
-from failure_lab.domain import Batch, Delivery
+from failure_lab.attempt import EXIT_INJECTED
+from failure_lab.domain import Delivery
 from failure_lab.fixtures import load_fixture_batches
 from failure_lab.generator import generate_batches
-from failure_lab.ingestion import create_bronze, land_delivery, load_bronze
+from failure_lab.journal import Journal, read_journal
+from failure_lab.metrics import layer_state, measure
+from failure_lab.observation import observe
 from failure_lab.oracle import derive_ground_truth
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
-from failure_lab.scenarios import SCENARIOS, STRATEGIES, default_replay_batch, plan_deliveries
-from failure_lab.transform import run_dbt
-from failure_lab.validation import RELATIONS, State, compare_states, read_state
+from failure_lab.pipeline import consumer_schema, run_pipeline
+from failure_lab.scenarios import (
+    SCENARIOS,
+    STRATEGIES,
+    Stage,
+    default_options,
+    expected_integrity,
+    plan,
+)
+from failure_lab.validation import RELATIONS, State, compare_states, read_state, summarize
 
-RESULT_SCHEMA_VERSION = 1
+RESULT_SCHEMA_VERSION = 2
 MAX_RECORDED_DIVERGENCES = 50
+# Added after phase 1, so they are only recorded, and only identify an experiment, when they apply.
+SCENARIO_OPTIONS = ("replay_batch", "fail_point", "fail_delivery", "fail_mode")
 
 
 @dataclass(frozen=True)
@@ -35,6 +50,9 @@ class ExperimentConfig:
     orders: int | None = 20
     batches: int | None = 5
     replay_batch: int | None = None
+    fail_point: str | None = None
+    fail_delivery: int | None = None
+    fail_mode: str | None = None
 
     def __post_init__(self) -> None:
         if self.scenario not in SCENARIOS:
@@ -43,16 +61,49 @@ class ExperimentConfig:
             raise ValueError(f"unknown strategy: {self.strategy}")
         if self.source not in ("generated", "fixture"):
             raise ValueError(f"unknown source: {self.source}")
-        if self.replay_batch is not None and self.scenario != "duplicate-batch":
-            raise ValueError("replay_batch only applies to the duplicate-batch scenario")
+        for option in SCENARIO_OPTIONS:
+            applies = option in SCENARIOS[self.scenario].options
+            if getattr(self, option) is not None and not applies:
+                raise ValueError(f"{option} does not apply to the {self.scenario} scenario")
+
+
+@dataclass(frozen=True)
+class Experiment:
+    """A configuration with every implicit choice made explicit, and what follows from it."""
+
+    resolved: dict
+    truth: State
+    deliveries: list[Delivery]
+    stages: list[Stage]
+
+
+class AttemptFailed(RuntimeError):
+    """An attempt ended in a way that the scenario did not ask for."""
+
+
+def prepare(config: ExperimentConfig) -> Experiment:
+    resolved = asdict(config)
+    if config.source == "fixture":
+        batches = load_fixture_batches()
+        resolved |= {"seed": None, "orders": None, "batches": len(batches)}
+    else:
+        batches = generate_batches(config.seed, config.orders, config.batches)
+    for option, default in default_options(config.scenario, len(batches)).items():
+        if resolved[option] is None:
+            resolved[option] = default
+    resolved = {
+        name: value
+        for name, value in resolved.items()
+        if value is not None or name not in SCENARIO_OPTIONS[1:]
+    }
+    deliveries, stages = plan(config.scenario, batches, resolved)
+    return Experiment(resolved, derive_ground_truth(batches), deliveries, stages)
 
 
 def run_experiment(config: ExperimentConfig, artifacts_dir: Path = DEFAULT_ARTIFACTS_DIR) -> dict:
     """Run one experiment and return its record, which is also saved as ``result.json``."""
-    batches, resolved = _resolve_input(config)
-    scenario = SCENARIOS[config.scenario]
-    deliveries = plan_deliveries(scenario, batches, resolved["replay_batch"])
-    expected = derive_ground_truth(batches)
+    experiment = prepare(config)
+    expected = experiment.truth
 
     started_at = datetime.now(UTC)
     run_id = (
@@ -64,12 +115,12 @@ def run_experiment(config: ExperimentConfig, artifacts_dir: Path = DEFAULT_ARTIF
     record = {
         "result_schema_version": RESULT_SCHEMA_VERSION,
         "run_id": run_id,
-        "experiment_id": _experiment_id(resolved, deliveries),
+        "experiment_id": experiment_id(experiment),
         "scenario": config.scenario,
-        "incident": scenario.incident,
+        "incident": SCENARIOS[config.scenario].incident,
         "strategy": config.strategy,
-        "seed": resolved["seed"],
-        "config": resolved,
+        "seed": experiment.resolved["seed"],
+        "config": experiment.resolved,
         "environment": {
             "python": platform.python_version(),
             **{name: version(name) for name in ("duckdb", "dbt-core", "dbt-duckdb")},
@@ -78,89 +129,154 @@ def run_experiment(config: ExperimentConfig, artifacts_dir: Path = DEFAULT_ARTIF
         "deliveries": [],
         "execution_status": "failed",
         "integrity_status": "not_evaluated",
-        "expected_integrity_status": scenario.expected_integrity[config.strategy],
+        "expected_integrity_status": expected_integrity(
+            config.scenario, config.strategy, experiment.resolved, len(experiment.deliveries)
+        ),
         "error": None,
         "duration_seconds": None,
-        "expected": _summarize(expected),
+        "expected": summarize(expected),
         "observed": None,
         "divergence_counts": {},
         "divergences": [],
+        "attempts": [],
+        "observations": [],
+        "containment": "not_evaluated",
+        "recovery": "not_evaluated",
+        "metrics": {},
     }
+    _write_json(run_dir / "config.json", asdict(config))
     _write_json(run_dir / "expected_state.json", _labelled(expected))
 
-    clock = time.perf_counter()
+    database, schema = run_dir / "lab.duckdb", consumer_schema(config.strategy)
+    observed = None
     try:
-        run_pipeline(run_dir, config.strategy, deliveries, record["deliveries"])
-        record["duration_seconds"] = round(time.perf_counter() - clock, 3)
-        observed = read_state(run_dir / "lab.duckdb", config.strategy)
+        for number, stage in enumerate(experiment.stages, start=1):
+            _run_stage(run_dir, config, experiment, number, record["attempts"])
+            observed = read_state(database, schema)
+            received = _received(run_dir, experiment.deliveries)
+            record["observations"].append(
+                {
+                    "label": stage.label,
+                    "attempt": number,
+                    **observe(observed, received),
+                    "layers": layer_state(database, config.strategy),
+                }
+            )
         record["execution_status"] = "succeeded"
     except Exception as error:  # an operational failure is a result, not a crash of the lab
-        record["duration_seconds"] = round(time.perf_counter() - clock, 3)
         record["error"] = f"{type(error).__name__}: {error}"
     else:
         divergences = compare_states(expected, observed)
         record["integrity_status"] = "violated" if divergences else "conformant"
-        record["observed"] = _summarize(observed)
+        record["observed"] = summarize(observed)
         record["divergence_counts"] = dict(
             sorted(Counter(f"{d.relation}.{d.kind}" for d in divergences).items())
         )
         record["divergences"] = [asdict(d) for d in divergences[:MAX_RECORDED_DIVERGENCES]]
+        contained = all(o["consistent"] for o in record["observations"])
+        record["containment"] = "contained" if contained else "exposed"
+        record["recovery"] = (
+            "not_applicable"
+            if len(experiment.stages) == 1
+            else "failed"
+            if divergences
+            else "succeeded"
+        )
         _write_json(run_dir / "observed_state.json", _labelled(observed))
 
+    record["duration_seconds"] = round(sum(a["duration_seconds"] for a in record["attempts"]), 3)
+    journal = read_journal(run_dir / "journal.jsonl")
+    record["deliveries"] = _completed_deliveries(journal)
+    if record["execution_status"] == "succeeded":
+        record["metrics"] = measure(database, config.strategy, journal, record["attempts"])
     _write_json(run_dir / "result.json", record)
     return record
 
 
-def _resolve_input(config: ExperimentConfig) -> tuple[list[Batch], dict]:
-    """Load the batches and make every implicit choice explicit, so the record is complete."""
-    resolved = asdict(config)
-    if config.source == "fixture":
-        batches = load_fixture_batches()
-        resolved |= {"seed": None, "orders": None, "batches": len(batches)}
-    else:
-        batches = generate_batches(config.seed, config.orders, config.batches)
-    if config.scenario == "duplicate-batch" and config.replay_batch is None:
-        resolved["replay_batch"] = default_replay_batch(len(batches))
-    return batches, resolved
+def experiment_id(experiment: Experiment) -> str:
+    """Same configuration and same inputs give the same id, across runs and machines."""
+    inputs = [(d.delivery_seq, d.batch.content_sha256) for d in experiment.deliveries]
+    identity = json.dumps([experiment.resolved, inputs], sort_keys=True)
+    return hashlib.sha256(identity.encode()).hexdigest()[:12]
 
 
-def run_pipeline(
-    run_dir: Path, strategy: str, deliveries: Sequence[Delivery], processed: list[dict]
+def _run_stage(
+    run_dir: Path,
+    config: ExperimentConfig,
+    experiment: Experiment,
+    number: int,
+    attempts: list[dict],
 ) -> None:
-    database = run_dir / "lab.duckdb"
-    landing = run_dir / "landing"
-    landing.mkdir()
-    create_bronze(database)
-    for delivery in deliveries:
-        landed = land_delivery(delivery, landing)
-        load_bronze(database, delivery, landed)
-        run_dbt(database, strategy, delivery.delivery_seq, run_dir / "dbt")
-        processed.append(
-            {
-                "delivery_seq": delivery.delivery_seq,
-                "batch_id": delivery.batch.batch_id,
-                "received_at": delivery.received_at,
-                "injected_fault": delivery.injected_fault,
-                "rows": landed.rows,
-                "content_sha256": delivery.batch.content_sha256,
-                "file": landed.path.name,
-                "file_sha256": landed.sha256,
-            }
+    """Run one attempt. Raises unless it ended the way the stage says it should."""
+    stage = experiment.stages[number - 1]
+    # A scenario with an interruption runs every attempt in a new process, as a restart would.
+    isolated = any(s.interruption for s in experiment.stages)
+    attempt = {"attempt": number, "label": stage.label, "isolated_process": isolated}
+    attempts.append(attempt)
+    clock = time.perf_counter()
+    try:
+        if isolated:
+            attempt["outcome"] = _run_isolated(run_dir, number)
+        else:
+            journal = Journal(run_dir / "journal.jsonl", number)
+            run_pipeline(run_dir, config.strategy, experiment.deliveries[: stage.upto], journal)
+            attempt["outcome"] = "completed"
+    except Exception:
+        attempt["outcome"] = "failed"
+        raise
+    finally:
+        attempt["ended_at"] = datetime.now(UTC).isoformat()
+        attempt["duration_seconds"] = round(time.perf_counter() - clock, 3)
+        steps = [e for e in read_journal(run_dir / "journal.jsonl") if e["attempt"] == number]
+        attempt["last_step"] = (
+            {k: v for k, v in steps[-1].items() if k in ("step", "delivery_seq", "point", "mode")}
+            if steps
+            else None
         )
 
+    wanted = "completed"
+    if stage.interruption:
+        wanted = "killed" if stage.interruption.mode == "kill" else "raised"
+    if attempt["outcome"] != wanted:
+        raise AttemptFailed(f"attempt {number} {attempt['outcome']}, but should have been {wanted}")
 
-def _experiment_id(resolved: dict, deliveries: Sequence[Delivery]) -> str:
-    """Same configuration and same inputs give the same id, across runs and machines."""
-    identity = [resolved, [(d.delivery_seq, d.batch.content_sha256) for d in deliveries]]
-    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:12]
+
+def _run_isolated(run_dir: Path, number: int) -> str:
+    log = run_dir / f"attempt-{number}.log"
+    with log.open("w") as output:
+        code = subprocess.run(
+            [sys.executable, "-m", "failure_lab.attempt", str(run_dir), str(number)],
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            check=False,
+        ).returncode
+    if code == 0:
+        return "completed"
+    if code == EXIT_INJECTED:
+        return "raised"
+    if code == -signal.SIGKILL:
+        return "killed"
+    raise AttemptFailed(f"exit code {code}: {log.read_text()[-500:]}")
 
 
-def _summarize(state: State) -> dict:
-    revenue = RELATIONS["daily_revenue"].columns.index("revenue_cents")
-    return {
-        "rows": {name: len(rows) for name, rows in state.items()},
-        "revenue_cents": sum(row[revenue] for row in state["daily_revenue"]),
+def _received(run_dir: Path, deliveries: Sequence[Delivery]) -> list[Delivery]:
+    """The deliveries that had reached the landing zone when the last attempt ended."""
+    seen = {
+        e["delivery_seq"]
+        for e in read_journal(run_dir / "journal.jsonl")
+        if e["step"] == "received"
     }
+    return [d for d in deliveries if d.delivery_seq in seen]
+
+
+def _completed_deliveries(journal: list[dict]) -> list[dict]:
+    completed = {e["delivery_seq"] for e in journal if e["step"] == "completed"}
+    described = {}
+    for entry in journal:
+        if entry["step"] == "received" and entry["delivery_seq"] in completed:
+            details = {k: v for k, v in entry.items() if k not in ("step", "at", "attempt")}
+            described.setdefault(entry["delivery_seq"], details)
+    return [described[seq] for seq in sorted(described)]
 
 
 def _labelled(state: State) -> dict:
