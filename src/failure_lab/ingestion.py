@@ -1,14 +1,16 @@
 """Landing files and the append-only Bronze layer."""
 
-import hashlib
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import duckdb
 
+from failure_lab.contract import MANIFEST_NAME, count_rows, file_sha256, write_manifest
 from failure_lab.database import connect
 from failure_lab.domain import EVENT_COLUMNS, Batch, Delivery
+from failure_lab.faults import apply_damage
 
 _EVENT_TYPES_SQL = {
     "event_id": "varchar",
@@ -24,12 +26,12 @@ _EVENT_TYPES_SQL = {
 @dataclass(frozen=True)
 class LandedFile:
     path: Path
-    sha256: str
+    sha256: str | None  # None if the file never arrived
     rows: int
 
 
 def publish_batch(batch: Batch, path: Path) -> None:
-    """Write a batch as the producer would: one Parquet file, no delivery metadata inside."""
+    """Write a batch as the producer would: one Parquet file, no metadata inside."""
     columns = ", ".join(
         f"unnest(${name}::{_EVENT_TYPES_SQL[name]}[]) as {name}" for name in EVENT_COLUMNS
     )
@@ -41,17 +43,29 @@ def publish_batch(batch: Batch, path: Path) -> None:
 
 
 def land_delivery(delivery: Delivery, landing: Path) -> LandedFile:
-    """Write what arrived. Files are deterministic, so a replayed batch yields identical bytes.
+    """Receive one delivery: the producer's file and manifest, as they are after transit.
 
-    A file that already landed is kept: a resumed attempt works with the original evidence.
+    Files are deterministic, so a replayed batch yields identical bytes. A delivery that already
+    landed is kept as it is: a resumed attempt works with the original evidence.
     """
-    path = landing / f"{delivery.delivery_seq:04d}-{delivery.batch.batch_id}.parquet"
+    batch = delivery.batch
+    delivery_id = f"{delivery.delivery_seq:04d}-{batch.batch_id}"
+    directory = landing / delivery_id
+    data_name = f"{batch.batch_id}.parquet"
+    if not directory.exists():
+        transit = landing / f".{delivery_id}.transit"
+        shutil.rmtree(transit, ignore_errors=True)  # left behind by an attempt that died here
+        transit.mkdir()
+        data = transit / data_name
+        publish_batch(batch, data)
+        write_manifest(transit, delivery_id, batch.batch_id, data, len(batch.events))
+        if delivery.damage:
+            apply_damage(delivery.damage, batch, data, transit / MANIFEST_NAME, write=publish_batch)
+        transit.rename(directory)  # atomic: a delivery either has landed or has not
+    path = directory / data_name
     if not path.exists():
-        partial_file = path.with_suffix(".tmp")
-        publish_batch(delivery.batch, partial_file)
-        partial_file.rename(path)  # atomic, so an existing file is always a finished one
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    return LandedFile(path, digest, len(delivery.batch.events))
+        return LandedFile(path, None, 0)
+    return LandedFile(path, file_sha256(path), count_rows(path))
 
 
 def create_bronze(database: Path) -> None:
@@ -65,7 +79,7 @@ def create_bronze(database: Path) -> None:
                 batch_id varchar not null,
                 received_at timestamp not null,
                 file_name varchar not null,
-                file_sha256 varchar not null,
+                file_sha256 varchar,
                 row_count integer not null
             )
             """
@@ -104,11 +118,12 @@ def load_bronze(
                 landed.rows,
             ],
         )
-        connection.execute(
-            f"insert into bronze.order_events (delivery_seq, {columns}) "
-            f"select ?, {columns} from read_parquet(?)",
-            [delivery.delivery_seq, str(landed.path)],
-        )
+        if landed.sha256 is not None:
+            connection.execute(
+                f"insert into bronze.order_events (delivery_seq, {columns}) "
+                f"select ?, {columns} from read_parquet(?)",
+                [delivery.delivery_seq, str(landed.path)],
+            )
         before_commit()
         connection.commit()
 

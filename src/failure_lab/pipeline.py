@@ -8,9 +8,11 @@ from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 
+from failure_lab.contract import verify_delivery
 from failure_lab.control import (
     create_control,
     delivery_status,
+    publication_blockers,
     publish,
     published_through,
     record_status,
@@ -78,6 +80,7 @@ def _process_resiliently(
 ) -> None:
     """Every step checks its own committed result first, and repeating it is harmless."""
     database, seq = run_dir / "lab.duckdb", delivery.delivery_seq
+    batch_id = delivery.batch.batch_id
     note = partial(_note, journal, seq)
     if seq <= published_through(database):
         note("skipped", reason="already published")
@@ -85,19 +88,30 @@ def _process_resiliently(
     landed = land_delivery(delivery, run_dir / "landing")
     note("received", **_describe(delivery, landed))
 
-    if delivery_status(database, seq) is None:
-        record_status(database, seq, delivery.batch.batch_id, "accepted")
+    status = delivery_status(database, seq)
+    if status is None:
+        verdict = verify_delivery(landed.path.parent, batch_id)
+        status = verdict.status
+        record_status(database, seq, batch_id, status, verdict.reasons)
+        note("verified", verdict=status, reasons=list(verdict.reasons))
+    if status in ("rejected", "unverifiable"):
+        # Kept in the landing zone as evidence. It never reaches Bronze.
+        note("completed")
+        return
+
     if not is_in_bronze(database, seq):
         load_bronze(database, delivery, landed, lambda: reach("before-bronze-commit"))
         note("bronze-loaded")
     reach("after-bronze")
-    if delivery_status(database, seq) != "transformed":
+    if status != "transformed":
         # Includes the dbt tests: a state that fails them is never marked as transformed.
         run_dbt(database, strategy, seq, run_dir / "dbt", lambda: reach("after-silver"))
-        record_status(database, seq, delivery.batch.batch_id, "transformed")
+        record_status(database, seq, batch_id, "transformed")
         note("transformed")
-    generation = publish(database, lambda: reach("before-publish"))
-    note("published", generation=generation)
+    if blockers := publication_blockers(database):
+        note("withheld", blockers=blockers)
+    else:
+        note("published", generation=publish(database, lambda: reach("before-publish")))
     reach("after-publish")
     note("completed")
 
@@ -113,6 +127,6 @@ def _describe(delivery: Delivery, landed) -> dict:
         "injected_fault": delivery.injected_fault,
         "rows": landed.rows,
         "content_sha256": delivery.batch.content_sha256,
-        "file": landed.path.name,
+        "file": f"{landed.path.parent.name}/{landed.path.name}",
         "file_sha256": landed.sha256,
     }

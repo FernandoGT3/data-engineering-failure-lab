@@ -58,3 +58,4 @@ class Delivery:
     batch: Batch
     received_at: datetime  # simulated clock, so that runs are reproducible
     injected_fault: str | None = None
+    damage: str | None = None  # F03: what happens to the files in transit

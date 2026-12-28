@@ -4,7 +4,7 @@ Everything here lives in the same database as the data, so that "these tables we
 "publication N exists" can be committed together.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from failure_lab.database import connect
@@ -21,7 +21,10 @@ def create_control(database: Path) -> None:
             create table if not exists control.deliveries (
                 delivery_seq integer primary key,
                 batch_id varchar not null,
-                status varchar not null check (status in ('accepted', 'transformed'))
+                status varchar not null check (
+                    status in ('accepted', 'transformed', 'rejected', 'unverifiable')
+                ),
+                reasons varchar[] not null
             )
             """
         )
@@ -44,11 +47,13 @@ def delivery_status(database: Path, delivery_seq: int) -> str | None:
     return row[0] if row else None
 
 
-def record_status(database: Path, delivery_seq: int, batch_id: str, status: str) -> None:
+def record_status(
+    database: Path, delivery_seq: int, batch_id: str, status: str, reasons: Sequence[str] = ()
+) -> None:
     with connect(database) as connection:
         connection.execute(
-            "insert or replace into control.deliveries values (?, ?, ?)",
-            [delivery_seq, batch_id, status],
+            "insert or replace into control.deliveries values (?, ?, ?, ?)",
+            [delivery_seq, batch_id, status, list(reasons)],
         )
 
 
@@ -58,6 +63,34 @@ def published_through(database: Path) -> int:
         return connection.execute(
             "select coalesce(max(through_delivery_seq), 0) from control.publications"
         ).fetchone()[0]
+
+
+def publication_blockers(database: Path) -> list[dict]:
+    """The deliveries that make the working state incomplete, or unknown.
+
+    A refused delivery stops blocking once a later delivery of the same batch is transformed. An
+    accepted delivery blocks until it is transformed itself, because its models may be half done.
+    """
+    with connect(database) as connection:
+        rows = connection.execute(
+            """
+            select delivery_seq, batch_id, status
+            from control.deliveries as blocker
+            where status = 'accepted'
+                or (
+                    status in ('rejected', 'unverifiable')
+                    and not exists (
+                        select 1
+                        from control.deliveries as resent
+                        where resent.batch_id = blocker.batch_id
+                            and resent.delivery_seq > blocker.delivery_seq
+                            and resent.status = 'transformed'
+                    )
+                )
+            order by delivery_seq
+            """
+        ).fetchall()
+    return [dict(zip(("delivery_seq", "batch_id", "status"), row, strict=True)) for row in rows]
 
 
 def publish(database: Path, before_commit: Callable[[], None]) -> int:

@@ -38,11 +38,22 @@ def measure(database: Path, strategy: str, journal: list[dict], attempts: list[d
         "recovery_attempts": len(attempts) - 1,
         "total_seconds": round(sum(a["duration_seconds"] for a in attempts), 3),
     }
+    refused = [e for e in journal if e["step"] == "verified" and e["verdict"] != "accepted"]
+    metrics["deliveries_refused"] = len(refused)
+    metrics["publications_withheld"] = sum(e["step"] == "withheld" for e in journal)
+    if refused:
+        arrival = next(
+            e
+            for e in journal
+            if e["step"] == "received" and e["delivery_seq"] == refused[0]["delivery_seq"]
+        )
+        metrics["detection_seconds"] = _seconds(arrival["at"], refused[0]["at"])
+    if len(attempts) > 1:
+        metrics["recovery_seconds"] = attempts[1]["duration_seconds"]
     fault = next((e for e in journal if e["step"] == "fault-injected"), None)
     if fault:
         # From just before the fault until the lab saw that the process had ended.
         metrics["detection_seconds"] = _seconds(fault["at"], attempts[0]["ended_at"])
-        metrics["recovery_seconds"] = attempts[1]["duration_seconds"]
     return metrics
 
 

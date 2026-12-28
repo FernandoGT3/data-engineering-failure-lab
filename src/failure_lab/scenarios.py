@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from failure_lab.domain import Batch, Delivery
-from failure_lab.faults import deliver_in_order, replay_batch
+from failure_lab.faults import damage_and_resend, deliver_in_order, replay_batch
 from failure_lab.interruption import Interruption
 
 STRATEGIES = ("baseline", "resilient")
@@ -43,6 +43,12 @@ SCENARIOS = {
             "The pipeline dies while processing a delivery, and is then restarted twice.",
             ("fail_point", "fail_delivery", "fail_mode"),
         ),
+        Scenario(
+            "partial-delivery",
+            "F03",
+            "A batch is damaged in transit, and its producer sends it again at the end.",
+            ("damage", "damage_batch"),
+        ),
     )
 }
 
@@ -57,6 +63,7 @@ def default_options(scenario: str, batch_count: int) -> dict:
             "fail_delivery": middle,
             "fail_mode": "kill",
         },
+        "partial-delivery": {"damage": "partial", "damage_batch": middle},
     }[scenario]
 
 
@@ -78,6 +85,12 @@ def plan(
             Stage("after recovery", everything),
             Stage("after second recovery", everything),
         ]
+    if scenario == "partial-delivery":
+        deliveries = damage_and_resend(deliveries, options["damage_batch"], options["damage"])
+        return deliveries, [
+            Stage("before resend", everything),
+            Stage("after resend", everything + 1),
+        ]
     return deliveries, [Stage("final", everything)]
 
 
@@ -87,6 +100,9 @@ def expected_integrity(scenario: str, strategy: str, options: dict, delivery_cou
         return "conformant"
     if scenario == "duplicate-batch":
         return "violated"
+    if scenario == "partial-delivery":
+        # The resend is appended to whatever was loaded before. It only adds up if that was nothing.
+        return "conformant" if options["damage"] == "missing-file" else "violated"
     # partial-write, baseline. Resuming skips whatever reached Bronze, so the interrupted delivery
     # is lost if dbt had not started. If only Gold was missing, the next delivery rebuilds it.
     if options["fail_point"] == "after-bronze":

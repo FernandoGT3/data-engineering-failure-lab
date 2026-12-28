@@ -1,11 +1,20 @@
 """Fault injection. Faults rewrite the delivery plan; they never touch anything outside a run."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from failure_lab.domain import Batch, Delivery
 
 FIRST_RECEIPT = datetime(2025, 1, 10)
+DAMAGES = (
+    "partial",  # the file has only the first half of the events
+    "missing-file",  # the manifest arrives, the file does not
+    "altered",  # right number of events, one wrong amount
+    "missing-manifest",  # the file is intact, but nothing proves it
+    "invalid-manifest",  # the manifest is cut off halfway
+)
 
 
 def deliver_in_order(batches: Sequence[Batch]) -> list[Delivery]:
@@ -20,6 +29,42 @@ def replay_batch(deliveries: Sequence[Delivery], position: int) -> list[Delivery
     seq = len(deliveries) + 1
     replayed = Delivery(seq, deliveries[position - 1].batch, _received_at(seq), "F01")
     return [*deliveries, replayed]
+
+
+def damage_and_resend(deliveries: Sequence[Delivery], position: int, damage: str) -> list[Delivery]:
+    """F03: one delivery is damaged in transit; after all the others, its batch is sent again."""
+    if not 1 <= position <= len(deliveries):
+        raise ValueError(f"damaged batch must be between 1 and {len(deliveries)}, got {position}")
+    if damage not in DAMAGES:
+        raise ValueError(f"unknown damage: {damage}")
+    original = deliveries[position - 1]
+    if damage == "partial" and len(original.batch.events) < 2:
+        raise ValueError(f"{original.batch.batch_id} has a single event, so it cannot be partial")
+    damaged = replace(original, injected_fault="F03", damage=damage)
+    seq = len(deliveries) + 1
+    return [
+        *(damaged if d is original else d for d in deliveries),
+        Delivery(seq, original.batch, _received_at(seq)),
+    ]
+
+
+def apply_damage(
+    damage: str, batch: Batch, data: Path, manifest: Path, write: Callable[[Batch, Path], None]
+) -> None:
+    """Change the files of one delivery, after the producer wrote them and before they land."""
+    if damage == "partial":
+        write(replace(batch, events=batch.events[: len(batch.events) // 2]), data)
+    elif damage == "missing-file":
+        data.unlink()
+    elif damage == "altered":
+        *others, last = batch.events
+        wrong = replace(last, amount_cents=last.amount_cents + 100_000)
+        write(replace(batch, events=(*others, wrong)), data)
+    elif damage == "missing-manifest":
+        manifest.unlink()
+    elif damage == "invalid-manifest":
+        text = manifest.read_text()
+        manifest.write_text(text[: len(text) // 2])
 
 
 def _received_at(delivery_seq: int) -> datetime:

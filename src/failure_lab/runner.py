@@ -38,7 +38,14 @@ from failure_lab.validation import RELATIONS, State, compare_states, read_state,
 RESULT_SCHEMA_VERSION = 2
 MAX_RECORDED_DIVERGENCES = 50
 # Added after phase 1, so they are only recorded, and only identify an experiment, when they apply.
-SCENARIO_OPTIONS = ("replay_batch", "fail_point", "fail_delivery", "fail_mode")
+SCENARIO_OPTIONS = (
+    "replay_batch",
+    "fail_point",
+    "fail_delivery",
+    "fail_mode",
+    "damage",
+    "damage_batch",
+)
 
 
 @dataclass(frozen=True)
@@ -53,6 +60,8 @@ class ExperimentConfig:
     fail_point: str | None = None
     fail_delivery: int | None = None
     fail_mode: str | None = None
+    damage: str | None = None
+    damage_batch: int | None = None
 
     def __post_init__(self) -> None:
         if self.scenario not in SCENARIOS:
@@ -276,6 +285,11 @@ def _completed_deliveries(journal: list[dict]) -> list[dict]:
         if entry["step"] == "received" and entry["delivery_seq"] in completed:
             details = {k: v for k, v in entry.items() if k not in ("step", "at", "attempt")}
             described.setdefault(entry["delivery_seq"], details)
+        elif entry["step"] == "verified" and entry["delivery_seq"] in described:
+            described[entry["delivery_seq"]] |= {
+                "verdict": entry["verdict"],
+                "reasons": entry["reasons"],
+            }
     return [described[seq] for seq in sorted(described)]
 
 

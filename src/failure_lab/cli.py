@@ -9,6 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from failure_lab.faults import DAMAGES
 from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
 from failure_lab.runner import SCENARIO_OPTIONS, ExperimentConfig, run_experiment
@@ -64,6 +65,12 @@ def _build_parser() -> argparse.ArgumentParser:
             "--fail-mode",
             choices=FAIL_MODES,
             help="partial-write only: SIGKILL (default) or a Python exception",
+        )
+        command.add_argument(
+            "--damage", choices=DAMAGES, help="partial-delivery only: what goes wrong in transit"
+        )
+        command.add_argument(
+            "--damage-batch", type=int, help="partial-delivery only: 1-based batch to damage"
         )
         command.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
     run.add_argument("--strategy", choices=STRATEGIES, default="resilient")
