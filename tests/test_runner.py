@@ -60,10 +60,10 @@ def test_successful_execution_with_wrong_state_is_an_integrity_violation(tmp_pat
 
 
 def test_operational_failure_is_recorded_and_integrity_is_not_judged(tmp_path, monkeypatch):
-    def failing_dbt(database, strategy, delivery_seq, work_dir, before_gold):
+    def failing_dbt(database, strategy, delivery_seq, work_dir, **options):
         if delivery_seq == 2:
             raise TransformError("simulated")
-        run_dbt(database, strategy, delivery_seq, work_dir, before_gold)
+        return run_dbt(database, strategy, delivery_seq, work_dir, **options)
 
     monkeypatch.setattr(pipeline, "run_dbt", failing_dbt)
     record = run_experiment(F01_RESILIENT, tmp_path)

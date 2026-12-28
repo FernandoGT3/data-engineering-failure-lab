@@ -124,6 +124,25 @@ def test_a_native_retry_continues_after_the_step_was_killed(tmp_path, instance, 
     assert tables["revenue_cents"] == record["expected"]["revenue_cents"]
 
 
+def test_a_rejected_state_is_not_retried_and_a_re_execution_recovers_after_the_fix(
+    tmp_path, instance
+):
+    """F06: the gate stops the run. Trying again with the same faulty deployment is pointless."""
+    config = _config(tmp_path, scenario="wrong-update-key", update_key="last-event")
+    first, success = _launch(instance, config)
+    record, _ = _lab_run(instance, tmp_path, first)
+    assert not success
+    assert _step_events(instance, first)["STEP_UP_FOR_RETRY"] == 0
+    assert _materialized(instance, first) == []
+    assert [a["outcome"] for a in record["attempts"]] == ["failed"]
+
+    second, success = _again_from_failure(instance, config, first)  # the next stage has the fix
+    record, _ = _lab_run(instance, tmp_path, second)
+    assert success
+    assert _checks(instance, second)["hypothesis_held"] == (True, "ERROR")
+    assert (record["integrity_status"], record["containment"]) == ("conformant", "contained")
+
+
 def test_retries_are_limited_and_a_new_dagster_run_continues_the_same_experiment(
     tmp_path, instance
 ):

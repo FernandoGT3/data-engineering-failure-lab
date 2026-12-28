@@ -24,6 +24,7 @@ STEPS = {
     "transformed": "transform",
     "published": "publish",
     "withheld": "withhold",
+    "state-rejected": "reject-state",
     "expectations-checked": "check-expectations",
 }
 _TRACED_FIELDS = (

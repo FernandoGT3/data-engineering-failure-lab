@@ -25,6 +25,10 @@ SCENARIO_OPTIONS = (
     "late_batch",
     "missing_batch",
     "arrival",
+    "drift",
+    "drift_batch",
+    "update_key",
+    "regression_from",
 )
 
 
@@ -46,6 +50,10 @@ class ExperimentConfig:
     late_batch: int | None = None
     missing_batch: int | None = None
     arrival: str | None = None
+    drift: str | None = None
+    drift_batch: int | None = None
+    update_key: str | None = None
+    regression_from: int | None = None
 
     def __post_init__(self) -> None:
         if self.scenario not in SCENARIOS:

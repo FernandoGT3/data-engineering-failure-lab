@@ -42,9 +42,9 @@ from failure_lab.locking import RunLock
 from failure_lab.metrics import detection, has_layers, layer_state, measure
 from failure_lab.observation import observe
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
-from failure_lab.pipeline import check_expectations, consumer_schema, run_pipeline
-from failure_lab.scenarios import SCENARIOS, Stage, expected_integrity
-from failure_lab.transform import probe_with_dbt_tests
+from failure_lab.pipeline import DATA_ERRORS, check_expectations, consumer_schema, run_pipeline
+from failure_lab.scenarios import SCENARIOS, Stage, expected_execution, expected_integrity
+from failure_lab.transform import probe_with_dbt_tests, unit_test_models
 from failure_lab.validation import RELATIONS, State, compare_states, read_state, summarize
 
 __all__ = [
@@ -59,7 +59,7 @@ __all__ = [
     "run_experiment",
 ]
 
-RESULT_SCHEMA_VERSION = 3
+RESULT_SCHEMA_VERSION = 4
 MAX_RECORDED_DIVERGENCES = 50
 
 
@@ -192,6 +192,7 @@ class _Session:
         self.attempts.append(attempt)
         self.progress["error"] = None
         self._save_progress()  # before anything can go wrong: this process may not survive
+        planned_failure = None
         clock = time.perf_counter()
         journal = Journal(self.run_dir / "journal.jsonl", number, self._correlation())
         try:
@@ -207,17 +208,25 @@ class _Session:
             attempt["outcome"] = "raised"
             self._close(attempt, stage, time.perf_counter() - clock)
             raise
-        except Exception:
+        except Exception as error:
             attempt["outcome"] = "failed"
-            raise
+            attempt["error"] = f"{type(error).__name__}: {error}"
+            if not (stage.may_fail and isinstance(error, DATA_ERRORS)):
+                raise
+            planned_failure = error
         finally:
             attempt.setdefault("ended_at", _now())
             attempt.setdefault("duration_seconds", round(time.perf_counter() - clock, 3))
             attempt["last_step"] = self._last_step(number)
             journal.append({"step": "attempt-ended", "outcome": attempt["outcome"]})
-        self._close(attempt, stage)
+        self._close(attempt, stage, refused=planned_failure is not None)
+        # An orchestrator has to see the failure. The lab, as its own supervisor, already has.
+        if planned_failure and not self.isolate:
+            raise planned_failure
 
-    def _close(self, attempt: dict, stage: Stage, duration: float | None = None) -> None:
+    def _close(
+        self, attempt: dict, stage: Stage, duration: float | None = None, refused: bool = False
+    ) -> None:
         """Check how an attempt ended, and observe what it left for consumers to see."""
         attempt.setdefault("ended_at", _now())
         if duration is not None:
@@ -228,6 +237,7 @@ class _Session:
         attempt["as_planned"] = attempt["outcome"] == wanted or (
             stage.may_complete and attempt["outcome"] == "completed"
         )
+        attempt["as_planned"] |= refused
         if not attempt["as_planned"]:
             raise AttemptFailed(
                 f"attempt {attempt['attempt']} {attempt['outcome']}, but should have been {wanted}"
@@ -273,9 +283,20 @@ class _Session:
                 "revised_days": _revised_days(self.progress["visible_days"], days),
                 "layers": layers,
                 "dbt_tests": _probe(self.run_dir, self.config.strategy, layers),
+                **self._unit_tests(attempt),
             }
         )
         self.progress["visible_days"] = days
+
+    def _unit_tests(self, attempt: dict) -> dict:
+        """For F06: would testing the deployed code have stopped the deployment?"""
+        done = sum(a["as_planned"] for a in self.attempts if a is not attempt)
+        stage = next(iter(self.experiment.stages[done:]), None)
+        if stage is None or stage.regression is None:
+            return {}
+        key = stage.regression.update_key
+        tests = unit_test_models(self.database, self.config.strategy, key, self.run_dir / "dbt")
+        return {"dbt_unit_tests": tests}
 
     def _days(self) -> list[tuple]:
         return self.observed["daily_revenue"]
@@ -292,10 +313,13 @@ class _Session:
     def _record(self) -> dict:
         config, experiment, attempts = self.config, self.experiment, self.attempts
         expected, journal = experiment.truth, self._journal()
-        if self.progress["error"]:
+        # A scenario can be over because its pipeline cannot go on. Its data is judged all the same.
+        stopped = attempts[-1] if attempts and attempts[-1]["outcome"] == "failed" else None
+        finished = self._is_finished() and (stopped is not None or not self.progress["error"])
+        if stopped or self.progress["error"]:
             status = "failed"
         else:
-            status = "succeeded" if self._is_finished() else "in_progress"
+            status = "succeeded" if finished else "in_progress"
         record = {
             "result_schema_version": RESULT_SCHEMA_VERSION,
             "run_id": self.run_dir.name,
@@ -313,7 +337,10 @@ class _Session:
             "expected_integrity_status": expected_integrity(
                 config.scenario, config.strategy, experiment.resolved, len(experiment.deliveries)
             ),
-            "error": self.progress["error"],
+            "expected_execution_status": expected_execution(
+                config.scenario, config.strategy, experiment.resolved
+            ),
+            "error": self.progress["error"] or (stopped and stopped["error"]),
             "duration_seconds": round(sum(a["duration_seconds"] for a in attempts), 3),
             "expected": summarize(expected),
             "observed": None,
@@ -330,7 +357,7 @@ class _Session:
         if self.observations:
             contained = all(o["consistent"] for o in self.observations)
             record["containment"] = "contained" if contained else "exposed"
-        if status != "succeeded":
+        if not finished:
             return record
 
         if self.observed is None:  # this process had nothing left to do
@@ -379,7 +406,9 @@ def perform(
 ) -> None:
     """What one attempt does, in whichever process it runs."""
     deliveries: Sequence[Delivery] = experiment.deliveries[: stage.upto]
-    run_pipeline(run_dir, config.strategy, deliveries, journal, stage.interruption)
+    run_pipeline(
+        run_dir, config.strategy, deliveries, journal, stage.interruption, stage.regression
+    )
     if config.strategy == "resilient":
         check_expectations(run_dir, stage.as_of, journal)
 

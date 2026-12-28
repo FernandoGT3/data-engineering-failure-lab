@@ -24,7 +24,9 @@ def create_control(database: Path) -> None:
                 delivery_seq integer primary key,
                 batch_id varchar not null,
                 status varchar not null check (
-                    status in ('accepted', 'transformed', 'rejected', 'unverifiable')
+                    status in (
+                        'accepted', 'transformed', 'suspect', 'rejected', 'unverifiable'
+                    )
                 ),
                 reasons varchar[] not null,
                 received_at timestamp
@@ -68,7 +70,7 @@ def record_status(
 def known_arrivals(database: Path) -> list[Arrival]:
     with connect(database) as connection:
         rows = connection.execute(
-            "select batch_id, received_at, status in ('accepted', 'transformed') "
+            "select batch_id, received_at, status in ('accepted', 'suspect', 'transformed') "
             "from control.deliveries where received_at is not null order by delivery_seq"
         ).fetchall()
     return [Arrival(*row) for row in rows]
@@ -86,14 +88,15 @@ def publication_blockers(database: Path) -> list[dict]:
     """The deliveries that make the working state incomplete, or unknown.
 
     A refused delivery stops blocking once a later delivery of the same batch is transformed. An
-    accepted delivery blocks until it is transformed itself, because its models may be half done.
+    accepted delivery blocks until it is transformed itself, because its models may be half done. A
+    suspect one does too: its models ran, and the dbt tests rejected what they produced.
     """
     with connect(database) as connection:
         rows = connection.execute(
             """
             select delivery_seq, batch_id, status
             from control.deliveries as blocker
-            where status = 'accepted'
+            where status in ('accepted', 'suspect')
                 or (
                     status in ('rejected', 'unverifiable')
                     and not exists (

@@ -16,18 +16,18 @@ from typing import Any
 
 import dagster as dg
 
-from failure_lab.evaluation import evaluate
+from failure_lab.evaluation import evaluate, judge
 from failure_lab.experiment import ExperimentConfig, experiment_id, prepare
 from failure_lab.live import read_clock, situation
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
+from failure_lab.pipeline import DATA_ERRORS
 from failure_lab.runner import advance, create_run, load_experiment
-from failure_lab.transform import StateRejected
 
 MAX_STEP_RETRIES = 2
 RUN_ID_TAG = "failure_lab/run_id"
 
 # The same input would fail in the same way, so trying again is pointless.
-PERMANENT_ERRORS = (ValueError, StateRejected)
+PERMANENT_ERRORS = (ValueError, *DATA_ERRORS)
 
 
 class Artifacts(dg.ConfigurableResource):
@@ -149,7 +149,7 @@ def hypothesis_held(
     """Did it end as predicted? This is the success of the experiment, not of the data."""
     record = _record(context, artifacts)
     return dg.AssetCheckResult(
-        passed=record["integrity_status"] == record["expected_integrity_status"],
+        passed=judge(record, {})["hypothesis_held"],
         severity=dg.AssetCheckSeverity.ERROR,
         metadata={k: record[k] for k in ("integrity_status", "containment", "recovery")},
     )
@@ -343,4 +343,4 @@ def _is_over(run_dir: Path) -> bool:
         record = json.loads((run_dir / "result.json").read_text())
     except FileNotFoundError:
         return False
-    return record["execution_status"] == "succeeded"
+    return record["integrity_status"] != "not_evaluated"

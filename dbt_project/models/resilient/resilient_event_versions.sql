@@ -1,4 +1,10 @@
-{{ config(materialized='incremental', incremental_strategy='append', alias='event_versions') }}
+-- full_refresh=false: this is the event history. Rebuilding it from one delivery would lose the rest.
+{{ config(
+    materialized='incremental',
+    incremental_strategy='append',
+    full_refresh=false,
+    alias='event_versions'
+) }}
 
 select distinct {{ order_event_columns() }}
 from {{ source('bronze', 'order_events') }}

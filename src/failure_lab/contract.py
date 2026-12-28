@@ -4,8 +4,10 @@ There are three possible verdicts, because "we know it is wrong" and "we cannot 
 different conversations with the producer:
 
 * ``accepted``: the manifest is valid and the files match it;
-* ``rejected``: the manifest is valid and proves that the files are missing, short or altered;
-* ``unverifiable``: there is no usable manifest, so nothing can be concluded about the files.
+* ``rejected``: the manifest is valid and proves that the files are missing, short or altered, or do
+  not have the schema that it declares;
+* ``unverifiable``: there is no usable manifest, or it declares a schema version that this pipeline
+  was not written for, so nothing can be concluded about the files.
 """
 
 import hashlib
@@ -15,9 +17,10 @@ from pathlib import Path
 
 import duckdb
 
+from failure_lab.schemas import CONTRACTS, schema_problems
+
 MANIFEST_NAME = "manifest.json"
 MANIFEST_VERSION = 1
-SCHEMA_VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -26,11 +29,18 @@ class Verdict:
     reasons: tuple[str, ...] = ()
 
 
-def write_manifest(directory: Path, delivery_id: str, batch_id: str, data: Path, rows: int) -> None:
+def write_manifest(
+    directory: Path,
+    delivery_id: str,
+    batch_id: str,
+    data: Path,
+    rows: int,
+    schema_version: int = 1,
+) -> None:
     """Written by the producer, next to the data and before anything can go wrong in transit."""
     manifest = {
         "manifest_version": MANIFEST_VERSION,
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": schema_version,
         "batch_id": batch_id,
         "delivery_id": delivery_id,
         "record_count": rows,
@@ -50,14 +60,18 @@ def verify_delivery(directory: Path, batch_id: str) -> Verdict:
         problem = f"manifest is invalid: {type(error).__name__}"
     if problem:
         return Verdict("unverifiable", (problem,))
-    reasons = [r for declared in manifest["files"] for r in _file_problems(directory, declared)]
+    reasons = [
+        reason
+        for declared in manifest["files"]
+        for reason in _file_problems(directory, declared, manifest["schema_version"])
+    ]
     return Verdict("rejected", tuple(reasons)) if reasons else Verdict("accepted")
 
 
 def _manifest_problem(manifest: dict, batch_id: str) -> str | None:
     if manifest["manifest_version"] != MANIFEST_VERSION:
         return f"manifest version {manifest['manifest_version']} is not supported"
-    if manifest["schema_version"] != SCHEMA_VERSION:
+    if manifest["schema_version"] not in CONTRACTS:
         return f"schema version {manifest['schema_version']} is not supported"
     if manifest["batch_id"] != batch_id:
         return f"manifest describes {manifest['batch_id']}, not {batch_id}"
@@ -68,12 +82,13 @@ def _manifest_problem(manifest: dict, batch_id: str) -> str | None:
     return None
 
 
-def _file_problems(directory: Path, declared: dict) -> list[str]:
+def _file_problems(directory: Path, declared: dict, schema_version: int) -> list[str]:
     path = directory / declared["name"]
     if not path.exists():
         return [f"{path.name} is missing"]
     if file_sha256(path) == declared["sha256"]:
-        return []
+        # This is the file that was sent. Whether it can be read correctly is another question.
+        return [f"{path.name}: {p}" for p in schema_problems(path, schema_version)]
     problems = [f"{path.name} does not match its declared hash"]
     # The hash alone proves the problem. The count tells the producer what kind of problem it is.
     try:

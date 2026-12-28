@@ -58,7 +58,7 @@ def test_which_dbt_tests_notice_each_incident_and_when(
     assert record["execution_status"] == "succeeded"
     assert record["detection"]["conventional_dbt_tests"] == conventional
     assert record["detection"]["domain_dbt_tests"] == domain
-    assert all(len(o["dbt_tests"]) == 15 for o in record["observations"])
+    assert all(len(o["dbt_tests"]) == 16 for o in record["observations"])
 
 
 def test_the_resilient_pipeline_reports_what_it_noticed(tmp_path):

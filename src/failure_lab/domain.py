@@ -59,3 +59,4 @@ class Delivery:
     received_at: datetime  # simulated clock, so that runs are reproducible
     injected_fault: str | None = None
     damage: str | None = None  # F03: what happens to the files in transit
+    drift: str | None = None  # F05: what the producer changed about the schema

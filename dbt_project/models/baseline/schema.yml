@@ -30,6 +30,9 @@ models:
       - holds_latest_sequence:
           arguments:
             events: ref('baseline_order_events')
+      - covers_every_order:
+          arguments:
+            events: ref('baseline_order_events')
     columns:
       - name: order_id
         data_tests:

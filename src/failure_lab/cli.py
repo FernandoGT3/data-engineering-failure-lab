@@ -3,7 +3,7 @@
 Exit codes:
 
 0. The state is correct (``run``), or every hypothesis held (``compare``, ``evaluate``).
-1. The pipeline failed to execute.
+1. The pipeline failed to execute and, for ``compare`` and ``evaluate``, should not have.
 2. Invalid usage.
 3. The pipeline executed, but the state is wrong (``run``) or a hypothesis was refuted.
 """
@@ -17,13 +17,14 @@ from pathlib import Path
 from failure_lab.evaluation import as_markdown, evaluate
 from failure_lab.expectations import FIRST_DAY, state_of
 from failure_lab.experiment import SCENARIO_OPTIONS, ExperimentConfig
-from failure_lab.faults import ARRIVALS, DAMAGES
+from failure_lab.faults import ARRIVALS, DAMAGES, DRIFTS
 from failure_lab.history import STATUSES, describe, find_run, load_history
 from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
 from failure_lab.journal import read_journal
 from failure_lab.live import move_clock, read_clock
 from failure_lab.locking import RunLocked
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
+from failure_lab.regression import UPDATE_KEYS
 from failure_lab.retention import prunable, prune
 from failure_lab.runner import advance, create_run, run_experiment
 from failure_lab.scenarios import SCENARIOS, STRATEGIES
@@ -114,6 +115,22 @@ def _build_parser() -> argparse.ArgumentParser:
         )
         command.add_argument(
             "--arrival", choices=ARRIVALS, help="missing-delivery only: when it does arrive"
+        )
+        command.add_argument(
+            "--drift", choices=DRIFTS, help="schema-drift only: what the producer changes"
+        )
+        command.add_argument(
+            "--drift-batch", type=int, help="schema-drift only: 1-based batch that changes"
+        )
+        command.add_argument(
+            "--update-key",
+            choices=UPDATE_KEYS,
+            help="wrong-update-key only: what replaces order_id",
+        )
+        command.add_argument(
+            "--regression-from",
+            type=int,
+            help="wrong-update-key only: first delivery processed with the wrong key",
         )
     for command in (run, start):
         command.add_argument("--strategy", choices=STRATEGIES, default="resilient")
@@ -221,8 +238,8 @@ def _report_compare(records: list[dict]) -> int:
     for record in records:
         print(f"{record['strategy']:<14} {record['run_id']}")
         if record["error"]:
-            print(f"               {record['error']}")
-    if any(r["execution_status"] == "failed" for r in records):
+            print(f"               {record['error'].splitlines()[0]}")
+    if any(r["execution_status"] != r["expected_execution_status"] for r in records):
         return EXIT_EXECUTION_FAILED
     held = all(r["integrity_status"] == r["expected_integrity_status"] for r in records)
     print(f"\nhypothesis {'held' if held else 'REFUTED'} for this configuration")
@@ -232,7 +249,7 @@ def _report_compare(records: list[dict]) -> int:
 def _report_evaluation(directory: Path, rows: list[dict]) -> int:
     print(as_markdown(rows))
     print(f"saved to {directory}")
-    if errors := [row for row in rows if row["error"]]:
+    if errors := [row for row in rows if row["unexpected_failure"]]:
         for row in errors:
             print(f"{row['run_id']}: {row['error']}")
         return EXIT_EXECUTION_FAILED

@@ -10,10 +10,12 @@ from failure_lab.faults import (
     damage_and_resend,
     delay_batch,
     deliver_in_order,
+    drift_schema,
     replay_batch,
     withhold_batch,
 )
 from failure_lab.interruption import Interruption
+from failure_lab.regression import Regression
 
 # baseline and arrival-order are experimental controls, each vulnerable in its own way.
 STRATEGIES = ("baseline", "resilient", "arrival-order")
@@ -38,6 +40,8 @@ class Stage:
     interruption: Interruption | None = None
     recovers: bool = False  # the stage at whose end things should be right again
     may_complete: bool = False  # the interruption may find that its point is already behind
+    may_fail: bool = False  # refusing the data, or its own state, is a result and not an accident
+    regression: Regression | None = None  # the faulty deployment in force during this stage
 
 
 SCENARIOS = {
@@ -75,6 +79,19 @@ SCENARIOS = {
             "An announced batch does not arrive, and its deadline passes.",
             ("missing_batch", "arrival"),
         ),
+        Scenario(
+            "schema-drift",
+            "F05",
+            "A producer changes the schema of a batch, with or without announcing it.",
+            ("drift", "drift_batch"),
+        ),
+        Scenario(
+            "wrong-update-key",
+            "F06",
+            "A deployment changes the key by which orders are updated, and is later corrected.",
+            ("update_key", "regression_from"),
+            ("baseline", "arrival-order", "resilient"),
+        ),
     )
 }
 
@@ -93,6 +110,8 @@ def default_options(scenario: str, batch_count: int) -> dict:
         },
         "partial-delivery": {"damage": "partial", "damage_batch": middle},
         "missing-delivery": {"missing_batch": middle, "arrival": "after-deadline"},
+        "schema-drift": {"drift": "changed-type", "drift_batch": middle},
+        "wrong-update-key": {"update_key": "order-date-replace", "regression_from": middle},
     }[scenario]
 
 
@@ -108,6 +127,8 @@ def plan(
         deliveries = delay_batch(batches, options["late_batch"])
     elif scenario == "partial-delivery":
         deliveries = damage_and_resend(deliveries, options["damage_batch"], options["damage"])
+    elif scenario == "schema-drift":
+        deliveries = drift_schema(deliveries, options["drift_batch"], options["drift"])
 
     def stage(label: str, upto: int = len(deliveries), **details) -> Stage:
         return Stage(label, upto, deliveries[upto - 1].received_at, **details)
@@ -123,6 +144,22 @@ def plan(
         return deliveries, [
             stage("before resend", all_but_last),
             stage("after resend", recovers=True),
+        ]
+    if scenario == "schema-drift" and options["drift"] != "optional-field":
+        return deliveries, [
+            stage("before resend", all_but_last, may_fail=True),
+            stage("after resend", recovers=True, may_fail=True),
+        ]
+    if scenario == "wrong-update-key":
+        if not 1 <= options["regression_from"] <= all_but_last:
+            raise ValueError(
+                f"regression from must be between 1 and {all_but_last}: "
+                "the last delivery is processed after the fix"
+            )
+        regression = Regression(options["update_key"], options["regression_from"])
+        return deliveries, [
+            stage("after regression", all_but_last, regression=regression, may_fail=True),
+            stage("after fix", recovers=True),
         ]
     if scenario == "partial-write":
         interruption = _interruption(options, len(deliveries))
@@ -173,6 +210,18 @@ def expected_integrity(scenario: str, strategy: str, options: dict, delivery_cou
     """The hypothesis under test: is the final state correct?"""
     if scenario == "missing-delivery" and options["arrival"] == "never":
         return "violated"  # no strategy can produce data that it never received
+    if scenario == "schema-drift":
+        if options["drift"] == "optional-field":
+            return "conformant"
+        # A new meaning that nobody announced looks like a correct delivery to every strategy.
+        contained = strategy == "resilient" and options["drift"] != "changed-meaning"
+        return "conformant" if contained else "violated"
+    if scenario == "wrong-update-key":
+        # The baseline rebuilds its orders every time, so it has no update key to get wrong. In the
+        # fixture, each delivery repeats every order of the days it touches, so replacing whole
+        # days loses nothing: a dataset that small would have approved this key.
+        harmless = options["source"] == "fixture" and options["update_key"] == "order-date-replace"
+        return "violated" if strategy == "arrival-order" and not harmless else "conformant"
     if strategy == "resilient" or scenario == "healthy":
         return "conformant"
     if scenario == "duplicate-batch":
@@ -192,3 +241,12 @@ def expected_integrity(scenario: str, strategy: str, options: dict, delivery_cou
     if options["fail_point"] == "after-silver" and options["fail_delivery"] == delivery_count:
         return "violated"
     return "conformant"
+
+
+def expected_execution(scenario: str, strategy: str, options: dict) -> str:
+    """The other hypothesis: does the pipeline still finish once the scenario is over?
+
+    The controls select the columns they need by name, so a missing one stops them for good.
+    """
+    stops = scenario == "schema-drift" and options["drift"] in ("removed-field", "renamed-field")
+    return "failed" if stops and strategy != "resilient" else "succeeded"

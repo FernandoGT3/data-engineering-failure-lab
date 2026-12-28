@@ -10,7 +10,7 @@ import duckdb
 from failure_lab.contract import MANIFEST_NAME, count_rows, file_sha256, write_manifest
 from failure_lab.database import connect
 from failure_lab.domain import EVENT_COLUMNS, Batch, Delivery
-from failure_lab.faults import apply_damage
+from failure_lab.faults import DRIFTS, apply_damage
 
 _EVENT_TYPES_SQL = {
     "event_id": "varchar",
@@ -30,8 +30,11 @@ class LandedFile:
     rows: int
 
 
-def publish_batch(batch: Batch, path: Path) -> None:
-    """Write a batch as the producer would: one Parquet file, no metadata inside."""
+def publish_batch(batch: Batch, path: Path, select: str | None = None) -> None:
+    """Write a batch as the producer would: one Parquet file, no metadata inside.
+
+    ``select`` is how a producer that no longer follows the agreed schema (F05) derives its columns.
+    """
     columns = ", ".join(
         f"unnest(${name}::{_EVENT_TYPES_SQL[name]}[]) as {name}" for name in EVENT_COLUMNS
     )
@@ -39,7 +42,8 @@ def publish_batch(batch: Batch, path: Path) -> None:
     # A single thread keeps row order, and therefore the file's bytes, deterministic.
     with duckdb.connect(config={"threads": 1}) as connection:
         connection.execute(f"create table batch as select {columns}", values)
-        connection.execute(f"copy batch to '{_quoted(path)}' (format parquet)")
+        source = f"(select {select} from batch)" if select else "batch"
+        connection.execute(f"copy {source} to '{_quoted(path)}' (format parquet)")
 
 
 def land_delivery(delivery: Delivery, landing: Path) -> LandedFile:
@@ -57,8 +61,16 @@ def land_delivery(delivery: Delivery, landing: Path) -> LandedFile:
         shutil.rmtree(transit, ignore_errors=True)  # left behind by an attempt that died here
         transit.mkdir()
         data = transit / data_name
-        publish_batch(batch, data)
-        write_manifest(transit, delivery_id, batch.batch_id, data, len(batch.events))
+        drift = DRIFTS[delivery.drift] if delivery.drift else None
+        publish_batch(batch, data, drift and drift.select)
+        write_manifest(
+            transit,
+            delivery_id,
+            batch.batch_id,
+            data,
+            len(batch.events),
+            drift.schema_version if drift else 1,
+        )
         if delivery.damage:
             apply_damage(delivery.damage, batch, data, transit / MANIFEST_NAME, write=publish_batch)
         transit.rename(directory)  # atomic: a delivery either has landed or has not

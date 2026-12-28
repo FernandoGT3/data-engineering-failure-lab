@@ -1,5 +1,11 @@
 -- EXPERIMENTAL CONTROL: deliberately vulnerable to late events.
-{{ config(materialized='incremental', unique_key='order_id', incremental_strategy='merge', alias='orders') }}
+-- The variables are only set by F06, which deploys a wrong update key on purpose.
+{{ config(
+    materialized='incremental',
+    unique_key=var('orders_update_key', 'order_id'),
+    incremental_strategy=var('orders_update_strategy', 'merge'),
+    alias='orders'
+) }}
 
 -- The usual upsert: deduplicate within the delivery, then overwrite the target. The sequence is
 -- compared between incoming events, but never with the row that is about to be overwritten.

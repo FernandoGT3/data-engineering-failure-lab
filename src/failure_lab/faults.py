@@ -1,7 +1,7 @@
 """Fault injection. Faults rewrite the delivery plan; they never touch anything outside a run."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -16,6 +16,30 @@ DAMAGES = (
     "missing-manifest",  # the file is intact, but nothing proves it
     "invalid-manifest",  # the manifest is cut off halfway
 )
+
+
+@dataclass(frozen=True)
+class Drift:
+    """What a producer changed, as the query that turns the agreed columns into the sent ones."""
+
+    select: str
+    schema_version: int = 1  # what its manifest declares
+
+
+DRIFTS = {
+    # Compatible, and announced as version 2, which the pipeline knows.
+    "optional-field": Drift("*, 'web' as channel", 2),
+    # Harmless in practice, but nobody announced it.
+    "undeclared-field": Drift("*, 'web' as channel"),
+    "removed-field": Drift("* exclude (amount_cents)"),
+    "renamed-field": Drift("* rename (amount_cents as amount)"),
+    # The name stays, but the amount is now a decimal in currency units: 123.45 instead of 12345.
+    "changed-type": Drift("* replace ((amount_cents / 100)::decimal(12, 2) as amount_cents)"),
+    # Same names and types. Only the version tells that amounts now include 15.00 for shipping.
+    "unsupported-version": Drift("* replace (amount_cents + 1500 as amount_cents)", 3),
+    # The same change of meaning, and not even the version tells.
+    "changed-meaning": Drift("* replace (amount_cents + 1500 as amount_cents)"),
+}
 
 
 def deliver_in_order(batches: Sequence[Batch]) -> list[Delivery]:
@@ -80,6 +104,30 @@ def damage_and_resend(deliveries: Sequence[Delivery], position: int, damage: str
     seq = len(deliveries) + 1
     return [
         *(damaged if d is original else d for d in deliveries),
+        Delivery(seq, original.batch, _received_at(seq)),
+    ]
+
+
+def drift_schema(deliveries: Sequence[Delivery], position: int, drift: str) -> list[Delivery]:
+    """F05: the producer changes the schema of a batch.
+
+    A compatible change is permanent: every later batch has it too. An incompatible one is a
+    mistake: the producer goes back to the agreed schema, and sends that batch again at the end.
+    """
+    if not 1 <= position <= len(deliveries):
+        raise ValueError(f"drift batch must be between 1 and {len(deliveries)}, got {position}")
+    if drift not in DRIFTS:
+        raise ValueError(f"unknown drift: {drift}")
+    if drift == "optional-field":
+        return [
+            replace(d, injected_fault="F05", drift=drift) if d.delivery_seq >= position else d
+            for d in deliveries
+        ]
+    original = deliveries[position - 1]
+    drifted = replace(original, injected_fault="F05", drift=drift)
+    seq = len(deliveries) + 1
+    return [
+        *(drifted if d is original else d for d in deliveries),
         Delivery(seq, original.batch, _received_at(seq)),
     ]
 

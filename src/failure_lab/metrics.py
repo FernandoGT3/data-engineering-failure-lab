@@ -53,14 +53,20 @@ def measure(database: Path, strategy: str, journal: list[dict], attempts: list[d
     refused = [e for e in journal if e["step"] == "verified" and e["verdict"] != "accepted"]
     metrics["deliveries_refused"] = len(refused)
     metrics["publications_withheld"] = sum(e["step"] == "withheld" for e in journal)
-    if refused:
-        arrival = next(
-            e
-            for e in journal
-            if e["step"] == "received" and e["delivery_seq"] == refused[0]["delivery_seq"]
-        )
-        metrics["detection_seconds"] = _seconds(arrival["at"], refused[0]["at"])
-    recovery = next((a for a in attempts if a["recovers"] and a["as_planned"]), None)
+    # Noticed by the contract, by the gate before publishing, or by the pipeline not surviving it.
+    noticed = refused or [e for e in journal if e["step"] == "state-rejected"]
+    if noticed:
+        seq, noticed_at = noticed[0]["delivery_seq"], noticed[0]["at"]
+        metrics["detection_seconds"] = _seconds(_arrival(journal, seq), noticed_at)
+    elif stopped := next(
+        (a for a in attempts if a["outcome"] == "failed" and a["as_planned"]), None
+    ):
+        seq = stopped["last_step"]["delivery_seq"]
+        metrics["detection_seconds"] = _seconds(_arrival(journal, seq), stopped["ended_at"])
+    recovery = next(
+        (a for a in attempts if a["recovers"] and a["as_planned"] and a["outcome"] == "completed"),
+        None,
+    )
     if recovery:
         metrics["recovery_seconds"] = recovery["duration_seconds"]
     fault = next((e for e in journal if e["step"] == "fault-injected"), None)
@@ -77,18 +83,37 @@ def detection(journal: list[dict], attempts: list[dict], observations: list[dict
     by the lab after each attempt; ``None`` means that the pipeline runs them itself, as a gate.
     """
     signals = {f"process {a['outcome']}" for a in attempts if a["outcome"] in ("killed", "raised")}
+    gated = {e["attempt"] for e in journal if e["step"] == "state-rejected"}
+    for attempt in attempts:
+        if attempt["outcome"] == "failed" and attempt["attempt"] not in gated:
+            error = attempt.get("error", "an error")
+            signals.add(f"pipeline stopped by {error.partition(':')[0]}")
     for entry in journal:
         if entry["step"] == "verified" and entry["verdict"] != "accepted":
             signals.add(f"delivery {entry['verdict']}")
         signals |= {f"delivery {state}" for state in entry.get("alerts", {}).values()}
+        signals |= {f"state rejected by {test}" for test in entry.get("failed_tests", [])}
         for name in entry.get("dbt_warnings") or []:
             signals.add(f"warning from {name.removeprefix('resilient_').split('_resilient')[0]}")
     probed = any(o["dbt_tests"] is not None for o in observations)
+    unit_tests = [t for o in observations for t in o.get("dbt_unit_tests", [])]
     return {
         "pipeline": sorted(signals),
         "conventional_dbt_tests": _first_failures(observations, "conventional") if probed else None,
         "domain_dbt_tests": _first_failures(observations, "domain") if probed else None,
+        **({"dbt_unit_tests": _unit_test_verdict(unit_tests)} if unit_tests else {}),
     }
+
+
+def _unit_test_verdict(tests: list[dict]) -> str:
+    failed = sorted({t["test"] for t in tests if t["status"] != "pass"})
+    return f"failed: {', '.join(failed)}" if failed else "passed"
+
+
+def _arrival(journal: list[dict], delivery_seq: int) -> str:
+    return next(
+        e["at"] for e in journal if e["step"] == "received" and e["delivery_seq"] == delivery_seq
+    )
 
 
 def _first_failures(observations: list[dict], kind: str) -> dict[str, list[str]]:

@@ -9,8 +9,9 @@ from multiprocessing import get_context
 from pathlib import Path
 
 from failure_lab.experiment import ExperimentConfig
-from failure_lab.faults import ARRIVALS, DAMAGES
+from failure_lab.faults import ARRIVALS, DAMAGES, DRIFTS
 from failure_lab.interruption import FAIL_POINTS
+from failure_lab.regression import UPDATE_KEYS
 from failure_lab.runner import run_experiment
 from failure_lab.scenarios import SCENARIOS
 
@@ -18,6 +19,7 @@ COLUMNS = (
     "incident",
     "case",
     "strategy",
+    "execution",
     "consumers saw",
     "recovery",
     "final state",
@@ -39,6 +41,8 @@ def cases(last_delivery: int) -> list[tuple[str, dict]]:
         ("partial-write", {"fail_point": "after-silver", "fail_delivery": last_delivery}),
         ("partial-write", {"fail_point": "after-bronze", "fail_times": 3}),
         *(("missing-delivery", {"arrival": arrival}) for arrival in ARRIVALS),
+        *(("schema-drift", {"drift": drift}) for drift in DRIFTS),
+        *(("wrong-update-key", {"update_key": key}) for key in UPDATE_KEYS),
     ]
 
 
@@ -56,8 +60,7 @@ def evaluate(data: dict, artifacts_dir: Path, jobs: int) -> tuple[Path, list[dic
             pool.map(run_experiment, [c for *_, c in planned], [artifacts_dir] * len(planned))
         )
     rows = [
-        _judge(scenario, options, record)
-        for (scenario, options, _), record in zip(planned, records, strict=True)
+        judge(record, options) for (_, options, _), record in zip(planned, records, strict=True)
     ]
     directory = (
         artifacts_dir / "evaluations" / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{secrets.token_hex(3)}"
@@ -77,8 +80,13 @@ def as_markdown(rows: Sequence[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _judge(scenario: str, options: dict, record: dict) -> dict:
-    detection = record["detection"]
+def judge(record: dict, options: dict) -> dict:
+    """One row of the matrix, by the same criteria for every run. Records of earlier phases, which
+    lack the later fields, always expected the pipeline to finish."""
+    scenario, detection = record["scenario"], record["detection"]
+    ended_as_expected = record["execution_status"] == record.get(
+        "expected_execution_status", "succeeded"
+    )
     return {
         "incident": SCENARIOS[scenario].incident or "-",
         "case": " ".join([scenario, *(f"{k}={v}" for k, v in options.items())]),
@@ -89,7 +97,11 @@ def _judge(scenario: str, options: dict, record: dict) -> dict:
         "pipeline noticed": ", ".join(detection.get("pipeline", [])) or "nothing",
         "conventional dbt tests": _by_moment(detection.get("conventional_dbt_tests")),
         "domain dbt tests": _by_moment(detection.get("domain_dbt_tests")),
-        "hypothesis_held": record["integrity_status"] == record["expected_integrity_status"],
+        "unit tests": detection.get("dbt_unit_tests"),
+        "execution": record["execution_status"],
+        "unexpected_failure": record["execution_status"] == "failed" and not ended_as_expected,
+        "hypothesis_held": ended_as_expected
+        and record["integrity_status"] == record["expected_integrity_status"],
         "run_id": record["run_id"],
         "experiment_id": record["experiment_id"],
         "metrics": record["metrics"],

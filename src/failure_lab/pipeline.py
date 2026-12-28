@@ -9,6 +9,8 @@ from datetime import datetime
 from functools import partial
 from pathlib import Path
 
+import duckdb
+
 from failure_lab.contract import verify_delivery
 from failure_lab.control import (
     create_control,
@@ -23,9 +25,13 @@ from failure_lab.domain import Delivery
 from failure_lab.expectations import ALERTS, assess, read_calendar
 from failure_lab.ingestion import create_bronze, is_in_bronze, land_delivery, load_bronze
 from failure_lab.interruption import Interruption
-from failure_lab.transform import run_dbt
+from failure_lab.regression import Regression
+from failure_lab.transform import StateRejected, run_dbt
 
 Reach = Callable[[str], None]
+
+# The data, or the state it led to, is unacceptable. Trying again with the same input fails again.
+DATA_ERRORS = (StateRejected, duckdb.ProgrammingError, duckdb.DataError, duckdb.IntegrityError)
 
 
 def consumer_schema(strategy: str) -> str:
@@ -39,6 +45,7 @@ def run_pipeline(
     deliveries: Sequence[Delivery],
     journal,  # anything with append(dict)
     interruption: Interruption | None = None,
+    regression: Regression | None = None,
 ) -> None:
     (run_dir / "landing").mkdir(exist_ok=True)
     create_bronze(run_dir / "lab.duckdb")
@@ -51,7 +58,17 @@ def run_pipeline(
             if interruption and (interruption.delivery_seq, interruption.point) == (seq, point):
                 interruption.strike(journal)
 
-        process(run_dir, strategy, delivery, journal, reach)
+        affected = regression and regression.affects(delivery.delivery_seq)
+        transform = partial(
+            run_dbt,
+            run_dir / "lab.duckdb",
+            strategy,
+            delivery.delivery_seq,
+            run_dir / "dbt",
+            before_gold=partial(reach, "after-silver"),
+            update_key=regression.update_key if affected else None,
+        )
+        process(run_dir, delivery, journal, reach, transform)
 
 
 def check_expectations(run_dir: Path, now: datetime, journal) -> None:
@@ -73,7 +90,7 @@ def check_expectations(run_dir: Path, now: datetime, journal) -> None:
 
 
 def _process_naively(
-    run_dir: Path, strategy: str, delivery: Delivery, journal, reach: Reach
+    run_dir: Path, delivery: Delivery, journal, reach: Reach, transform: Callable[..., list[str]]
 ) -> None:
     """EXPERIMENTAL CONTROL. Treats "loaded into Bronze" as "done", a common way to resume.
 
@@ -89,7 +106,7 @@ def _process_naively(
     load_bronze(database, delivery, landed, lambda: reach("before-bronze-commit"))
     note("bronze-loaded")
     reach("after-bronze")
-    run_dbt(database, strategy, seq, run_dir / "dbt", lambda: reach("after-silver"))
+    transform()
     note("transformed")
     reach("before-publish")
     reach("after-publish")
@@ -97,7 +114,7 @@ def _process_naively(
 
 
 def _process_resiliently(
-    run_dir: Path, strategy: str, delivery: Delivery, journal, reach: Reach
+    run_dir: Path, delivery: Delivery, journal, reach: Reach, transform: Callable[..., list[str]]
 ) -> None:
     """Every step checks its own committed result first, and repeating it is harmless."""
     database, seq = run_dir / "lab.duckdb", delivery.delivery_seq
@@ -126,9 +143,17 @@ def _process_resiliently(
     reach("after-bronze")
     if status != "transformed":
         # Includes the dbt tests: a state that fails them is never marked as transformed.
-        warnings = run_dbt(database, strategy, seq, run_dir / "dbt", lambda: reach("after-silver"))
+        # Once they were rejected, the working tables are not a basis to continue from: they may
+        # lack rows that this delivery never had. So they are built again from all known events.
+        rebuild = status == "suspect"
+        try:
+            warnings = transform(rebuild=rebuild)
+        except StateRejected as error:
+            record_status(database, seq, batch_id, "suspect", received_at=delivery.received_at)
+            note("state-rejected", failed_tests=error.tests)
+            raise
         record_status(database, seq, batch_id, "transformed", received_at=delivery.received_at)
-        note("transformed", dbt_warnings=warnings)
+        note("transformed", dbt_warnings=warnings, **({"rebuilt": True} if rebuild else {}))
     if blockers := publication_blockers(database):
         note("withheld", blockers=blockers)
     else:

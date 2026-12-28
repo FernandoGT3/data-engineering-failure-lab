@@ -66,8 +66,13 @@ def _summary(
     attempts: list[dict],
     journal: list[dict],
 ) -> dict:
-    judged = status == "succeeded"
+    # A run can be over because its pipeline cannot go on, and its data is judged all the same.
+    judged = status in ("succeeded", "failed")
     integrity = result.get("integrity_status", "not_evaluated") if judged else "not_evaluated"
+    expected = (
+        result.get("expected_execution_status", "succeeded"),
+        result.get("expected_integrity_status"),
+    )
     expectations = result.get("expectations") or {}
     batches = expectations.get("batches", {})
     verified = [e for e in journal if e["step"] == "verified"]
@@ -81,8 +86,8 @@ def _summary(
         "strategy": result.get("strategy") or config.get("strategy"),
         "status": status,
         "integrity": integrity,
-        "hypothesis_held": integrity == result["expected_integrity_status"]
-        if judged and "expected_integrity_status" in result
+        "hypothesis_held": (status, integrity) == expected
+        if integrity != "not_evaluated" and expected[1]
         else None,
         "consumers_exposed": {"exposed": True, "contained": False}.get(result.get("containment")),
         "attempts": len(attempts),

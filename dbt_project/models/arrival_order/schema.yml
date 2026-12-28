@@ -30,6 +30,9 @@ models:
       - holds_latest_sequence:
           arguments:
             events: ref('arrival_order_order_events')
+      - covers_every_order:
+          arguments:
+            events: ref('arrival_order_order_events')
     columns:
       - name: order_id
         data_tests:
@@ -57,3 +60,26 @@ models:
     columns:
       - name: order_date
         data_tests: [unique, not_null]
+
+# A unit test of an incremental model checks the rows that will be merged, not the table after the
+# merge. So these pass whatever the update key is. That is what F06 is about.
+unit_tests:
+  - name: arrival_order_orders_computes_the_latest_state_of_each_delivered_order
+    model: arrival_order_orders
+    overrides:
+      vars: {delivery_seq: 2}
+      macros: {is_incremental: true}
+    given:
+      - input: source('bronze', 'order_events')
+        rows:
+          - {event_id: e1, order_id: A, event_type: order_placed, sequence: 1, occurred_at: '2025-01-01 10:00:00', order_date: '2025-01-01', amount_cents: 100, delivery_seq: 1}
+          - {event_id: e2, order_id: B, event_type: order_placed, sequence: 1, occurred_at: '2025-01-01 10:00:00', order_date: '2025-01-01', amount_cents: 200, delivery_seq: 1}
+          - {event_id: e3, order_id: A, event_type: order_updated, sequence: 2, occurred_at: '2025-01-02 10:00:00', order_date: '2025-01-01', amount_cents: 150, delivery_seq: 2}
+          - {event_id: e4, order_id: A, event_type: order_paid, sequence: 3, occurred_at: '2025-01-03 10:00:00', order_date: '2025-01-01', amount_cents: 150, delivery_seq: 2}
+      - input: this
+        rows:
+          - {order_id: A, status: placed, last_sequence: 1, last_event_id: e1, order_date: '2025-01-01', amount_cents: 100, has_conflict: false}
+          - {order_id: B, status: placed, last_sequence: 1, last_event_id: e2, order_date: '2025-01-01', amount_cents: 200, has_conflict: false}
+    expect:
+      rows:
+        - {order_id: A, status: paid, last_sequence: 3, last_event_id: e4, amount_cents: 150, has_conflict: false}

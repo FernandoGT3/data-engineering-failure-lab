@@ -73,7 +73,7 @@ def test_a_file_cut_in_the_middle_is_rejected_as_unreadable(delivered):
     [
         {"batch_id": "batch-001"},
         {"manifest_version": 2},
-        {"schema_version": 2},
+        {"schema_version": 3},
         {"record_count": 4},  # contradicts the files it lists
         {"files": []},
         {"files": "batch-002.parquet"},
