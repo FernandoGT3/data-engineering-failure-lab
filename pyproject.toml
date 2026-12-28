@@ -1,9 +1,21 @@
 [project]
 name = "data-engineering-failure-lab"
 version = "0.1.0"
-description = "A reproducible laboratory for simulating data pipeline incidents and verifying recovery against an independent ground truth."
+description = "A reproducible laboratory for studying data pipeline failures, silent corruption, detection and recovery."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "FernandoGT3" }]
 requires-python = ">=3.12"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Database",
+    # It runs from a checkout. PyPI refuses anything with this classifier.
+    "Private :: Do Not Upload",
+]
 dependencies = [
     "dbt-core>=1.12,<2",
     "dbt-duckdb>=1.12,<2",

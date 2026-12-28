@@ -1,6 +1,8 @@
 # Contributing
 
-The project has no license yet, so contributions cannot be accepted for now. This is how it is developed.
+Reports of results that differ from the documented ones are as welcome as code: an experiment that refutes a
+hypothesis is a finding. Include the command, `result.json` and `journal.jsonl`, and read them first. They
+contain synthetic data, but error messages may name directories of your machine.
 
 ```bash
 uv sync --locked --extra dagster
@@ -18,5 +20,8 @@ and most of the others run in seconds on their own.
 - Results of earlier experiments do not change without an explanation. `uv run failure-lab evaluate` must exit
   with 0.
 - A new dependency needs a reason that the standard library and the existing ones cannot answer.
-- No real data, no credentials, no external service.
+- No real data, no credentials, no external service. Never run the injections against anything but the lab.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), in English.
+
+Contributions are under the project's [Apache License 2.0](LICENSE), as its section 5 describes. Do not include
+code, text or images that you may not put under it.
