@@ -1,0 +1,8 @@
+# Local-only profile: every experiment points it at its own database file. No credentials.
+failure_lab:
+  target: lab
+  outputs:
+    lab:
+      type: duckdb
+      path: "{{ env_var('FAILURE_LAB_DUCKDB_PATH') }}"
+      threads: 1

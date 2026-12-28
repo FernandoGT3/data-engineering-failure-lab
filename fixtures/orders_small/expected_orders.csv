@@ -1,0 +1,5 @@
+order_id,status,last_sequence,last_event_id,order_date,amount_cents,has_conflict
+ord-A,paid,2,evt-003,2025-01-01,10000,false
+ord-B,paid,3,evt-006,2025-01-01,4500,false
+ord-C,cancelled,2,evt-007,2025-01-02,8000,false
+ord-D,placed,1,evt-008,2025-01-03,2000,false

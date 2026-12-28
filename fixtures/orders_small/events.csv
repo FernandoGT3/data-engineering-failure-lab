@@ -1,0 +1,9 @@
+batch_id,event_id,order_id,event_type,sequence,occurred_at,order_date,amount_cents
+batch-001,evt-001,ord-A,order_placed,1,2025-01-01T09:00:00,2025-01-01,10000
+batch-001,evt-002,ord-B,order_placed,1,2025-01-01T10:00:00,2025-01-01,5000
+batch-002,evt-003,ord-A,order_paid,2,2025-01-02T09:00:00,2025-01-01,10000
+batch-002,evt-004,ord-B,order_updated,2,2025-01-02T10:00:00,2025-01-01,4500
+batch-002,evt-005,ord-C,order_placed,1,2025-01-02T11:00:00,2025-01-02,8000
+batch-003,evt-006,ord-B,order_paid,3,2025-01-03T09:00:00,2025-01-01,4500
+batch-003,evt-007,ord-C,order_cancelled,2,2025-01-03T10:00:00,2025-01-02,8000
+batch-003,evt-008,ord-D,order_placed,1,2025-01-03T11:00:00,2025-01-03,2000

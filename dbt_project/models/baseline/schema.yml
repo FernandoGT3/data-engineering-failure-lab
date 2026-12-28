@@ -1,0 +1,13 @@
+version: 2
+
+models:
+  - name: baseline_order_events
+    description: >
+      EXPERIMENTAL CONTROL - deliberately vulnerable, do not reuse. Appends every delivered
+      row without checking whether the event was already applied.
+  - name: baseline_orders
+    description: >
+      EXPERIMENTAL CONTROL. Current state per order, found by joining to the maximum sequence.
+      Correct only while each event is stored once; otherwise the join fans out.
+  - name: baseline_daily_revenue
+    description: EXPERIMENTAL CONTROL. Same Gold logic as the resilient strategy.

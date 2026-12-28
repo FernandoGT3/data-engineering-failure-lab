@@ -1,0 +1,17 @@
+name: failure_lab
+version: "0.1.0"
+config-version: 2
+profile: failure_lab
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  failure_lab:
+    baseline:
+      +schema: baseline
+    resilient:
+      +schema: resilient

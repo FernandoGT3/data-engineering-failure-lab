@@ -1,0 +1,19 @@
+version: 2
+
+models:
+  - name: resilient_event_versions
+    description: >
+      Every distinct content ever received for every event. A retransmission adds nothing;
+      conflicting content for a known event_id is kept as an additional version.
+  - name: resilient_quarantined_events
+    description: >
+      Event versions whose identity is disputed: the event_id was received with different
+      contents, or two events claim the same sequence of the same order.
+  - name: resilient_order_events
+    description: Undisputed events, one row per event_id. The only input to the order state.
+  - name: resilient_orders
+    description: >
+      Current state per order, from its highest undisputed sequence. has_conflict marks orders
+      with quarantined events, whose state may therefore be incomplete.
+  - name: resilient_daily_revenue
+    description: Orders and paid revenue per order date.

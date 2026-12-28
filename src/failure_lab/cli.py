@@ -1,0 +1,153 @@
+"""Command line interface.
+
+Exit codes: 0 the state is correct (``run``) or every hypothesis held (``compare``);
+1 the pipeline failed to execute; 2 invalid usage; 3 the pipeline executed but the state is wrong
+(``run``) or a hypothesis was refuted (``compare``).
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
+from failure_lab.runner import ExperimentConfig, run_experiment
+from failure_lab.scenarios import SCENARIOS, STRATEGIES
+
+EXIT_OK, EXIT_EXECUTION_FAILED, EXIT_INTEGRITY = 0, 1, 3
+SHOWN_DIVERGENCES = 5
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "list":
+        return _list()
+    try:
+        configs = _configs(args)
+        records = [run_experiment(config, args.artifacts_dir) for config in configs]
+    except ValueError as error:
+        parser.error(str(error))
+    return _report_run(records[0], args) if args.command == "run" else _report_compare(records)
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="failure-lab",
+        description="Run reproducible data pipeline incidents and verify the resulting state.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list", help="list the available scenarios")
+    run = commands.add_parser("run", help="run one scenario with one strategy")
+    compare = commands.add_parser("compare", help="run one scenario with every strategy")
+    for command in (run, compare):
+        command.add_argument("scenario", choices=SCENARIOS)
+        command.add_argument(
+            "--source",
+            choices=("generated", "fixture"),
+            default="generated",
+            help="seeded generator, or the hand-written dataset in fixtures/ (default: generated)",
+        )
+        command.add_argument("--seed", type=int, help="generator seed (default: 42)")
+        command.add_argument("--orders", type=int, help="orders to generate (default: 20)")
+        command.add_argument("--batches", type=int, help="batches to generate (default: 5)")
+        command.add_argument(
+            "--replay-batch", type=int, help="duplicate-batch only: 1-based batch to replay"
+        )
+        command.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
+    run.add_argument("--strategy", choices=STRATEGIES, default="resilient")
+    return parser
+
+
+def _configs(args: argparse.Namespace) -> list[ExperimentConfig]:
+    generator = {
+        name: getattr(args, name)
+        for name in ("seed", "orders", "batches")
+        if getattr(args, name) is not None
+    }
+    if generator and args.source == "fixture":
+        raise ValueError("--seed, --orders and --batches do not apply to --source fixture")
+    strategies = [args.strategy] if args.command == "run" else STRATEGIES
+    return [
+        ExperimentConfig(
+            args.scenario, s, source=args.source, replay_batch=args.replay_batch, **generator
+        )
+        for s in strategies
+    ]
+
+
+def _list() -> int:
+    for scenario in SCENARIOS.values():
+        print(f"{scenario.name:<16} {scenario.incident or '-':<4} {scenario.description}")
+    print(f"\nstrategies: {', '.join(STRATEGIES)}")
+    return EXIT_OK
+
+
+def _report_run(record: dict, args: argparse.Namespace) -> int:
+    print(f"run          {record['run_id']}")
+    print(f"experiment   {record['experiment_id']}")
+    print(f"execution    {record['execution_status']} in {record['duration_seconds']}s")
+    print(f"integrity    {record['integrity_status']}")
+    if record["error"]:
+        print(f"error        {record['error']}")
+    if record["observed"]:
+        print(f"\n{'':<24} {'expected':>10} {'observed':>10}")
+        for label, expected, observed in _measures(record):
+            print(f"{label:<24} {expected:>10} {observed:>10}")
+    if record["divergences"]:
+        print(f"\n{sum(record['divergence_counts'].values())} divergences")
+        for name, count in record["divergence_counts"].items():
+            print(f"  {name}: {count}")
+        print(f"first {min(SHOWN_DIVERGENCES, len(record['divergences']))}:")
+        for d in record["divergences"][:SHOWN_DIVERGENCES]:
+            key = ", ".join(map(str, d["key"]))
+            print(f"  {d['relation']} [{key}] {d['kind']}")
+            print(f"    expected {_rows(d['expected'])}")
+            print(f"    observed {_rows(d['observed'])}")
+    print(f"\nartifacts    {args.artifacts_dir / 'runs' / record['run_id']}")
+    if record["execution_status"] == "failed":
+        return EXIT_EXECUTION_FAILED
+    return EXIT_OK if record["integrity_status"] == "conformant" else EXIT_INTEGRITY
+
+
+def _report_compare(records: list[dict]) -> int:
+    print(f"scenario: {records[0]['scenario']}\n")
+    print(f"{'':<24} {'ground truth':>14}" + "".join(f"{r['strategy']:>14}" for r in records))
+    truth = [(label, expected) for label, expected, _ in _measures(records[0], observed=False)]
+    for position, (label, expected) in enumerate(truth):
+        cells = [str(_measures(r)[position][2]) if r["observed"] else "-" for r in records]
+        print(f"{label:<24} {expected:>14}" + "".join(f"{c:>14}" for c in cells))
+    for label, field in (
+        ("execution", "execution_status"),
+        ("integrity", "integrity_status"),
+        ("hypothesis", "expected_integrity_status"),
+    ):
+        print(f"{label:<24} {'':>14}" + "".join(f"{r[field]:>14}" for r in records))
+    print()
+    for record in records:
+        print(f"{record['strategy']:<10} {record['run_id']}")
+        if record["error"]:
+            print(f"           {record['error']}")
+    if any(r["execution_status"] == "failed" for r in records):
+        return EXIT_EXECUTION_FAILED
+    held = all(r["integrity_status"] == r["expected_integrity_status"] for r in records)
+    print(f"\nhypothesis {'held' if held else 'REFUTED'} for this configuration")
+    return EXIT_OK if held else EXIT_INTEGRITY
+
+
+def _measures(record: dict, observed: bool = True) -> list[tuple[str, str, str]]:
+    expected_side = record["expected"]
+    observed_side = record["observed"] if observed else expected_side
+    rows = [
+        (f"{name} rows", str(count), str(observed_side["rows"][name]))
+        for name, count in expected_side["rows"].items()
+    ]
+    revenue = [f"{side['revenue_cents'] / 100:.2f}" for side in (expected_side, observed_side)]
+    return [*rows, ("paid revenue", *revenue)]
+
+
+def _rows(rows: list) -> str:
+    return "; ".join("(" + ", ".join(map(str, row)) + ")" for row in rows) or "nothing"
+
+
+if __name__ == "__main__":
+    sys.exit(main())

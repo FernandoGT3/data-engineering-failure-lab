@@ -1,0 +1,40 @@
+[project]
+name = "data-engineering-failure-lab"
+version = "0.1.0"
+description = "A reproducible laboratory for simulating data pipeline incidents and verifying recovery against an independent ground truth."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dbt-core>=1.12,<2",
+    "dbt-duckdb>=1.12,<2",
+    "duckdb>=2.0,<3",
+]
+
+[project.scripts]
+failure-lab = "failure_lab.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9,<10",
+    "pytest-xdist>=3.6,<4",
+    "ruff>=0.17,<0.18",
+]
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/failure_lab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Each worker is its own process, so concurrent experiments never share dbt state.
+addopts = "-n auto --maxprocesses 8"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]

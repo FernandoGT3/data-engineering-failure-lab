@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: bronze
+    schema: bronze
+    description: Append-only record of everything that was delivered. Loaded by the lab, not by dbt.
+    tables:
+      - name: deliveries
+        description: One row per delivery, including the hash of the file that arrived.
+      - name: order_events
+        description: Raw events, one row per event per delivery. Duplicates are expected here.

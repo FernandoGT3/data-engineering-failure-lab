@@ -1,0 +1,4 @@
+order_date,orders_count,paid_orders,cancelled_orders,revenue_cents
+2025-01-01,2,2,0,14500
+2025-01-02,1,0,1,0
+2025-01-03,1,0,0,0
