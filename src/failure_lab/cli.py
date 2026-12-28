@@ -14,6 +14,7 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
+from failure_lab.demo import build_demo
 from failure_lab.evaluation import as_markdown, evaluate
 from failure_lab.expectations import FIRST_DAY, state_of
 from failure_lab.experiment import SCENARIO_OPTIONS, ExperimentConfig
@@ -23,8 +24,9 @@ from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
 from failure_lab.journal import read_journal
 from failure_lab.live import move_clock, read_clock
 from failure_lab.locking import RunLocked
-from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
+from failure_lab.paths import DEFAULT_ARTIFACTS_DIR, DEFAULT_REPORTS_DIR
 from failure_lab.regression import UPDATE_KEYS
+from failure_lab.report import build_report
 from failure_lab.retention import prunable, prune
 from failure_lab.runner import advance, create_run, run_experiment
 from failure_lab.scenarios import SCENARIOS, STRATEGIES
@@ -157,9 +159,18 @@ def _add_history_commands(commands) -> None:
     prune_ = commands.add_parser("prune", help="free disk space used by old successful runs")
     prune_.add_argument("--keep", type=int, default=20, help="newest runs to leave alone")
     prune_.add_argument("--apply", action="store_true", help="remove; otherwise only list")
+    report = commands.add_parser("report", help="build the Failure Lab Explorer from past runs")
+    report.add_argument(
+        "--run-id", action="append", help="only this run, by a unique part of its id; repeatable"
+    )
+    report.add_argument("--output", type=Path, default=DEFAULT_REPORTS_DIR / "explorer")
+    demo = commands.add_parser("demo", help="run every incident and build the Explorer from it")
+    demo.add_argument("--output", type=Path, default=DEFAULT_REPORTS_DIR / "demo")
+    demo.add_argument("--jobs", type=int, default=4, help="experiments at a time (default: 4)")
+    demo.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR / "demo")
     for command in (resume, clock, inspect, trace_):
         command.add_argument("run_id", help="a run id, or any part of it that is unique")
-    for command in (resume, clock, history, inspect, metrics, trace_, prune_):
+    for command in (resume, clock, history, inspect, metrics, trace_, prune_, report):
         command.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
 
 
@@ -416,6 +427,23 @@ def _prune(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _report(args: argparse.Namespace) -> int:
+    _announce(*build_report(args.artifacts_dir, args.output, args.run_id))
+    return EXIT_OK
+
+
+def _demo(args: argparse.Namespace) -> int:
+    page, count, unexpected = build_demo(args.artifacts_dir, args.output, args.jobs)
+    _announce(page, count)
+    for run_id in unexpected:
+        print(f"{run_id} did not behave as documented", file=sys.stderr)
+    return EXIT_INTEGRITY if unexpected else EXIT_OK
+
+
+def _announce(page: Path, runs: int) -> None:
+    print(f"{runs} runs, open {page.resolve().as_uri()}")
+
+
 _HISTORY_COMMANDS = {
     "resume": _resume,
     "clock": _clock,
@@ -424,6 +452,8 @@ _HISTORY_COMMANDS = {
     "metrics": _metrics,
     "trace": _trace,
     "prune": _prune,
+    "report": _report,
+    "demo": _demo,
 }
 
 

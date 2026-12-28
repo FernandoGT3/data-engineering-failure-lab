@@ -12,6 +12,7 @@ from failure_lab.expectations import ALERTS
 from failure_lab.journal import read_journal
 from failure_lab.live import read_clock
 from failure_lab.locking import is_locked
+from failure_lab.scenarios import SCENARIOS
 
 STATUSES = ("succeeded", "failed", "running", "waiting", "interrupted", "unreadable")
 
@@ -34,13 +35,14 @@ def find_run(artifacts_dir: Path, reference: str) -> Path:
 
 def describe(run_dir: Path) -> dict:
     """One run, whatever phase of the lab wrote it and whatever state it is in."""
+    config = {}
     try:
         config = _read(run_dir / "config.json")
         result = _read(run_dir / "result.json")
         progress = _read(run_dir / "progress.json")
         journal = read_journal(run_dir / "journal.jsonl")
     except ValueError:
-        return _summary(run_dir, "unreadable", {}, {}, [], [])
+        return _summary(run_dir, "unreadable", config, {}, [], [])
     attempts = progress.get("attempts") or result.get("attempts", [])
     status = _status(run_dir, result, attempts)
     return _summary(run_dir, status, config, result, attempts, journal)
@@ -77,12 +79,14 @@ def _summary(
     batches = expectations.get("batches", {})
     verified = [e for e in journal if e["step"] == "verified"]
     metrics = result.get("metrics", {})
+    scenario = result.get("scenario") or config.get("scenario")
     return {
         "run_id": run_dir.name,
         "experiment_id": result.get("experiment_id"),
         "started_at": result.get("started_at") or (journal[0]["at"] if journal else None),
-        "incident": result.get("incident"),
-        "scenario": result.get("scenario") or config.get("scenario"),
+        # Known from the start, so a run without a result is not taken for one without a fault.
+        "incident": getattr(SCENARIOS.get(scenario), "incident", None),
+        "scenario": scenario,
         "strategy": result.get("strategy") or config.get("strategy"),
         "status": status,
         "integrity": integrity,

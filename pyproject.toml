@@ -37,7 +37,8 @@ packages = ["src/failure_lab"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Each worker is its own process, so concurrent experiments never share dbt state.
-addopts = "-n auto --maxprocesses 8"
+# Tests of one group share a worker, and so the runs that they only read.
+addopts = "-n auto --maxprocesses 8 --dist loadgroup"
 
 [tool.ruff]
 line-length = 100

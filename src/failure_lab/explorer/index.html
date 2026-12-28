@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Failure Lab Explorer</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="theme.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="rail">
+      <a class="brand" href="#/overview">
+        <span class="mark" aria-hidden="true">≠</span>
+        <span>Failure Lab <b>Explorer</b></span>
+      </a>
+      <nav id="nav" aria-label="Views"></nav>
+      <div class="rail-foot">
+        <label for="theme">Theme</label>
+        <select id="theme">
+          <option value="auto">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+        <p id="origin"></p>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <noscript>The Explorer draws its pages with JavaScript, from the files next to it.</noscript>
+    </main>
+    <!-- Plain scripts, not modules: browsers do not load modules from a local file. -->
+    <script src="data/report.js"></script>
+    <script src="ui.js"></script>
+    <script src="views.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

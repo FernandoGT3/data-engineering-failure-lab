@@ -81,9 +81,16 @@ def as_markdown(rows: Sequence[dict]) -> str:
 
 
 def judge(record: dict, options: dict) -> dict:
-    """One row of the matrix, by the same criteria for every run. Records of earlier phases, which
-    lack the later fields, always expected the pipeline to finish."""
-    scenario, detection = record["scenario"], record["detection"]
+    """One row of the matrix, by the same criteria for every run.
+
+    Old records lack fields that were added later. They say so instead of being given a value.
+    """
+    scenario, detection = record["scenario"], record.get("detection")
+    if detection is None:
+        tests = noticed = "not recorded"
+    else:
+        tests = None
+        noticed = ", ".join(detection.get("pipeline", [])) or "nothing"
     ended_as_expected = record["execution_status"] == record.get(
         "expected_execution_status", "succeeded"
     )
@@ -92,35 +99,42 @@ def judge(record: dict, options: dict) -> dict:
         "case": " ".join([scenario, *(f"{k}={v}" for k, v in options.items())]),
         "strategy": record["strategy"],
         "consumers saw": _worst_view(record),
-        "recovery": record["recovery"].replace("_", " "),
+        "recovery": record.get("recovery", "not_evaluated").replace("_", " "),
         "final state": record["integrity_status"],
-        "pipeline noticed": ", ".join(detection.get("pipeline", [])) or "nothing",
-        "conventional dbt tests": _by_moment(detection.get("conventional_dbt_tests")),
-        "domain dbt tests": _by_moment(detection.get("domain_dbt_tests")),
-        "unit tests": detection.get("dbt_unit_tests"),
+        "pipeline noticed": noticed,
+        "conventional dbt tests": tests or _by_moment(detection.get("conventional_dbt_tests")),
+        "domain dbt tests": tests or _by_moment(detection.get("domain_dbt_tests")),
+        "unit tests": (detection or {}).get("dbt_unit_tests"),
         "execution": record["execution_status"],
         "unexpected_failure": record["execution_status"] == "failed" and not ended_as_expected,
         "hypothesis_held": ended_as_expected
         and record["integrity_status"] == record["expected_integrity_status"],
         "run_id": record["run_id"],
         "experiment_id": record["experiment_id"],
-        "metrics": record["metrics"],
+        "metrics": record.get("metrics", {}),
         "error": record["error"],
     }
 
 
 def _worst_view(record: dict) -> str:
     """The least favourable state consumers were exposed to at any observation."""
-    if record["containment"] == "exposed":
+    if record.get("containment") == "exposed":
         return "inconsistent state"
-    if record["containment"] == "not_evaluated":
+    if record.get("containment", "not_evaluated") == "not_evaluated":
         return "not evaluated"
     behind = max(o["deliveries_behind"] for o in record["observations"])
     return f"consistent, up to {behind} behind" if behind else "consistent, current"
 
 
+def moments(failures: dict[str, list[str]] | list[str]) -> dict[str, list[str]]:
+    """Failed tests by moment. The first records of phase 2 only have a list of them."""
+    if isinstance(failures, dict):
+        return failures
+    return {"moment not recorded": failures} if failures else {}
+
+
 def _by_moment(failures: dict[str, list[str]] | None) -> str:
     if failures is None:
         return "run as a gate"
-    parts = [f"{moment}: {', '.join(tests)}" for moment, tests in failures.items()]
+    parts = [f"{moment}: {', '.join(tests)}" for moment, tests in moments(failures).items()]
     return "; ".join(parts) or "nothing"

@@ -1,5 +1,6 @@
 # Experiment outputs: every run is reproducible from its recorded configuration
 /artifacts/
+/reports/
 
 # dbt
 dbt_project/target/
