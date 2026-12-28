@@ -15,3 +15,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 /dist/
+
+# Dagster instance: runs, events and logs
+/dagster_home/*
+!/dagster_home/dagster.yaml
+.tmp_dagster_home_*/

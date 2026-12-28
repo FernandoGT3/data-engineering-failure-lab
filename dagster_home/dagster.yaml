@@ -1,0 +1,18 @@
+# Local instance. DAGSTER_HOME points to this directory; everything else in it is ignored by Git.
+telemetry:
+  enabled: false
+
+# Lets the daemon retry a run whose process died. How many times is up to each run, through the
+# dagster/max_retries tag, so nothing is retried without a limit chosen by whoever launched it.
+run_retries:
+  enabled: true
+  max_retries: 0
+
+# A run is an experiment and starts several processes. This keeps a laptop usable.
+concurrency:
+  runs:
+    max_concurrent_runs: 3
+
+run_monitoring:
+  enabled: true
+  poll_interval_seconds: 5
