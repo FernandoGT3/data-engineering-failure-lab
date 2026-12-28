@@ -18,7 +18,7 @@ uv run failure-lab resume <run_id>
 | `withheld … (rejected)` | Publication waits for that batch | The same as above |
 | `state rejected by <test>` | The new state failed its tests, and was not published | Correct the model. The next attempt rebuilds `orders` from the history |
 | A batch is `late` or `missing` | It was announced, and did not arrive | Ask the producer. The other batches are published meanwhile |
-| Quarantined events | Two versions of an event contradict each other | A person has to decide. The lab has no workflow for it |
+| `N events in … conflict` | Received events contradict each other, and wait in quarantine | Ask the producer which version is right. `inspect` lists the events, orders and deliveries. The lab has no workflow for applying the answer |
 
 ## What consumers have in the meantime
 
@@ -30,7 +30,7 @@ The last published generation: complete, consistent, and possibly old. `inspect`
 - A landed file that was lost before Bronze was committed
 - A model that keeps failing its tests
 - A corrupted database file
-- Data that is wrong in a way nothing here can detect, such as an undeclared
+- Data that is wrong in a way that nothing implemented here detects, such as an undeclared
   [change of meaning](incidents/F05-schema-drift.md#learnings)
 
 ## With an orchestrator

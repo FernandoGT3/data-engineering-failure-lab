@@ -91,18 +91,55 @@ Seed 42, 20 orders, 5 batches. Paid revenue in the ground truth: 3,212.60. All h
   one batch almost worthless, and then counted again.
 - **No dbt test noticed any of this in time.** `unique` failed only after the resend, because of the
   duplicates. Amounts that are positive integers pass every test that knows nothing about prices.
-- **`changed-meaning` defeats the lab's own resilient strategy.** Names, types, hash and version all
+- **`changed-meaning` got past every check of the resilient strategy.** Names, types, hash and version all
   agree. When the corrected copy came, the same event ids had other contents. That is a conflict without
-  a winner, so both versions of 10 events went into quarantine, and 9 orders fell back to an older state. The strategy ended up
-  wrong in another way. It did leave evidence behind, but raised no alert.
-- **The version number is the only defence against a change of meaning.** `unsupported-version` is the
-  same change, announced. It is refused.
+  a winner, so both versions of 10 events went into quarantine, and 9 orders fell back to an older state. The
+  strategy ended up wrong in another way. In this experiment it left evidence behind, but raised no alert.
+  [One was added afterwards](#the-alert-that-was-missing).
+- **Of the mechanisms implemented here, only the version number stopped a change of meaning,** and only
+  because the producer raised it: `unsupported-version` is the same change, announced. That says nothing about
+  mechanisms that were not tried. Semantic contracts, checks on the distribution of values, reconciliation with
+  an external source, or a business rule such as a price list could also notice it.
 - **Strictness has a price.** `undeclared-field` was harmless, and still held publications back.
+
+## The alert that was missing
+
+The results above are those of the original experiment, and have not been changed. They showed a gap: the
+pipeline knew that 10 events contradicted each other, and told nobody. After every attempt, the resilient
+strategy now reports what is in its quarantine:
+
+```
+10 events in identity conflict: 20 versions, 9 orders affected
+```
+
+| | |
+|---|---|
+| Source | Only the events that the pipeline received. The ground truth is not involved |
+| Identity conflict | The same `event_id` arrived with different content |
+| Version conflict | Several events claim the same `sequence` of one order |
+| Counted | Events in dispute, versions of them, and orders affected, separately |
+| Where | Journal, `result.json`, `history`, `inspect`, metrics, traces, the Explorer, and a warning in Dagster |
+| Effect | None on the data. Nothing is withheld, and no version is chosen |
+
+Repeating the experiment gave the same tables, the same divergences and the same verdict. Only the detection is
+different:
+
+| `changed-meaning`, resilient | Original experiment | With the alert |
+|---|---|---|
+| Consumers saw | wrong data | wrong data |
+| Final state | violated, revenue 2,299.83 | violated, revenue 2,299.83 |
+| Alert | none | after the resend: 10 events, 20 versions, 9 orders |
+| Counted as | wrong, and no alert | wrong, and an alert that came too late |
+
+**The alert makes the conflict visible. It does not detect the change of meaning.** Before the corrected copy
+arrives, there is one version of each event and nothing to compare it with, while consumers already read wrong
+amounts. If the producer never corrects them, the alert never comes.
 
 ## Limitations
 
-- An undeclared change of meaning is not detected. Checks on the distribution of amounts might have
-  helped; none was tried.
+- An undeclared change of meaning is not detected when it arrives. Checks on the distribution of amounts might
+  have helped; none was tried.
+- Conflicts are reported, not resolved.
 - Supporting a new version takes a change in the code. There is no schema registry and no negotiation.
 - Only Parquet files with flat records were studied.
 - `channel` is accepted, and not carried into Silver.

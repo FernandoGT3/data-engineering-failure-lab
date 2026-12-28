@@ -7,7 +7,7 @@
 | [F03](F03-partial-delivery.md) Partial delivery | `partial-delivery` | An incomplete file is taken for a complete one | A manifest with hashes |
 | [F03](F03-partial-delivery.md#a-batch-that-never-arrives) Missing delivery | `missing-delivery` | A batch never arrives, and nobody notices | A calendar. It alerts, and cannot repair |
 | [F04](F04-partial-write.md) Partial write | `partial-write` | A restart after a crash loses data and reports success | One transaction for state and checkpoint |
-| [F05](F05-schema-drift.md) Schema drift | `schema-drift` | A field changes, and becomes a wrong number | A versioned schema, unless the change is undeclared |
+| [F05](F05-schema-drift.md) Schema drift | `schema-drift` | A field changes, and becomes a wrong number | A versioned schema. An undeclared change of meaning was not contained |
 | [F06](F06-wrong-update-key.md) Wrong update key | `wrong-update-key` | Correct rows are merged into the wrong place | A reconciliation before publishing |
 
 Each document has the same parts: context, hypotheses, injection, strategies, how to reproduce it, results,

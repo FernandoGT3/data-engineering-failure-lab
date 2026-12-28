@@ -14,12 +14,15 @@ infrastructure.
 ## The resilient strategy
 
 - It withstood most of the cases tested here. That is not a general guarantee.
-- It is **defeated** by a change of meaning that the producer does not declare ([F05](incidents/F05-schema-drift.md)).
+- It ends up **wrong** after a change of meaning that the producer does not declare
+  ([F05](incidents/F05-schema-drift.md)). None of the checks implemented here detected that change. Checks of
+  other kinds, which were not tried, might.
 - It cannot bring back a batch that never arrives ([F03](incidents/F03-partial-delivery.md)). It reports it.
 - Atomic publication works because data and checkpoint share one database.
 - A refused batch holds back all publications until a valid copy arrives.
 - It trusts the manifest and the calendar. What the producer leaves out of them goes unseen.
-- Quarantined events have no resolution workflow.
+- Events that contradict each other are reported, but only once both versions have arrived. Consumers may have
+  read the wrong one by then. Which one is right is for a person to decide, and there is no workflow for it.
 - Every publication copies the consumer tables, and the quarantine is recomputed from the full history. Both
   are fine at laboratory scale only.
 

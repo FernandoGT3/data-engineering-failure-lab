@@ -23,8 +23,8 @@ Amounts are integer cents. `order_date` is the date the order was placed, and do
 |---|---|---|---|
 | Retransmission | Known | Identical | No effect |
 | Legitimate update | New | Higher `sequence` for a known order | Applied |
-| Conflict | Known | Different | Every version quarantined |
-| Conflict | New | `sequence` already used by another event of the order | Both events quarantined |
+| Identity conflict | Known | Different | Every version quarantined |
+| Version conflict | New | `sequence` already used by another event of the order | Both events quarantined |
 
 ### Materialization rules
 
@@ -205,3 +205,52 @@ eventually disagree. The [Explorer](explorer.md) has no framework, no server and
 is therefore no top-level `scenarios/` directory.
 
 **No product entity.** No rule or indicator needs one yet.
+
+## Source code
+
+```
+src/failure_lab/
+  domain.py        events, batches, deliveries
+  generator.py     seeded synthetic data
+  fixtures.py      loader for the hand-written dataset
+  scenarios.py     scenario catalogue, stages and hypotheses
+  experiment.py    configuration, identity and what follows from them
+  expectations.py  calendar of expected deliveries
+  faults.py        faults in what is delivered (F01, F02, F03, F05)
+  interruption.py  faults in the process (F04)
+  regression.py    faults in the configuration of a model (F06)
+  contract.py      producer manifest and its verification
+  schemas.py       versions of the event schema
+  ingestion.py     landing zone and Bronze
+  transform.py     dbt invocation
+  control.py       delivery status and atomic publication
+  pipeline.py      how each strategy processes and resumes
+  journal.py       evidence of every step
+  conflicts.py     alerts about events that contradict each other
+  attempt.py       attempts in their own process
+  oracle.py        independent ground truth
+  validation.py    state comparison
+  observation.py   judgement of what consumers see at a given moment
+  metrics.py       measurements and detection
+  runner.py        experiment execution and records
+  evaluation.py    the matrix of all incidents
+  locking.py       one writer per run
+  live.py          runs driven by a simulated clock
+  history.py       questions about past runs
+  telemetry.py     metrics and traces
+  retention.py     freeing disk space
+  catalog.py       what each incident is about, in words
+  report.py        data for the Explorer, from the evidence of past runs
+  demo.py          a set of runs that shows everything
+  export_check.py  looks for private data before a report is published
+  explorer/        HTML, CSS and JavaScript of the Explorer
+  cli.py           command line interface
+  orchestration.py Dagster definitions (optional)
+dagster_home/      configuration of the local Dagster instance
+dbt_project/
+  models/          Silver and Gold: baseline/, arrival_order/, resilient/
+  tests/generic/   dbt tests written for this domain
+fixtures/         hand-written events and expected results
+tests/
+docs/
+```

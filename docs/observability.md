@@ -22,6 +22,7 @@ Any unique part of a run id is enough. `--json` gives the same content to other 
 | Were consumers shown inconsistent data? | exposed |
 | How many attempts, and how long did recovery take? | tries, recovery |
 | Which deliveries are absent or refused? | notes; `inspect` has the reasons |
+| Which events contradict each other? | notes; `inspect` lists them |
 | What was published last? | `inspect` |
 
 | Status | Meaning |
@@ -48,7 +49,7 @@ uv run failure-lab metrics
 ```
 
 This prints the Prometheus text format, so that a dashboard can be added later without changing the
-pipeline: runs, attempts, recoveries, publications, refused deliveries, absent batches, divergences,
+pipeline: runs, attempts, recoveries, publications, refused deliveries, absent batches, open conflicts, divergences,
 staleness and time per step, by scenario and strategy. They are gauges computed from the runs that
 exist now, not counters of everything that ever happened.
 
@@ -60,7 +61,7 @@ uv run failure-lab trace <run_id> > trace.json
 
 This prints one OpenTelemetry trace in the OTLP JSON encoding: a span for the experiment, one per
 attempt, and one per step (receive, verify, ingest, transform, publish, withhold,
-check-expectations).
+check-conflicts, check-expectations).
 
 **Traces are built afterwards from the journal, not emitted by an SDK.** An attempt that dies from
 `SIGKILL` can neither close its spans nor flush its exporter, and those attempts are the point of this

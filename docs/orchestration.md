@@ -50,7 +50,7 @@ create Dagster's own database, and some fail.
 
 ![Assets and their checks after a baseline experiment](images/dagster-assets.jpg)
 
-*A baseline experiment, killed after Bronze. The experiment is a success and the data is wrong, and
+*A baseline experiment, killed after Bronze, captured before the check `events_do_not_conflict` was added. The experiment is a success and the data is wrong, and
 the two are shown separately.*
 
 | Asset | Is | Materialized when |
@@ -67,6 +67,7 @@ data would suggest that they can be relied on.
 |---|---|---|
 | `matches_ground_truth` | Warning | Yes: only a laboratory can run it |
 | `announced_batches_arrived` | Warning | No: it uses the producer's calendar |
+| `events_do_not_conflict` | Warning | No: it uses the events that arrived |
 | `hypothesis_held` | Error | Yes |
 
 A control that ends up wrong is a **successful** Dagster run with a failed `matches_ground_truth`.

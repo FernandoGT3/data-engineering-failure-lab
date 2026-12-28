@@ -21,7 +21,7 @@ in a browser: it needs no server and no network.
 
 | View | Question |
 |---|---|
-| Overview | How did all of it end? |
+| Overview | How did all of it end, and where should I begin? |
 | Incidents | What is this incident, and which experiments are about it? |
 | Compare | What did each strategy do with the same data and the same fault? |
 | Timeline | What happened, in which attempt, and how well is each moment known? |
@@ -40,6 +40,10 @@ Filters are part of the address, so any selection can be bookmarked.
 | `≠` | Wrong: it was never the right state at any moment |
 | `?` | Not evaluated |
 
+- **The main matrix and additional cases are counted separately.** A run belongs to the matrix if
+  `failure-lab evaluate` made it. [Why that matters](evaluation.md#which-runs-are-counted).
+- **A confirmed hypothesis is not correct data,** so the Overview counts both.
+- **A half circle in Detection means too late:** the alert or test only reacted after the correction.
 - **A run without a result is never counted as a success.** Waiting, running, interrupted and unreadable runs
   are shown with what is known about them, as a snapshot.
 - **Runs that differ in more than the strategy are marked as not comparable,** and their revenue is not
@@ -71,6 +75,22 @@ There are seven pages of tables and bars, and no state beyond the address. Plain
 need no build step and no dependency to keep up to date. The data is loaded as scripts because browsers do
 not let a page opened from disk fetch files.
 
+## Before you share a report
+
+```bash
+uv run failure-lab check-export reports/explorer
+```
+
+The report leaves out directories of users and temporary files. This command then looks at the generated files
+without trusting that: for paths, the names of the user and the machine, email addresses, tokens, private keys, the
+values of environment variables that sound secret, links, and unexpected types of files. It names the file and the
+kind of problem, not the value. It cannot recognize everything, so it does not replace reading.
+
+All displayed text is inserted as text, never as HTML. A content security policy also keeps the pages from loading
+or sending anything, or running a script that is not one of their own files.
+
+Publish the output of `demo`, not of `report`: the demo contains a fixed selection, and your history does not.
+
 ## Tests
 
 `tests/test_report.py` compares the report with the raw artifacts. `tests/test_explorer.py` opens the pages in
@@ -81,6 +101,6 @@ installed, except on CI, where that is an error.
 
 - It does not update itself. Build the report again after new runs.
 - Every run in the report is listed on one page. It was used with 108 runs, not with thousands.
-- Checked in Chrome only.
-- Error messages are part of the report. Paths to the repository and to the home directory are removed from
-  them, but read a report before you share it.
+- Tested automatically in Chrome. For version 0.1.0, every view was also opened by hand in WebKitGTK 2.52, at two
+  sizes. Firefox was not tried.
+- Error messages are part of the report. See below before you share one.

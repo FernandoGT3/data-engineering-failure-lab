@@ -1,44 +1,104 @@
 # Data Engineering Failure Lab
 
-A reproducible laboratory for data pipeline incidents. It injects a known fault into a local pipeline, lets the
-pipeline finish, and compares the resulting tables row by row with a ground truth that was computed
-independently.
+**A reproducible laboratory for studying data pipeline failures, silent corruption, detection and recovery.**
 
-The question is not "did the job succeed?" but **"is the data right?"**.
+It breaks a small local pipeline on purpose, lets it recover, and compares every resulting table, row by row, with
+a ground truth that was computed independently. The question is not "did the job succeed?" but
+**"is the data right?"**.
+
+Many data incidents do not look like failures. A producer resends a file, a field changes its unit, a restart
+skips a batch. Nothing raises an error, and the numbers are wrong from then on. The lab makes such incidents
+repeatable, so that prevention, detection and recovery can be tested instead of assumed.
+
+It is an experiment, not a product: it has never processed production data, and does not claim to make a pipeline
+reliable.
+
+## What it looks like
 
 ![The same crash and restart, with two strategies](docs/images/explorer-compare-light.png)
 
 Two pipelines were killed at the same moment, restarted, and finished successfully. One of them lost ten events,
-and reports 2,299.83 in revenue instead of 3,212.60.
+and reports 2,299.83 in revenue instead of 3,212.60. All captures show real runs, on synthetic data.
 
-## Why
+## What the experiments show
 
-Many data incidents do not look like failures. A producer resends a file, a field changes its unit, a restart
-skips a batch. Nothing raises an error, and the numbers are wrong from then on. This lab makes such incidents
-repeatable, so that prevention, detection and recovery can be tested instead of assumed.
+`failure-lab evaluate` runs the main matrix: 60 experiments, which are every variant of every incident with every
+relevant strategy, on the same data. These are four different questions, and
+[their answers must not be mixed up](docs/evaluation.md#four-questions-not-one):
 
-It is an experimental lab, not infrastructure validated in production. It is no alternative to dbt, Dagster or an
-observability tool either: it uses existing tools as components of an experiment.
+| | Baseline | Arrival-order | Resilient | All |
+|---|---:|---:|---:|---:|
+| Experiments | 28 | 4 | 28 | **60** |
+| Ended as [hypothesised beforehand](docs/evaluation.md) | 28 | 4 | 28 | **60** |
+| Pipeline finished | 26 | 4 | 28 | **58** |
+| Final state is correct | 12 | 0 | 26 | **38** |
+| Consumers saw wrong data at some moment | 15 | 4 | 1 | **20** |
+| Wrong at some moment, and no alert | 12 | 4 | 0 | **16** |
 
-## Incidents
+A confirmed hypothesis is not correct data: many of them predict that a strategy will fail.
+
+- **Finishing says little.** 58 pipelines finished, and 38 left correct data.
+- **Recovery can be what does the damage.** Right after a crash, the data was old but correct. The restart
+  [made it wrong](docs/incidents/F04-partial-write.md#learnings).
+- **Each kind of test sees something else.** Unit tests, constraints and reconciliations
+  [noticed different incidents](docs/incidents/F06-wrong-update-key.md#results), and some were noticed by none.
+- **The strategy under test fails, too.** It ends up wrong in 2 of 28 cases: a batch that never arrives, and a
+  field whose [meaning changes without a word](docs/incidents/F05-schema-drift.md#learnings). In the second one an
+  alert came, but [only after consumers had read wrong data](docs/incidents/F05-schema-drift.md#the-alert-that-was-missing).
+- **Hypotheses can fail.** In an additional case with other data (seed 255), the damage of F06 repairs itself
+  before anybody looks. The lab reports that hypothesis as refuted.
+
+## Incident catalogue
 
 | Incident | Scenario | What it shows |
 |---|---|---|
-| [F01](docs/incidents/F01-duplicate-batch.md) | `duplicate-batch` | A resent batch is counted twice |
-| [F02](docs/incidents/F02-late-events.md) | `late-events` | Old events overwrite newer ones |
-| [F03](docs/incidents/F03-partial-delivery.md) | `partial-delivery` | An incomplete file is taken for a complete one |
-| [F03](docs/incidents/F03-partial-delivery.md#a-batch-that-never-arrives) | `missing-delivery` | A batch never arrives, and nobody notices |
-| [F04](docs/incidents/F04-partial-write.md) | `partial-write` | A restart after a crash loses data and reports success |
-| [F05](docs/incidents/F05-schema-drift.md) | `schema-drift` | A field changes, and becomes a wrong number |
-| [F06](docs/incidents/F06-wrong-update-key.md) | `wrong-update-key` | Correct rows are merged into the wrong place |
+| [F01](docs/incidents/F01-duplicate-batch.md) Duplicate batch | `duplicate-batch` | A resent batch is counted twice |
+| [F02](docs/incidents/F02-late-events.md) Late events | `late-events` | Old events overwrite newer ones |
+| [F03](docs/incidents/F03-partial-delivery.md) Partial delivery | `partial-delivery` | An incomplete file is taken for a complete one |
+| [F03](docs/incidents/F03-partial-delivery.md#a-batch-that-never-arrives) Missing delivery | `missing-delivery` | A batch never arrives, and nobody notices |
+| [F04](docs/incidents/F04-partial-write.md) Partial write | `partial-write` | A restart after a crash loses data and reports success |
+| [F05](docs/incidents/F05-schema-drift.md) Schema drift | `schema-drift` | A field changes, and becomes a wrong number |
+| [F06](docs/incidents/F06-wrong-update-key.md) Wrong update key | `wrong-update-key` | Correct rows are merged into the wrong place |
 
-Each is run with up to three strategies on the same data: `baseline` and `arrival-order` are controls that do
-what many pipelines do, and `resilient` is the design under test.
+## Architecture
+
+```mermaid
+flowchart LR
+    G[Generator or fixture] --> T[Transit<br/>F01 F02 F03 F05] --> L[Landing<br/>data and manifest] --> C{Contract<br/>and schema}
+    C -->|accepted| B[Bronze] --> W[Silver and Gold<br/>dbt models and tests] -->|one transaction| P[Published]
+    C -->|refused| E[Kept as evidence]
+    G --> O[Oracle<br/>plain Python]
+    P --> V[Validation]
+    O --> V
+    V --> R[result.json] --> X[Explorer]
+```
+
+This is the resilient strategy. The controls have no contract, no tests and no published layer. F04 stops the
+process between any two of these steps, and F06 changes how dbt writes a table.
+
+The oracle reads the source events *before* the fault is injected, and shares no code with the dbt models. Nothing
+it knows is available to the pipeline. [More about the design](docs/architecture.md).
+
+## Strategies compared
+
+| Strategy | Role | What it does |
+|---|---|---|
+| `baseline` | Control | Appends what arrives, and rebuilds the orders every time |
+| `arrival-order` | Control | Incremental upsert: the last delivery to mention an order wins |
+| `resilient` | Under test | Checks a contract, recomputes affected orders from their history, tests the result, publishes in one transaction, and reports events that contradict each other |
+
+The controls do what many pipelines do. They are not meant to be bad on purpose, and in some incidents they win.
+
+## Technologies
+
+Python 3.12, [DuckDB](https://duckdb.org) and [dbt Core](https://www.getdbt.com) with dbt-duckdb, on Parquet
+files. [Dagster](https://dagster.io) is optional. The Explorer is plain HTML, CSS and JavaScript. Tests run with
+pytest and headless Chrome. [uv](https://docs.astral.sh/uv/) installs exact versions from a lock file.
 
 ## Quickstart
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/). It installs the locked dependencies, and
-Python 3.12 if it is missing. After that, everything runs locally and offline. No account is needed.
+You need Linux and [uv](https://docs.astral.sh/uv/getting-started/installation/), which also installs Python 3.12 if
+it is missing. After that, everything runs locally and offline. No account is needed.
 
 ```bash
 uv sync --locked
@@ -61,40 +121,19 @@ containment                                       exposed       contained
 recovery                                           failed       succeeded
 ```
 
-To see it in the browser, build the Explorer from your runs, and open the page whose address it prints:
+## Reproducing experiments
 
 ```bash
-uv run failure-lab report
+uv run failure-lab list                                              # all scenarios and their options
+uv run failure-lab compare schema-drift --drift changed-meaning      # one case, every relevant strategy
+uv run failure-lab evaluate                                          # the main matrix, a few minutes
+uv run failure-lab history
+uv run failure-lab inspect <run_id>
 ```
 
-`uv run failure-lab demo` runs every incident first. That takes a few minutes.
-
-## Failure Lab Explorer
-
-A static site, generated from the evidence of past runs. It needs no server and no network.
-
-| | |
-|---|---|
-| ![Overview](docs/images/explorer-overview-dark.png) | ![Timeline](docs/images/explorer-timeline-dark.png) |
-| ![Detection](docs/images/explorer-detection-light.png) | ![Data state](docs/images/explorer-data-light.png) |
-
-These are captures of the site that `failure-lab demo` generates. See [how to read it](docs/explorer.md).
-
-## Results
-
-`failure-lab evaluate` runs 60 experiments: every variant of every incident, with every relevant strategy. With
-the default data (seed 42), all of them end as [hypothesised beforehand](docs/evaluation.md).
-
-- **Finishing says little.** In 17 of the 60, consumers were shown wrong data, or ended up with it, while the
-  pipeline reported success and raised no alert.
-- **Recovery can be what does the damage.** Right after a crash, the data was old but correct. The restart
-  [made it wrong](docs/incidents/F04-partial-write.md#learnings).
-- **Each kind of test sees something else.** Unit tests, constraints and reconciliations
-  [noticed different incidents](docs/incidents/F06-wrong-update-key.md#results), and some were noticed by none.
-- **The resilient strategy is not immune.** If a producer changes the meaning of a field and does not say so,
-  [it ends up wrong too](docs/incidents/F05-schema-drift.md#learnings).
-- **Hypotheses can fail.** With seed 255, the damage of F06 repairs itself before anybody looks. The lab reports
-  that hypothesis as refuted.
+Each run keeps its configuration, input hashes, journal, database and verdict in a directory of its own, under
+`artifacts/runs/`. The same configuration always gives the same `experiment_id` and the same tables. All commands,
+options and exit codes are in [the command line reference](docs/cli.md).
 
 ## With Dagster
 
@@ -109,154 +148,23 @@ Here an injected fault kills Dagster's own step process, and Dagster's own retri
 and retries the pipeline. The lab judges what the retries achieved. This part is optional: everything else in
 this README works without it. See [orchestration](docs/orchestration.md).
 
-## Running experiments
+## Failure Lab Explorer
 
 ```bash
-uv run failure-lab list
-uv run failure-lab run healthy
-uv run failure-lab run duplicate-batch --strategy baseline
-uv run failure-lab compare late-events
-uv run failure-lab compare partial-delivery --damage altered
-uv run failure-lab compare partial-write --fail-point after-silver
-uv run failure-lab evaluate
+uv run failure-lab report    # from your own runs
+uv run failure-lab demo      # runs every incident first
 ```
 
-```bash
-uv run failure-lab history
-uv run failure-lab inspect <run_id>
-uv run failure-lab resume <run_id>
-```
-
-`run` executes one strategy, `compare` every strategy relevant to the scenario, and `evaluate` every
-variant of every incident ([how to read the result](docs/evaluation.md)). The commands `history`,
-`inspect`, `metrics`, `trace` and `prune` work on [past runs](docs/observability.md), and `report` and `demo`
-build [the Explorer](docs/explorer.md) from them. `resume` continues
-a run that was interrupted. `start` and `clock` create and drive a run that
-[waits for a supervisor](docs/orchestration.md#deliveries-that-do-not-come).
-
-| Option | Applies to | Meaning |
-|---|---|---|
-| `--source generated` (default) | all | Synthetic data from `--seed` (42), `--orders` (20) and `--batches` (5) |
-| `--source fixture` | all | The eight hand-written events in `fixtures/orders_small/` |
-| `--artifacts-dir PATH` | all | Where runs are saved (default: `artifacts/`) |
-| `--replay-batch N` | `duplicate-batch` | Which batch is delivered twice |
-| `--late-batch N` | `late-events` | Which batch arrives last |
-| `--damage KIND`, `--damage-batch N` | `partial-delivery` | What goes wrong in transit, and to which batch |
-| `--fail-point POINT`, `--fail-delivery N`, `--fail-mode MODE`, `--fail-times N` | `partial-write` | Where, when, how and how often the pipeline stops |
-| `--missing-batch N`, `--arrival WHEN` | `missing-delivery` | Which batch does not come, and whether it ever does |
-| `--drift KIND`, `--drift-batch N` | `schema-drift` | What the producer changes, and from which batch |
-| `--update-key KEY`, `--regression-from N` | `wrong-update-key` | Which key replaces `order_id`, and from which delivery |
-| `--jobs N` | `evaluate`, `demo` | Experiments at a time (default: 4) |
-
-`N` defaults to the middle batch.
-
-| Exit code | `run` | `compare`, `evaluate` |
-|---|---|---|
-| 0 | State is correct | Every strategy behaved as hypothesised |
-| 1 | Pipeline failed to execute | A pipeline failed, and no hypothesis said so |
-| 2 | Invalid usage | Invalid usage |
-| 3 | Pipeline executed, state is wrong | A hypothesis was refuted |
-
-Every run gets its own directory, `artifacts/runs/<run_id>/`, which is never reused:
-
-- `result.json`: configuration, seed, input hashes, versions, attempts, observations, statuses,
-  metrics, divergence counts and the first 50 divergences in full
-- `journal.jsonl`: every step of every attempt, written as it happened
-- `expected_state.json` and `observed_state.json`: the two states that were compared
-- `lab.duckdb`: the database, with every layer, open to any query
-- `landing/`: the files and manifests as delivered
-- `dbt/`: compiled SQL and logs
-- `expected_deliveries.json`: the calendar the producer announced
-- `config.json`, `progress.json`: what is needed to continue the run in another process
-- `run.lock`, `attempt-N.log`: coordination and output of the separate processes
-
-`run` and `resume` return 1 if another process is using the run.
-
-`run_id` identifies an execution. `experiment_id` identifies its configuration and inputs, so
-repetitions of the same experiment share it.
-
-## How it works
-
-```mermaid
-flowchart LR
-    G[Generator or fixture] --> T[Transit<br/>F01 F02 F03 F05] --> L[Landing<br/>data and manifest] --> C{Contract<br/>and schema}
-    C -->|accepted| B[Bronze] --> W[Silver and Gold<br/>dbt models and tests] -->|one transaction| P[Published]
-    C -->|refused| E[Kept as evidence]
-    G --> O[Oracle<br/>plain Python]
-    P --> V[Validation]
-    O --> V
-    V --> R[result.json] --> X[Explorer]
-```
-
-This is the resilient strategy. The controls have no contract, no tests and no published layer. F04
-stops the process between any two of these steps, and F06 changes how dbt writes a table.
-
-The oracle reads the source events *before* the fault is injected and shares no code with the dbt
-models. See [docs/architecture.md](docs/architecture.md) for the domain rules and design decisions,
-and [docs/evaluation.md](docs/evaluation.md) for what each incident teaches, including which ones dbt
-tests can detect.
-
-## Project structure
-
-```
-src/failure_lab/
-  domain.py        events, batches, deliveries
-  generator.py     seeded synthetic data
-  fixtures.py      loader for the hand-written dataset
-  scenarios.py     scenario catalogue, stages and hypotheses
-  experiment.py    configuration, identity and what follows from them
-  expectations.py  calendar of expected deliveries
-  faults.py        faults in what is delivered (F01, F02, F03, F05)
-  interruption.py  faults in the process (F04)
-  regression.py    faults in the configuration of a model (F06)
-  contract.py      producer manifest and its verification
-  schemas.py       versions of the event schema
-  ingestion.py     landing zone and Bronze
-  transform.py     dbt invocation
-  control.py       delivery status and atomic publication
-  pipeline.py      how each strategy processes and resumes
-  journal.py       evidence of every step
-  attempt.py       attempts in their own process
-  oracle.py        independent ground truth
-  validation.py    state comparison
-  observation.py   judgement of what consumers see at a given moment
-  metrics.py       measurements and detection
-  runner.py        experiment execution and records
-  evaluation.py    the matrix of all incidents
-  locking.py       one writer per run
-  live.py          runs driven by a simulated clock
-  history.py       questions about past runs
-  telemetry.py     metrics and traces
-  retention.py     freeing disk space
-  catalog.py       what each incident is about, in words
-  report.py        data for the Explorer, from the evidence of past runs
-  demo.py          a set of runs that shows everything
-  explorer/        HTML, CSS and JavaScript of the Explorer
-  cli.py           command line interface
-  orchestration.py Dagster definitions (optional)
-dagster_home/      configuration of the local Dagster instance
-dbt_project/
-  models/          Silver and Gold: baseline/, arrival_order/, resilient/
-  tests/generic/   dbt tests written for this domain
-fixtures/         hand-written events and expected results
-tests/
-docs/
-```
-
-## Documentation
+Both write a static site, and print the address of its first page. It needs no server and no network.
 
 | | |
 |---|---|
-| [Incident catalogue](docs/incidents/README.md) | Hypotheses, results and learnings of each incident |
-| [Evaluation](docs/evaluation.md) | All results by the same criteria, and what dbt tests can see |
-| [Experiments](docs/experiments.md) | The method, and how to add an incident |
-| [Recovery guide](docs/recovery.md) | What to do when a run does not publish |
-| [Explorer](docs/explorer.md) | How to build and read it |
-| [Architecture](docs/architecture.md) | Domain rules, consistency model and design decisions |
-| [Orchestration](docs/orchestration.md), [concurrency](docs/concurrency.md), [observability](docs/observability.md) | Dagster, locks, history, metrics and traces |
-| [Known limitations](docs/limitations.md) | What the results do not say |
+| ![Overview](docs/images/explorer-overview-dark.png) | ![Timeline](docs/images/explorer-timeline-dark.png) |
+| ![Detection](docs/images/explorer-detection-light.png) | ![Data state](docs/images/explorer-data-light.png) |
 
-## Tests
+The captures show the site that `demo` generates. See [how to read it](docs/explorer.md).
+
+## Tests and validation
 
 ```bash
 uv run --extra dagster pytest
@@ -271,6 +179,7 @@ raw artifacts. Without Chrome they are skipped, and without `--extra dagster` so
 
 - One writer per run, on one machine. The results say nothing about distributed systems or exactly-once delivery.
 - The resilient strategy withstood most of the cases tested here. That is not a general guarantee.
+- None of the checks implemented here detects an undeclared change of meaning when it arrives.
 - Atomic publication works because data and checkpoint share one database.
 - Durations are single measurements, not benchmarks and not recovery objectives.
 - Verified on Linux with Python 3.12 only, from a source checkout.
@@ -279,26 +188,30 @@ The [full list](docs/limitations.md) is longer.
 
 ## Roadmap
 
-Nothing in this section is implemented.
+Nothing in this section is implemented. [The details](docs/roadmap.md) say what each part should answer.
 
-1. Checks on the distribution of values, against undeclared changes of meaning
-2. A workflow to resolve quarantined events
-3. Incidents of streaming, change data capture and table formats
+- **Streaming and CDC Failure Lab:** Kafka and Debezium, offsets, replay, ordering, consumer recovery
+- **Lakehouse Reliability Lab:** Apache Iceberg, snapshots, schema and partition evolution, failed writes
 
-## Contributing
+## Documentation
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+[Incidents](docs/incidents/README.md) ·
+[Evaluation](docs/evaluation.md) ·
+[Method, and how to add an incident](docs/experiments.md) ·
+[Command line](docs/cli.md) ·
+[Explorer](docs/explorer.md) ·
+[Recovery guide](docs/recovery.md) ·
+[Architecture](docs/architecture.md) ·
+[Orchestration](docs/orchestration.md) ·
+[Concurrency](docs/concurrency.md) ·
+[Observability](docs/observability.md) ·
+[Limitations](docs/limitations.md)
 
-## Dependencies and license
+## License and contributing
 
-| Dependency | License |
-|---|---|
-| dbt Core, dbt-duckdb | Apache-2.0 |
-| Dagster, Dagster webserver (optional) | Apache-2.0 |
-| DuckDB | MIT |
-| pytest, pytest-xdist, Ruff (development) | MIT |
-| opentelemetry-proto (development) | Apache-2.0 |
+Copyright 2026 FernandoGT3. Licensed under the [Apache License 2.0](LICENSE).
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to take part.
 
-Exact versions are in `uv.lock`. The Explorer uses no third-party code. All data is synthetic.
-
-This project has no license yet, so no permission to reuse it is granted for now.
+No third-party code is copied into this repository. Dependencies are installed by you, and
+[keep their own licenses](docs/dependencies.md). The Dagster captures show the user interface of Dagster, which
+belongs to its authors. All data is synthetic.

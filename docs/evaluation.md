@@ -28,6 +28,49 @@ truth after each prefix of the deliveries received so far.
 "Recovery succeeded" says that the final state is right, not that nothing went wrong on the way. The
 baseline can recover *and* have exposed an inconsistent state.
 
+## Four questions, not one
+
+A run can answer each of these differently, so no two of them are ever added up or used for one another:
+
+| Question | Answer | In the 60 experiments of the matrix |
+|---|---|---|
+| Was the experiment executed? | The pipeline finished, or stopped with an error | 58 and 2 |
+| Did it end as predicted? | The hypothesis is confirmed or refuted | 60 and 0 |
+| Is the final state right? | Conformant or violated | 38 and 22 |
+| Did consumers see wrong data on the way? | Contained or exposed | 40 and 20 |
+
+**60 confirmed hypotheses are not 60 correct pipelines.** In 22 of them, the prediction was that the final state
+would be wrong, and it was. If the evidence is missing or unreadable, a run is *not evaluated*. That is a fifth
+answer, and never counts as a success.
+
+### Which runs are counted
+
+| Set | Runs | With a result | What it is |
+|---|---:|---:|---|
+| Main matrix | 60 | 60 | `evaluate`: every variant once, on the same data. 28 baseline, 4 arrival-order, 28 resilient |
+| Additional cases of the demo | 4 | 3 | One comparison with seed 255, and one run that still waits for a batch |
+| A local history | any | any | Whatever you ran. It repeats experiments, so its percentages mean nothing |
+
+The Explorer counts the matrix and the additional cases separately. Up to phase 4 it did not: its demo said
+"18 of 63", while the documents said "17 of 60". Both were right. The 18th is the arrival-order run with seed 255,
+whose damage repaired itself after consumers had seen it, and whose hypothesis was refuted.
+
+### Wrong, and nobody was told
+
+A run counts as *wrong without an alert* if consumers were shown wrong data or ended up with it, while the pipeline
+succeeded and none of its own checks raised an alert. What the lab's tests or its oracle found does not count.
+
+| | Phase 4 | Now |
+|---|---:|---:|
+| Matrix: wrong, and no alert | 17 of 60 | 16 of 60 |
+| Matrix: wrong, and an alert only after the correction | not counted | 1 of 60 |
+| Demo with its additional cases: wrong, and no alert | 18 of 63 | 17 of 63 |
+
+The data did not get better. The one run that moved is `changed-meaning` with the resilient strategy, which now
+[reports the events in its quarantine](incidents/F05-schema-drift.md#the-alert-that-was-missing). All 64 runs of
+the demo were repeated with and without the alert: identifiers, states, revenue, divergences and every other
+detection are the same. Records of earlier runs are not changed, and are shown as "not recorded".
+
 ## Results
 
 Seed 42, 20 orders, 5 batches. All 60 results matched the hypotheses in `scenarios.py`, which include
@@ -68,6 +111,9 @@ With `removed-field` and `renamed-field` the pipeline stopped with an error, as 
 failure somebody notices.
 
 ### Earlier results
+
+The 37 experiments of phase 3 were repeated once more in phase 5, after the alert about conflicts was added.
+Identifiers, states, verdicts and file hashes are identical.
 
 The 37 experiments of phase 3 were repeated in phase 4. Their identifiers, states, verdicts, file hashes and
 detections are identical. The new test `covers_every_order` runs in them too, and reported nothing.
@@ -118,6 +164,7 @@ including checks against external data, that were not tried.
 | Accepted but untransformed delivery | Blocks publications | Yes |
 | Gap in an order's sequence | Informs: gaps are normal while events are late | Yes |
 | Calendar: late or missing batch | Informs | Yes |
+| Events that contradict each other | Informs: the undisputed rest is still published | Yes |
 | Comparison with the ground truth | Informs, afterwards | **No** |
 
 A pipeline can know that a batch is missing. It cannot know that its data is right, only that nothing
