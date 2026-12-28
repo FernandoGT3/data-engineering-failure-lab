@@ -66,13 +66,12 @@ A confirmed hypothesis is not correct data: many of them predict that a strategy
 
 ```mermaid
 flowchart TB
-    G[Generator or fixture] --> T[Transit<br/>F01 F02 F03 F05] --> L[Landing<br/>data and manifest] --> C{Contract<br/>and schema}
-    C -->|accepted| B[Bronze] --> W[Silver and Gold<br/>dbt models and tests] -->|one transaction| P[Published]
+    G[Generator or fixture] --> L[Transit and landing<br/>F01 F02 F03 F05] --> C[Contract and schema]
+    C -->|accepted| W[Bronze, Silver, Gold<br/>dbt models and tests] -->|one transaction| P[Published]
     C -->|refused| E[Kept as evidence]
     G --> O[Oracle<br/>plain Python]
-    P --> V[Validation]
+    P --> V[Validation<br/>result.json, Explorer]
     O --> V
-    V --> R[result.json and Explorer]
 ```
 
 This is the resilient strategy. The controls have no contract, no tests and no published layer. F04 stops the
