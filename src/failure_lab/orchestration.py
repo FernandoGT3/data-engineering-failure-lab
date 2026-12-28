@@ -10,6 +10,7 @@ pick up the experiment of the other.
 """
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +33,7 @@ PERMANENT_ERRORS = (ValueError, StateRejected)
 class Artifacts(dg.ConfigurableResource):
     """Where runs are kept. Shared with the command line, so either can inspect or resume them."""
 
-    directory: str = str(DEFAULT_ARTIFACTS_DIR)
+    directory: str
 
     @property
     def path(self) -> Path:
@@ -76,7 +77,7 @@ def ground_truth(
         )
         run_dir = create_run(request, artifacts.path)
     except (TypeError, ValueError) as error:
-        raise dg.Failure(f"invalid experiment: {error}", allow_retries=False) from error
+        raise _permanent(context, f"invalid experiment: {error}") from error
     context.instance.add_run_tags(context.run.run_id, {RUN_ID_TAG: run_dir.name})
     return dg.MaterializeResult(
         metadata={
@@ -226,7 +227,11 @@ defs = dg.Definitions(
     asset_checks=[matches_ground_truth, announced_batches_arrived, hypothesis_held],
     jobs=[experiment, evaluation, react_to_deliveries],
     sensors=[watch_deliveries],
-    resources={"artifacts": Artifacts()},
+    resources={
+        "artifacts": Artifacts(
+            directory=os.environ.get("FAILURE_LAB_ARTIFACTS_DIR", str(DEFAULT_ARTIFACTS_DIR))
+        )
+    },
     # One process per step attempt. An injected SIGKILL must hit a step, and nothing else.
     executor=dg.multiprocess_executor.configured({"max_concurrent": 2}),
 )
@@ -251,6 +256,16 @@ def _record(context, artifacts: Artifacts) -> dict:
     return json.loads((artifacts.run_dir(_lab_run_id(context)) / "result.json").read_text())
 
 
+def _permanent(context, reason: str) -> dg.Failure:
+    """A failure that is not worth repeating, by the step or by the daemon.
+
+    ``allow_retries`` only concerns the step. Whether the daemon launches the run again depends on
+    this tag, which may have been set when the run was launched.
+    """
+    context.instance.add_run_tags(context.run.run_id, {"dagster/max_retries": "0"})
+    return dg.Failure(reason, allow_retries=False)
+
+
 def _advance(context, run_dir: Path) -> dict:
     run = context.run
     correlation = {
@@ -264,7 +279,7 @@ def _advance(context, run_dir: Path) -> dict:
     try:
         record = advance(run_dir, isolate=False, context=correlation)
     except PERMANENT_ERRORS as error:
-        raise dg.Failure(f"{type(error).__name__}: {error}", allow_retries=False) from error
+        raise _permanent(context, f"{type(error).__name__}: {error}") from error
     for attempt in record["attempts"]:
         context.log.info(f"attempt {attempt['attempt']}: {attempt['label']}, {attempt['outcome']}")
     return record

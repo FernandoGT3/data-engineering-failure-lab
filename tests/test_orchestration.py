@@ -176,6 +176,8 @@ def test_an_invalid_request_is_not_retried_and_leaves_nothing_behind(tmp_path, i
     assert not result.success
     events = _step_events(instance, result.run_id, "ground_truth")
     assert (events["STEP_FAILURE"], events["STEP_UP_FOR_RETRY"]) == (1, 0)
+    # What the daemon looks at before it launches a failed run again.
+    assert instance.get_run_by_id(result.run_id).tags["dagster/max_retries"] == "0"
     assert not (tmp_path / "artifacts").exists()
 
 
