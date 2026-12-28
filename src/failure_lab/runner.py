@@ -39,7 +39,7 @@ from failure_lab.interruption import InjectedFault
 from failure_lab.journal import Journal, read_journal
 from failure_lab.live import read_clock, start_clock
 from failure_lab.locking import RunLock
-from failure_lab.metrics import detection, layer_state, measure
+from failure_lab.metrics import detection, has_layers, layer_state, measure
 from failure_lab.observation import observe
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
 from failure_lab.pipeline import check_expectations, consumer_schema, run_pipeline
@@ -127,6 +127,8 @@ def advance(
     """
     if not (run_dir / "progress.json").exists():
         raise ValueError(f"{run_dir.name} is not a run that can be advanced")
+    if (run_dir / "pruned.json").exists():
+        raise ValueError(f"the data of {run_dir.name} was pruned: run the experiment again")
     with RunLock(run_dir) as lock:
         return _Session(run_dir, isolate, context or {}, lock).advance()
 
@@ -253,7 +255,8 @@ class _Session:
             {"step": "attempt-ended", "outcome": attempt["outcome"], "noticed_afterwards": True}
         )
         attempt["as_planned"] = planned
-        self._observe(attempt, attempt["label"] if planned else "after unplanned interruption")
+        if has_layers(self.database, self.config.strategy):  # otherwise there is nothing to see
+            self._observe(attempt, attempt["label"] if planned else "after unplanned interruption")
         self._save()
 
     def _observe(self, attempt: dict, label: str) -> None:

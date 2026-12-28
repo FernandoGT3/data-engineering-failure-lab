@@ -6,6 +6,18 @@ from pathlib import Path
 from failure_lab.database import connect
 
 
+def has_layers(database: Path, strategy: str) -> bool:
+    """Whether an attempt got far enough to create the tables that ``layer_state`` reads."""
+    needed = {("bronze", "deliveries")}
+    if strategy == "resilient":
+        needed |= {("control", "deliveries"), ("control", "publications")}
+    with connect(database) as connection:
+        tables = connection.execute(
+            "select table_schema, table_name from information_schema.tables"
+        )
+        return needed <= set(tables.fetchall())
+
+
 def layer_state(database: Path, strategy: str) -> dict:
     """How far each layer had got, to answer "what was materialized, and what was published?"."""
     with connect(database) as connection:

@@ -21,6 +21,7 @@ dagster = [
 
 [dependency-groups]
 dev = [
+    "opentelemetry-proto>=1.40,<2",
     "pytest>=9,<10",
     "pytest-xdist>=3.6,<4",
     "ruff>=0.17,<0.18",

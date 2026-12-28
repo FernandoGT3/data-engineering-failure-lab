@@ -9,16 +9,25 @@ Exit codes:
 """
 
 import argparse
+import json
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 from failure_lab.evaluation import as_markdown, evaluate
+from failure_lab.expectations import FIRST_DAY, state_of
 from failure_lab.experiment import SCENARIO_OPTIONS, ExperimentConfig
 from failure_lab.faults import ARRIVALS, DAMAGES
+from failure_lab.history import STATUSES, describe, find_run, load_history
 from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
+from failure_lab.journal import read_journal
+from failure_lab.live import move_clock, read_clock
+from failure_lab.locking import RunLocked
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
-from failure_lab.runner import run_experiment
+from failure_lab.retention import prunable, prune
+from failure_lab.runner import advance, create_run, run_experiment
 from failure_lab.scenarios import SCENARIOS, STRATEGIES
+from failure_lab.telemetry import prometheus, trace
 
 EXIT_OK, EXIT_EXECUTION_FAILED, EXIT_INTEGRITY = 0, 1, 3
 SHOWN_DIVERGENCES = 5
@@ -30,10 +39,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "list":
         return _list()
     try:
+        if args.command in _HISTORY_COMMANDS:
+            return _HISTORY_COMMANDS[args.command](args)
         if args.command == "evaluate":
             return _report_evaluation(*evaluate(_dataset(args), args.artifacts_dir, args.jobs))
         configs = _configs(args)
+        if args.command == "start":
+            print(create_run(configs[0], args.artifacts_dir, live=True).name)
+            return EXIT_OK
         records = [run_experiment(config, args.artifacts_dir) for config in configs]
+    except RunLocked as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return EXIT_EXECUTION_FAILED
     except ValueError as error:
         parser.error(str(error))
     return _report_run(records[0], args) if args.command == "run" else _report_compare(records)
@@ -48,9 +65,12 @@ def _build_parser() -> argparse.ArgumentParser:
     commands.add_parser("list", help="list the available scenarios")
     run = commands.add_parser("run", help="run one scenario with one strategy")
     compare = commands.add_parser("compare", help="run one scenario with every relevant strategy")
+    start = commands.add_parser(
+        "start", help="create a run that waits for its clock, for a supervisor such as Dagster"
+    )
     evaluate = commands.add_parser("evaluate", help="run every incident with every strategy")
     evaluate.add_argument("--jobs", type=int, default=4, help="experiments at a time (default: 4)")
-    for command in (run, compare, evaluate):
+    for command in (run, compare, evaluate, start):
         command.add_argument(
             "--source",
             choices=("generated", "fixture"),
@@ -61,7 +81,7 @@ def _build_parser() -> argparse.ArgumentParser:
         command.add_argument("--orders", type=int, help="orders to generate (default: 20)")
         command.add_argument("--batches", type=int, help="batches to generate (default: 5)")
         command.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
-    for command in (run, compare):
+    for command in (run, compare, start):
         command.add_argument("scenario", choices=SCENARIOS)
         command.add_argument(
             "--replay-batch", type=int, help="duplicate-batch only: 1-based batch to replay"
@@ -95,8 +115,35 @@ def _build_parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--arrival", choices=ARRIVALS, help="missing-delivery only: when it does arrive"
         )
-    run.add_argument("--strategy", choices=STRATEGIES, default="resilient")
+    for command in (run, start):
+        command.add_argument("--strategy", choices=STRATEGIES, default="resilient")
+    _add_history_commands(commands)
     return parser
+
+
+def _add_history_commands(commands) -> None:
+    resume = commands.add_parser("resume", help="continue a run that was interrupted or waits")
+    clock = commands.add_parser("clock", help="move the simulated clock of a run made by start")
+    clock.add_argument("--hours", type=float, required=True, help="how far to move it")
+    history = commands.add_parser("history", help="list past runs")
+    history.add_argument("--incident", help="for example F03")
+    history.add_argument("--scenario", choices=SCENARIOS)
+    history.add_argument("--strategy", choices=STRATEGIES)
+    history.add_argument("--status", choices=STATUSES)
+    history.add_argument("--limit", type=int, default=20, help="newest runs shown (default: 20)")
+    inspect = commands.add_parser("inspect", help="explain one run: attempts, publications, gaps")
+    inspect.add_argument("--batch", help="only the state of this batch, by its id")
+    for command in (history, inspect):
+        command.add_argument("--json", action="store_true", help="print it as JSON")
+    metrics = commands.add_parser("metrics", help="print the history as Prometheus text")
+    trace_ = commands.add_parser("trace", help="print one run as an OpenTelemetry trace (OTLP)")
+    prune_ = commands.add_parser("prune", help="free disk space used by old successful runs")
+    prune_.add_argument("--keep", type=int, default=20, help="newest runs to leave alone")
+    prune_.add_argument("--apply", action="store_true", help="remove; otherwise only list")
+    for command in (resume, clock, inspect, trace_):
+        command.add_argument("run_id", help="a run id, or any part of it that is unique")
+    for command in (resume, clock, history, inspect, metrics, trace_, prune_):
+        command.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
 
 
 def _dataset(args: argparse.Namespace) -> dict:
@@ -114,7 +161,7 @@ def _configs(args: argparse.Namespace) -> list[ExperimentConfig]:
     dataset = _dataset(args)
     options = {name: getattr(args, name) for name in SCENARIO_OPTIONS}
     compared = SCENARIOS[args.scenario].compared
-    strategies = [args.strategy] if args.command == "run" else compared
+    strategies = compared if args.command == "compare" else [args.strategy]
     return [ExperimentConfig(args.scenario, s, **dataset, **options) for s in strategies]
 
 
@@ -212,6 +259,155 @@ def _print_timeline(record: dict) -> None:
             f"{o['events_missing']:>3} events missing, {o['events_not_received']:>3} not received, "
             f"revenue {o['visible']['revenue_cents'] / 100:.2f}"
         )
+
+
+def _resume(args: argparse.Namespace) -> int:
+    return _report_run(advance(find_run(args.artifacts_dir, args.run_id)), args)
+
+
+def _clock(args: argparse.Namespace) -> int:
+    run_dir = find_run(args.artifacts_dir, args.run_id)
+    now = read_clock(run_dir)
+    move_clock(run_dir, (now or FIRST_DAY) + timedelta(hours=args.hours))
+    print(f"{run_dir.name} is now at {read_clock(run_dir)}")
+    return EXIT_OK
+
+
+def _history(args: argparse.Namespace) -> int:
+    filters = ("incident", "scenario", "strategy", "status")
+    wanted = {f: getattr(args, f) for f in filters if getattr(args, f) is not None}
+    runs = [
+        r for r in load_history(args.artifacts_dir) if all(r[f] == v for f, v in wanted.items())
+    ]
+    shown = runs[-args.limit :] if args.limit > 0 else []
+    if args.json:
+        print(json.dumps(shown, indent=2))
+        return EXIT_OK
+    row = "{:<52} {:<4} {:<11} {:<13} {:<8} {:>5} {:>9}  {}"
+    header = ("run", "", "status", "final state", "exposed", "tries", "recovery", "notes")
+    print(row.format(*header))
+    for r in shown:
+        exposed = {True: "yes", False: "no", None: "-"}[r["consumers_exposed"]]
+        recovery = f"{r['recovery_seconds']:.1f}s" if r["recovery_seconds"] is not None else "-"
+        integrity = r["integrity"] if r["integrity"] != "not_evaluated" else "-"
+        print(
+            row.format(
+                r["run_id"],
+                r["incident"] or "-",
+                r["status"],
+                integrity,
+                exposed,
+                r["attempts"] or "-",
+                recovery,
+                _notes(r),
+            ).rstrip()
+        )
+    print(f"\n{len(shown)} of {len(runs)} runs")
+    return EXIT_OK
+
+
+def _notes(run: dict) -> str:
+    notes = [f"{batch} {state}" for batch, state in run["absent_batches"].items()]
+    notes += [f"delivery {d['delivery_seq']} {d['verdict']}" for d in run["deliveries_refused"]]
+    if run["hypothesis_held"] is False:
+        notes.append("HYPOTHESIS REFUTED")
+    if run["error"]:
+        notes.append(run["error"].splitlines()[0][:80])
+    return ", ".join(notes)
+
+
+def _inspect(args: argparse.Namespace) -> int:
+    run_dir = find_run(args.artifacts_dir, args.run_id)
+    summary = describe(run_dir)
+    result_file = run_dir / "result.json"
+    record = json.loads(result_file.read_text()) if result_file.exists() else {}
+    batches = (record.get("expectations") or {}).get("batches", {})
+    if args.batch:
+        print(f"{args.batch}: {state_of(batches, args.batch)}")
+        return EXIT_OK
+    if args.json:
+        print(json.dumps(summary | {"expectations": record.get("expectations")}, indent=2))
+        return EXIT_OK
+    for name in ("run_id", "experiment_id", "status", "integrity", "hypothesis_held", "error"):
+        if summary[name] is not None:
+            print(f"{name.replace('_', ' '):<18} {summary[name]}")
+    published = summary["last_publication"]
+    print(f"{'last publication':<18} {_publication(published)}")
+    if record.get("attempts"):
+        print("\nattempts:")
+    for a in record.get("attempts", []):
+        context = a.get("context") or {}
+        by = "the lab"
+        if context:
+            by = f"Dagster run {context['dagster_run_id'][:8]}, retry {context['dagster_retry']}"
+        seconds = a.get("duration_seconds")
+        print(
+            f"  {a['attempt']}  {a.get('label') or '-':<28} {a.get('outcome') or 'unfinished':<10}"
+            f" {'-' if seconds is None else f'{seconds:.1f}s':>7}  by {by}"
+        )
+    _print_timeline(record | {"observations": record.get("observations", [])})
+    for title, step in (("published", "published"), ("withheld", "withheld")):
+        entries = [e for e in read_journal(run_dir / "journal.jsonl") if e["step"] == step]
+        if entries:
+            print(f"\n{title}:")
+        for e in entries:
+            why = f"generation {e['generation']}" if step == "published" else _blockers(e)
+            print(f"  {e['at'][:19]}  attempt {e['attempt']}, delivery {e['delivery_seq']}: {why}")
+    for refused in summary["deliveries_refused"]:
+        reasons = "; ".join(refused["reasons"] or [])
+        print(f"\ndelivery {refused['delivery_seq']} {refused['verdict']}: {reasons}")
+    if batches:
+        print(f"\nannounced batches, as of {record['expectations']['as_of']}:")
+    for batch, s in batches.items():
+        print(f"  {batch}  {s['state']:<12} received {s['received_at'] or 'never'}")
+    print(f"\nevidence           {run_dir}")
+    return EXIT_OK
+
+
+def _publication(published: dict | None) -> str:
+    if published is None:
+        return "none"
+    return f"generation {published['generation']}, delivery {published['through_delivery_seq']}"
+
+
+def _blockers(entry: dict) -> str:
+    return "because of " + ", ".join(f"{b['batch_id']} ({b['status']})" for b in entry["blockers"])
+
+
+def _metrics(args: argparse.Namespace) -> int:
+    print(prometheus(load_history(args.artifacts_dir), args.artifacts_dir / "runs"), end="")
+    return EXIT_OK
+
+
+def _trace(args: argparse.Namespace) -> int:
+    run_dir = find_run(args.artifacts_dir, args.run_id)
+    if not (run_dir / "progress.json").exists() or not (run_dir / "result.json").exists():
+        raise ValueError(f"{run_dir.name} has no recorded attempts to trace")
+    print(json.dumps(trace(run_dir)))
+    return EXIT_OK
+
+
+def _prune(args: argparse.Namespace) -> int:
+    candidates = prunable(args.artifacts_dir, args.keep)
+    for run_dir, size in candidates:
+        if args.apply:
+            prune(run_dir)
+        print(f"{run_dir.name:<56} {size / 1e6:>8.1f} MB")
+    total = sum(size for _, size in candidates) / 1e6
+    done = "freed" if args.apply else "would be freed; nothing was removed, use --apply to do it"
+    print(f"{len(candidates)} runs, {total:.1f} MB {done}")
+    return EXIT_OK
+
+
+_HISTORY_COMMANDS = {
+    "resume": _resume,
+    "clock": _clock,
+    "history": _history,
+    "inspect": _inspect,
+    "metrics": _metrics,
+    "trace": _trace,
+    "prune": _prune,
+}
 
 
 def _measures(record: dict, observed: bool = True) -> list[tuple[str, str, str]]:
