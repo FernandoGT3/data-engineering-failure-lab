@@ -21,6 +21,7 @@ and most of the others run in seconds on their own.
   with 0.
 - A new dependency needs a reason that the standard library and the existing ones cannot answer.
 - No real data, no credentials, no external service. Never run the injections against anything but the lab.
+- Maintainers: [how to release](docs/releasing.md).
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), in English.
 
 Contributions are under the project's [Apache License 2.0](LICENSE), as its section 5 describes. Do not include

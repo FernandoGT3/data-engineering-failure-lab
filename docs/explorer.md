@@ -5,6 +5,8 @@ answers "what did consumers see, who noticed, and is it right now?".
 
 ![Two strategies in the same incident](images/explorer-compare-light.png)
 
+The [live demo](https://fernandogt3.github.io/data-engineering-failure-lab/) is the output of `failure-lab demo`, built and published by GitHub Actions.
+
 ## Build it
 
 ```bash

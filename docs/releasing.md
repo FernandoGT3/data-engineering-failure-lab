@@ -46,7 +46,7 @@ The site is static, uses relative addresses, and takes about 2 MB. It is never c
 source is **GitHub Actions**, and in *Settings → Environments* only `main` and tags `v*` may deploy to
 `github-pages`.
 
-Then open the site, follow the links under *Start here*, and look at it on a phone.
+Then open [the site](https://fernandogt3.github.io/data-engineering-failure-lab/), follow the links under *Start here*, and look at it on a phone.
 
 ## 4. Tag and release
 
@@ -63,6 +63,7 @@ gh release create v0.1.0 --title "v0.1.0" --notes-file docs/releases/v0.1.0.md -
 
 | What went wrong | What to do | What stays |
 |---|---|---|
+| `deploy` fails with a server error of GitHub | `gh run rerun <id> --failed` within a day. It uses the artifact that was already checked | Nothing |
 | The demo is bad | Run *Publish demo* again, on the last good tag | Nothing |
 | The demo must go now | *Settings → Pages → Unpublish site* | Caches, for some minutes |
 | The release is bad | Delete the release, fix it, and release the next version. Do not move a published tag | Source archives that others downloaded |

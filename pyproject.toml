@@ -23,6 +23,7 @@ dependencies = [
 ]
 
 [project.urls]
+Demo = "https://fernandogt3.github.io/data-engineering-failure-lab/"
 Repository = "https://github.com/FernandoGT3/data-engineering-failure-lab"
 
 [project.scripts]

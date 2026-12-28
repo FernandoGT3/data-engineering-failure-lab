@@ -10,6 +10,8 @@ Many data incidents do not look like failures. A producer resends a file, a fiel
 skips a batch. Nothing raises an error, and the numbers are wrong from then on. The lab makes such incidents
 repeatable, so that prevention, detection and recovery can be tested instead of assumed.
 
+**[Open the live demo](https://fernandogt3.github.io/data-engineering-failure-lab/)**: 64 real runs of the lab, in the browser, with nothing to install.
+
 It is an experiment, not a product: it has never processed production data, and does not claim to make a pipeline
 reliable.
 
@@ -63,14 +65,14 @@ A confirmed hypothesis is not correct data: many of them predict that a strategy
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     G[Generator or fixture] --> T[Transit<br/>F01 F02 F03 F05] --> L[Landing<br/>data and manifest] --> C{Contract<br/>and schema}
     C -->|accepted| B[Bronze] --> W[Silver and Gold<br/>dbt models and tests] -->|one transaction| P[Published]
     C -->|refused| E[Kept as evidence]
     G --> O[Oracle<br/>plain Python]
     P --> V[Validation]
     O --> V
-    V --> R[result.json] --> X[Explorer]
+    V --> R[result.json and Explorer]
 ```
 
 This is the resilient strategy. The controls have no contract, no tests and no published layer. F04 stops the
@@ -164,7 +166,7 @@ Both write a static site, and print the address of its first page. It needs no s
 | ![Overview](docs/images/explorer-overview-dark.png) | ![Timeline](docs/images/explorer-timeline-dark.png) |
 | ![Detection](docs/images/explorer-detection-light.png) | ![Data state](docs/images/explorer-data-light.png) |
 
-The captures show the site that `demo` generates. See [how to read it](docs/explorer.md).
+The captures show the site that `demo` generates, which is also [published here](https://fernandogt3.github.io/data-engineering-failure-lab/). See [how to read it](docs/explorer.md).
 
 ## Tests and validation
 
