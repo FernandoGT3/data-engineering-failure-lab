@@ -1,14 +1,18 @@
 """Command line interface.
 
-Exit codes: 0 the state is correct (``run``) or every hypothesis held (``compare``);
-1 the pipeline failed to execute; 2 invalid usage; 3 the pipeline executed but the state is wrong
-(``run``) or a hypothesis was refuted (``compare``).
+Exit codes:
+
+0. The state is correct (``run``), or every hypothesis held (``compare``, ``evaluate``).
+1. The pipeline failed to execute.
+2. Invalid usage.
+3. The pipeline executed, but the state is wrong (``run``) or a hypothesis was refuted.
 """
 
 import argparse
 import sys
 from pathlib import Path
 
+from failure_lab.evaluation import as_markdown, evaluate
 from failure_lab.faults import DAMAGES
 from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
@@ -25,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "list":
         return _list()
     try:
+        if args.command == "evaluate":
+            return _report_evaluation(*evaluate(_dataset(args), args.artifacts_dir, args.jobs))
         configs = _configs(args)
         records = [run_experiment(config, args.artifacts_dir) for config in configs]
     except ValueError as error:
@@ -41,8 +47,9 @@ def _build_parser() -> argparse.ArgumentParser:
     commands.add_parser("list", help="list the available scenarios")
     run = commands.add_parser("run", help="run one scenario with one strategy")
     compare = commands.add_parser("compare", help="run one scenario with every relevant strategy")
-    for command in (run, compare):
-        command.add_argument("scenario", choices=SCENARIOS)
+    evaluate = commands.add_parser("evaluate", help="run every incident with every strategy")
+    evaluate.add_argument("--jobs", type=int, default=4, help="experiments at a time (default: 4)")
+    for command in (run, compare, evaluate):
         command.add_argument(
             "--source",
             choices=("generated", "fixture"),
@@ -52,6 +59,9 @@ def _build_parser() -> argparse.ArgumentParser:
         command.add_argument("--seed", type=int, help="generator seed (default: 42)")
         command.add_argument("--orders", type=int, help="orders to generate (default: 20)")
         command.add_argument("--batches", type=int, help="batches to generate (default: 5)")
+        command.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
+    for command in (run, compare):
+        command.add_argument("scenario", choices=SCENARIOS)
         command.add_argument(
             "--replay-batch", type=int, help="duplicate-batch only: 1-based batch to replay"
         )
@@ -75,12 +85,11 @@ def _build_parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--late-batch", type=int, help="late-events only: 1-based batch that arrives last"
         )
-        command.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
     run.add_argument("--strategy", choices=STRATEGIES, default="resilient")
     return parser
 
 
-def _configs(args: argparse.Namespace) -> list[ExperimentConfig]:
+def _dataset(args: argparse.Namespace) -> dict:
     generator = {
         name: getattr(args, name)
         for name in ("seed", "orders", "batches")
@@ -88,13 +97,15 @@ def _configs(args: argparse.Namespace) -> list[ExperimentConfig]:
     }
     if generator and args.source == "fixture":
         raise ValueError("--seed, --orders and --batches do not apply to --source fixture")
+    return {"source": args.source, **generator}
+
+
+def _configs(args: argparse.Namespace) -> list[ExperimentConfig]:
+    dataset = _dataset(args)
     options = {name: getattr(args, name) for name in SCENARIO_OPTIONS}
     compared = SCENARIOS[args.scenario].compared
     strategies = [args.strategy] if args.command == "run" else compared
-    return [
-        ExperimentConfig(args.scenario, s, source=args.source, **options, **generator)
-        for s in strategies
-    ]
+    return [ExperimentConfig(args.scenario, s, **dataset, **options) for s in strategies]
 
 
 def _list() -> int:
@@ -159,6 +170,18 @@ def _report_compare(records: list[dict]) -> int:
     held = all(r["integrity_status"] == r["expected_integrity_status"] for r in records)
     print(f"\nhypothesis {'held' if held else 'REFUTED'} for this configuration")
     return EXIT_OK if held else EXIT_INTEGRITY
+
+
+def _report_evaluation(directory: Path, rows: list[dict]) -> int:
+    print(as_markdown(rows))
+    print(f"saved to {directory}")
+    if errors := [row for row in rows if row["error"]]:
+        for row in errors:
+            print(f"{row['run_id']}: {row['error']}")
+        return EXIT_EXECUTION_FAILED
+    refuted = [row["run_id"] for row in rows if not row["hypothesis_held"]]
+    print(f"{len(rows)} experiments, {len(rows) - len(refuted)} as hypothesised", *refuted)
+    return EXIT_INTEGRITY if refuted else EXIT_OK
 
 
 def _print_timeline(record: dict) -> None:

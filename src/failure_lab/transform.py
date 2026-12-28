@@ -1,10 +1,15 @@
 """Runs the dbt models of one strategy for one delivery."""
 
 import os
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
+from failure_lab.database import connect
 from failure_lab.paths import DBT_PROJECT_DIR
+
+# The tests that come with dbt. Everything else in dbt_project/tests/ was written for this domain.
+CONVENTIONAL_TESTS = ("unique", "not_null", "accepted_values", "relationships")
 
 _manifest = None
 
@@ -37,10 +42,11 @@ def run_dbt(
     delivery_seq: int,
     work_dir: Path,
     before_gold: Callable[[], None] = lambda: None,
-) -> None:
+) -> list[str]:
     """Materialize Silver and Gold. For the resilient strategy, also run its dbt tests.
 
-    dbt commits each model on its own: this call as a whole is *not* atomic.
+    dbt commits each model on its own: this call as a whole is *not* atomic. Returns the tests
+    that reported a warning.
     """
     from dbt.cli.main import dbtRunner  # slow to import, and not needed when nothing is left to do
 
@@ -52,7 +58,85 @@ def run_dbt(
             before_gold()
 
     os.environ["FAILURE_LAB_DUCKDB_PATH"] = str(database)
-    options = [
+    options = _options(work_dir)
+    result = dbtRunner(manifest=_parsed_project(options), callbacks=[on_event]).invoke(
+        [
+            "--quiet",
+            "--no-use-colors",
+            "build" if strategy == "resilient" else "run",
+            *options,
+            "--select",
+            _models_of(strategy),
+            "--vars",
+            f"{{delivery_seq: {delivery_seq}}}",
+        ]
+    )
+    if result.success:
+        return [r.node.name for r in result.result if r.status == "warn"]
+    if result.exception is not None:
+        raise TransformError(str(result.exception)) from result.exception
+    failures = [
+        f"{r.node.name}: {r.message}"
+        for r in result.result
+        if r.status not in ("success", "pass", "warn", "skipped")
+    ]
+    raise TransformError("; ".join(failures))
+
+
+def probe_with_dbt_tests(
+    database: Path, strategy: str, delivery_seq: int, work_dir: Path
+) -> list[dict]:
+    """Ask what the dbt tests would have said about a state, without affecting the experiment.
+
+    Used for the controls, whose pipelines do not run any test. It works on a copy of the database,
+    because dbt keeps its connection open and would lock out the next attempt's process.
+    """
+    from dbt.cli.main import dbtRunner
+
+    copy = work_dir / "probe" / database.name  # same file name: dbt derives the catalog from it
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    with connect(database) as connection:
+        connection.execute("checkpoint")
+    shutil.copyfile(database, copy)
+    os.environ["FAILURE_LAB_DUCKDB_PATH"] = str(copy)
+    options = _options(work_dir)
+    result = dbtRunner(manifest=_parsed_project(options)).invoke(
+        [
+            "--log-level",
+            "none",  # failing tests are the expected answer here, not something to print
+            "test",
+            *options,
+            "--select",
+            _models_of(strategy),
+            "--vars",
+            f"{{delivery_seq: {delivery_seq}}}",
+        ]
+    )
+    copy.unlink()
+    if result.exception is not None or result.result is None:
+        raise TransformError(f"dbt could not run the tests: {result.exception}")
+    return [_describe_test(r, strategy.replace("-", "_")) for r in result.result]
+
+
+def _describe_test(result, schema: str) -> dict:
+    name = result.node.test_metadata.name
+    # "baseline_orders" -> "orders", so that strategies can be compared.
+    model = result.node.attached_node.split(".")[-1].removeprefix(f"{schema}_")
+    column = f".{result.node.column_name}" if result.node.column_name else ""
+    return {
+        "test": f"{name}({model}{column})",
+        "kind": "conventional" if name in CONVENTIONAL_TESTS else "domain",
+        "status": str(result.status),
+        "failures": result.failures,
+    }
+
+
+def _models_of(strategy: str) -> str:
+    return f"path:models/{strategy.replace('-', '_')}"
+
+
+def _options(work_dir: Path) -> list[str]:
+    return [
         "--project-dir",
         str(DBT_PROJECT_DIR),
         "--profiles-dir",
@@ -62,25 +146,3 @@ def run_dbt(
         "--log-path",
         str(work_dir / "logs"),
     ]
-    result = dbtRunner(manifest=_parsed_project(options), callbacks=[on_event]).invoke(
-        [
-            "--quiet",
-            "--no-use-colors",
-            "build" if strategy == "resilient" else "run",
-            *options,
-            "--select",
-            f"path:models/{strategy.replace('-', '_')}",
-            "--vars",
-            f"{{delivery_seq: {delivery_seq}}}",
-        ]
-    )
-    if result.success:
-        return
-    if result.exception is not None:
-        raise TransformError(str(result.exception)) from result.exception
-    failures = [
-        f"{r.node.name}: {r.message}"
-        for r in result.result
-        if r.status not in ("success", "pass", "warn", "skipped")
-    ]
-    raise TransformError("; ".join(failures))

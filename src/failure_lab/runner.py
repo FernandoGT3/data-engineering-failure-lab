@@ -5,8 +5,6 @@ import json
 import platform
 import secrets
 import signal
-import subprocess
-import sys
 import time
 from collections import Counter
 from collections.abc import Sequence
@@ -15,12 +13,12 @@ from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 
-from failure_lab.attempt import EXIT_INJECTED
+from failure_lab.attempt import EXIT_INJECTED, run_in_new_process
 from failure_lab.domain import Delivery
 from failure_lab.fixtures import load_fixture_batches
 from failure_lab.generator import generate_batches
 from failure_lab.journal import Journal, read_journal
-from failure_lab.metrics import layer_state, measure
+from failure_lab.metrics import detection, layer_state, measure
 from failure_lab.observation import observe
 from failure_lab.oracle import derive_ground_truth
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR
@@ -33,6 +31,7 @@ from failure_lab.scenarios import (
     expected_integrity,
     plan,
 )
+from failure_lab.transform import probe_with_dbt_tests
 from failure_lab.validation import RELATIONS, State, compare_states, read_state, summarize
 
 RESULT_SCHEMA_VERSION = 2
@@ -153,6 +152,7 @@ def run_experiment(config: ExperimentConfig, artifacts_dir: Path = DEFAULT_ARTIF
         "observations": [],
         "containment": "not_evaluated",
         "recovery": "not_evaluated",
+        "detection": {},
         "metrics": {},
     }
     _write_json(run_dir / "config.json", asdict(config))
@@ -165,13 +165,15 @@ def run_experiment(config: ExperimentConfig, artifacts_dir: Path = DEFAULT_ARTIF
             _run_stage(run_dir, config, experiment, number, record["attempts"])
             previous, observed = observed, read_state(database, schema)
             received = _received(run_dir, experiment.deliveries)
+            layers = layer_state(database, config.strategy)
             record["observations"].append(
                 {
                     "label": stage.label,
                     "attempt": number,
                     **observe(observed, received, len(expected["order_events"])),
                     "revised_days": _revised_days(previous, observed),
-                    "layers": layer_state(database, config.strategy),
+                    "layers": layers,
+                    "dbt_tests": _probe(run_dir, config.strategy, layers),
                 }
             )
         record["execution_status"] = "succeeded"
@@ -200,6 +202,7 @@ def run_experiment(config: ExperimentConfig, artifacts_dir: Path = DEFAULT_ARTIF
     journal = read_journal(run_dir / "journal.jsonl")
     record["deliveries"] = _completed_deliveries(journal)
     if record["execution_status"] == "succeeded":
+        record["detection"] = detection(journal, record["attempts"], record["observations"])
         record["metrics"] = measure(database, config.strategy, journal, record["attempts"])
     _write_json(run_dir / "result.json", record)
     return record
@@ -254,21 +257,24 @@ def _run_stage(
 
 
 def _run_isolated(run_dir: Path, number: int) -> str:
-    log = run_dir / f"attempt-{number}.log"
-    with log.open("w") as output:
-        code = subprocess.run(
-            [sys.executable, "-m", "failure_lab.attempt", str(run_dir), str(number)],
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            check=False,
-        ).returncode
+    code = run_in_new_process(run_dir, number)
     if code == 0:
         return "completed"
     if code == EXIT_INJECTED:
         return "raised"
     if code == -signal.SIGKILL:
         return "killed"
-    raise AttemptFailed(f"exit code {code}: {log.read_text()[-500:]}")
+    log = (run_dir / f"attempt-{number}.log").read_text()
+    raise AttemptFailed(f"exit code {code}: {log[-500:]}")
+
+
+def _probe(run_dir: Path, strategy: str, layers: dict) -> list[dict] | None:
+    """The dbt tests of a control. The resilient pipeline runs its own before publishing."""
+    if strategy == "resilient":
+        return None
+    return probe_with_dbt_tests(
+        run_dir / "lab.duckdb", strategy, max(layers["bronze"], default=0), run_dir / "dbt"
+    )
 
 
 def _revised_days(previous: State | None, current: State) -> list:

@@ -105,9 +105,9 @@ def _process_resiliently(
     reach("after-bronze")
     if status != "transformed":
         # Includes the dbt tests: a state that fails them is never marked as transformed.
-        run_dbt(database, strategy, seq, run_dir / "dbt", lambda: reach("after-silver"))
+        warnings = run_dbt(database, strategy, seq, run_dir / "dbt", lambda: reach("after-silver"))
         record_status(database, seq, batch_id, "transformed")
-        note("transformed")
+        note("transformed", dbt_warnings=warnings)
     if blockers := publication_blockers(database):
         note("withheld", blockers=blockers)
     else:

@@ -57,6 +57,44 @@ def measure(database: Path, strategy: str, journal: list[dict], attempts: list[d
     return metrics
 
 
+def detection(journal: list[dict], attempts: list[dict], observations: list[dict]) -> dict:
+    """Who would have noticed something, as opposed to what the ground truth says.
+
+    ``pipeline`` lists the signals the pipeline itself raised. The dbt tests of the controls are run
+    by the lab after each attempt; ``None`` means that the pipeline runs them itself, as a gate.
+    """
+    signals = {f"process {a['outcome']}" for a in attempts if a["outcome"] in ("killed", "raised")}
+    for entry in journal:
+        if entry["step"] == "verified" and entry["verdict"] != "accepted":
+            signals.add(f"delivery {entry['verdict']}")
+        for name in entry.get("dbt_warnings") or []:
+            signals.add(f"warning from {name.removeprefix('resilient_').split('_resilient')[0]}")
+    probed = any(o["dbt_tests"] is not None for o in observations)
+    return {
+        "pipeline": sorted(signals),
+        "conventional_dbt_tests": _first_failures(observations, "conventional") if probed else None,
+        "domain_dbt_tests": _first_failures(observations, "domain") if probed else None,
+    }
+
+
+def _first_failures(observations: list[dict], kind: str) -> dict[str, list[str]]:
+    """Tests that did not pass, under the observation at which each first did so.
+
+    The moment matters: a test that fails only after a resend did not detect the damaged delivery.
+    """
+    seen, failures = set(), {}
+    for observation in observations:
+        new = {
+            t["test"]
+            for t in observation["dbt_tests"] or []
+            if t["kind"] == kind and t["status"] != "pass"
+        } - seen
+        if new:
+            failures[observation["label"]] = sorted(new)
+            seen |= new
+    return failures
+
+
 def _sequence(connection, query: str) -> list[int]:
     return sorted(row[0] for row in connection.execute(query).fetchall())
 
