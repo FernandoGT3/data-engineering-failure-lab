@@ -34,7 +34,10 @@ DUPLICATES = ["unique(order_events.event_id)", "unique(orders.order_id)"]
             "baseline",
             {"fail_point": "after-bronze"},
             {},
-            {"after interruption": ["contains_every_bronze_event(order_events)"]},
+            {
+                "after interruption": ["contains_every_bronze_event(order_events)"],
+                "after recovery": ["has_contiguous_sequences(order_events)"],
+            },
         ),
         (
             "partial-write",

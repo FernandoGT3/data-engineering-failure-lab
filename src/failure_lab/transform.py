@@ -2,7 +2,9 @@
 
 import os
 import shutil
+import threading
 from collections.abc import Callable
+from functools import wraps
 from pathlib import Path
 
 from failure_lab.database import connect
@@ -13,9 +15,36 @@ CONVENTIONAL_TESTS = ("unique", "not_null", "accepted_values", "relationships")
 
 _manifest = None
 
+# dbt reads the database path from an environment variable and keeps process-wide state, so two
+# threads using it at once would write to each other's database.
+_dbt = threading.RLock()
+
 
 class TransformError(RuntimeError):
     """dbt did not complete successfully."""
+
+
+class StateRejected(TransformError):
+    """The models ran, but a dbt test failed. The same data would fail it again."""
+
+
+def _one_at_a_time(function):
+    @wraps(function)
+    def serialized(*args, **kwargs):
+        with _dbt:
+            try:
+                return function(*args, **kwargs)
+            finally:
+                _close_database()
+
+    return serialized
+
+
+def _close_database() -> None:
+    """dbt-duckdb keeps the database open after an invocation, which locks out other processes."""
+    from dbt.adapters.duckdb.connections import DuckDBConnectionManager
+
+    DuckDBConnectionManager.close_all_connections()
 
 
 def _parsed_project(options: list[str]):
@@ -36,6 +65,7 @@ def _parsed_project(options: list[str]):
     return _manifest
 
 
+@_one_at_a_time
 def run_dbt(
     database: Path,
     strategy: str,
@@ -75,6 +105,9 @@ def run_dbt(
         return [r.node.name for r in result.result if r.status == "warn"]
     if result.exception is not None:
         raise TransformError(str(result.exception)) from result.exception
+    if any(r.status == "fail" for r in result.result):
+        rejected = [f"{r.node.name}: {r.message}" for r in result.result if r.status == "fail"]
+        raise StateRejected("; ".join(rejected))
     failures = [
         f"{r.node.name}: {r.message}"
         for r in result.result
@@ -83,6 +116,7 @@ def run_dbt(
     raise TransformError("; ".join(failures))
 
 
+@_one_at_a_time
 def probe_with_dbt_tests(
     database: Path, strategy: str, delivery_seq: int, work_dir: Path
 ) -> list[dict]:
