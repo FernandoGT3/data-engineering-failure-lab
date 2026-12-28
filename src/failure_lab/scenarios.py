@@ -4,10 +4,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from failure_lab.domain import Batch, Delivery
-from failure_lab.faults import damage_and_resend, deliver_in_order, replay_batch
+from failure_lab.faults import damage_and_resend, delay_batch, deliver_in_order, replay_batch
 from failure_lab.interruption import Interruption
 
-STRATEGIES = ("baseline", "resilient")
+# baseline and arrival-order are experimental controls, each vulnerable in its own way.
+STRATEGIES = ("baseline", "resilient", "arrival-order")
 
 
 @dataclass(frozen=True)
@@ -16,6 +17,7 @@ class Scenario:
     incident: str | None
     description: str
     options: tuple[str, ...] = ()  # the experiment options that apply to it
+    compared: tuple[str, ...] = ("baseline", "resilient")
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,13 @@ SCENARIOS = {
             ("replay_batch",),
         ),
         Scenario(
+            "late-events",
+            "F02",
+            "A batch arrives after batches with newer events for the same orders.",
+            ("late_batch",),
+            ("baseline", "arrival-order", "resilient"),
+        ),
+        Scenario(
             "partial-write",
             "F04",
             "The pipeline dies while processing a delivery, and is then restarted twice.",
@@ -58,6 +67,7 @@ def default_options(scenario: str, batch_count: int) -> dict:
     return {
         "healthy": {},
         "duplicate-batch": {"replay_batch": middle},
+        "late-events": {"late_batch": middle},
         "partial-write": {
             "fail_point": "after-bronze",
             "fail_delivery": middle,
@@ -74,6 +84,12 @@ def plan(
     if scenario == "duplicate-batch":
         deliveries = replay_batch(deliveries, options["replay_batch"])
     everything = len(deliveries)
+    if scenario == "late-events":
+        return delay_batch(batches, options["late_batch"]), [
+            Stage("before late batch", everything - 1),
+            Stage("after late batch", everything),
+            Stage("after rerun", everything),
+        ]
     if scenario == "partial-write":
         if not 1 <= options["fail_delivery"] <= everything:
             raise ValueError(f"fail delivery must be between 1 and {everything}")
@@ -100,10 +116,15 @@ def expected_integrity(scenario: str, strategy: str, options: dict, delivery_cou
         return "conformant"
     if scenario == "duplicate-batch":
         return "violated"
+    if scenario == "late-events":
+        # The baseline picks the highest sequence, so arrival order does not matter to it.
+        return "violated" if strategy == "arrival-order" else "conformant"
     if scenario == "partial-delivery":
+        if strategy == "arrival-order" and options["damage_batch"] < delivery_count - 1:
+            return "violated"  # the resend is also late
         # The resend is appended to whatever was loaded before. It only adds up if that was nothing.
         return "conformant" if options["damage"] == "missing-file" else "violated"
-    # partial-write, baseline. Resuming skips whatever reached Bronze, so the interrupted delivery
+    # partial-write. Resuming skips whatever reached Bronze, so the interrupted delivery
     # is lost if dbt had not started. If only Gold was missing, the next delivery rebuilds it.
     if options["fail_point"] == "after-bronze":
         return "violated"

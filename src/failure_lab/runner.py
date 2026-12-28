@@ -45,6 +45,7 @@ SCENARIO_OPTIONS = (
     "fail_mode",
     "damage",
     "damage_batch",
+    "late_batch",
 )
 
 
@@ -62,6 +63,7 @@ class ExperimentConfig:
     fail_mode: str | None = None
     damage: str | None = None
     damage_batch: int | None = None
+    late_batch: int | None = None
 
     def __post_init__(self) -> None:
         if self.scenario not in SCENARIOS:
@@ -161,13 +163,14 @@ def run_experiment(config: ExperimentConfig, artifacts_dir: Path = DEFAULT_ARTIF
     try:
         for number, stage in enumerate(experiment.stages, start=1):
             _run_stage(run_dir, config, experiment, number, record["attempts"])
-            observed = read_state(database, schema)
+            previous, observed = observed, read_state(database, schema)
             received = _received(run_dir, experiment.deliveries)
             record["observations"].append(
                 {
                     "label": stage.label,
                     "attempt": number,
-                    **observe(observed, received),
+                    **observe(observed, received, len(expected["order_events"])),
+                    "revised_days": _revised_days(previous, observed),
                     "layers": layer_state(database, config.strategy),
                 }
             )
@@ -266,6 +269,15 @@ def _run_isolated(run_dir: Path, number: int) -> str:
     if code == -signal.SIGKILL:
         return "killed"
     raise AttemptFailed(f"exit code {code}: {log.read_text()[-500:]}")
+
+
+def _revised_days(previous: State | None, current: State) -> list:
+    """Days whose indicators consumers had already seen, and that now have other values."""
+    if previous is None:
+        return []
+    before = {row[0]: row for row in previous["daily_revenue"]}
+    after = {row[0]: row for row in current["daily_revenue"]}
+    return sorted(day for day in before.keys() & after.keys() if before[day] != after[day])
 
 
 def _received(run_dir: Path, deliveries: Sequence[Delivery]) -> list[Delivery]:

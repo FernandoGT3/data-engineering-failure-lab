@@ -40,7 +40,7 @@ def _build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list the available scenarios")
     run = commands.add_parser("run", help="run one scenario with one strategy")
-    compare = commands.add_parser("compare", help="run one scenario with every strategy")
+    compare = commands.add_parser("compare", help="run one scenario with every relevant strategy")
     for command in (run, compare):
         command.add_argument("scenario", choices=SCENARIOS)
         command.add_argument(
@@ -72,6 +72,9 @@ def _build_parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--damage-batch", type=int, help="partial-delivery only: 1-based batch to damage"
         )
+        command.add_argument(
+            "--late-batch", type=int, help="late-events only: 1-based batch that arrives last"
+        )
         command.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR)
     run.add_argument("--strategy", choices=STRATEGIES, default="resilient")
     return parser
@@ -86,7 +89,8 @@ def _configs(args: argparse.Namespace) -> list[ExperimentConfig]:
     if generator and args.source == "fixture":
         raise ValueError("--seed, --orders and --batches do not apply to --source fixture")
     options = {name: getattr(args, name) for name in SCENARIO_OPTIONS}
-    strategies = [args.strategy] if args.command == "run" else STRATEGIES
+    compared = SCENARIOS[args.scenario].compared
+    strategies = [args.strategy] if args.command == "run" else compared
     return [
         ExperimentConfig(args.scenario, s, source=args.source, **options, **generator)
         for s in strategies
@@ -147,9 +151,9 @@ def _report_compare(records: list[dict]) -> int:
         _print_timeline(record)
     print()
     for record in records:
-        print(f"{record['strategy']:<10} {record['run_id']}")
+        print(f"{record['strategy']:<14} {record['run_id']}")
         if record["error"]:
-            print(f"           {record['error']}")
+            print(f"               {record['error']}")
     if any(r["execution_status"] == "failed" for r in records):
         return EXIT_EXECUTION_FAILED
     held = all(r["integrity_status"] == r["expected_integrity_status"] for r in records)
@@ -171,8 +175,8 @@ def _print_timeline(record: dict) -> None:
         else:
             verdict = "consistent, current"
         print(
-            f"  {o['label']:<24} {verdict:<24} {o['deliveries_received']} received, "
-            f"{o['events_missing']} events missing, "
+            f"  {o['label']:<24} {verdict:<24}"
+            f"{o['events_missing']:>3} events missing, {o['events_not_received']:>3} not received, "
             f"revenue {o['visible']['revenue_cents'] / 100:.2f}"
         )
 

@@ -1,0 +1,59 @@
+version: 2
+
+models:
+  - name: arrival_order_order_events
+    description: >
+      EXPERIMENTAL CONTROL - deliberately vulnerable, do not reuse. Appends every delivered
+      row without checking whether the event was already applied.
+    data_tests:
+      - contains_every_bronze_event
+      - has_contiguous_sequences:
+          config:
+            # Late events are legitimate, so a gap is reported but does not block.
+            severity: warn
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_tests:
+          - not_null
+      - name: event_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [order_placed, order_updated, order_paid, order_cancelled]
+  - name: arrival_order_orders
+    description: >
+      EXPERIMENTAL CONTROL - deliberately vulnerable, do not reuse. Current state per order, where
+      the last delivery to mention an order wins, even if what it says is older.
+    data_tests:
+      - holds_latest_sequence:
+          arguments:
+            events: ref('arrival_order_order_events')
+    columns:
+      - name: order_id
+        data_tests:
+          - unique
+          - not_null
+      - name: status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [placed, paid, cancelled]
+      - name: last_event_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('arrival_order_order_events')
+                field: event_id
+  - name: arrival_order_daily_revenue
+    description: >
+      EXPERIMENTAL CONTROL. Same Gold logic as the resilient strategy.
+    data_tests:
+      - matches_orders:
+          arguments:
+            orders: ref('arrival_order_orders')
+    columns:
+      - name: order_date
+        data_tests: [unique, not_null]

@@ -11,6 +11,8 @@ flags:
 
 models:
   failure_lab:
+    arrival_order:
+      +schema: arrival_order
     baseline:
       +schema: baseline
     resilient:

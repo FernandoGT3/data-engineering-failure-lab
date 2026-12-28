@@ -31,6 +31,18 @@ def replay_batch(deliveries: Sequence[Delivery], position: int) -> list[Delivery
     return [*deliveries, replayed]
 
 
+def delay_batch(batches: Sequence[Batch], position: int) -> list[Delivery]:
+    """F02: one batch arrives after all the others. Nothing is lost, repeated or altered."""
+    if not 1 <= position < len(batches):
+        raise ValueError(
+            f"late batch must be between 1 and {len(batches) - 1}, got {position}: "
+            "the last batch cannot arrive late"
+        )
+    late = batches[position - 1]
+    deliveries = deliver_in_order([*(b for b in batches if b is not late), late])
+    return [*deliveries[:-1], replace(deliveries[-1], injected_fault="F02")]
+
+
 def damage_and_resend(deliveries: Sequence[Delivery], position: int, damage: str) -> list[Delivery]:
     """F03: one delivery is damaged in transit; after all the others, its batch is sent again."""
     if not 1 <= position <= len(deliveries):
