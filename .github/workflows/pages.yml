@@ -1,0 +1,55 @@
+# Publishes the demo on GitHub Pages. It only runs when somebody starts it, so that nothing goes
+# public as a side effect of a push. See docs/releasing.md.
+name: Publish demo
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# One publication at a time, and none is cancelled halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  UV_LOCKED: "1"
+
+jobs:
+  build:
+    # A release can be published again, which is also the way back from a bad publication.
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # what is published is built from the lock file alone
+      - run: uv sync
+      # Fails if any of the experiments does not end as documented, so that is never published.
+      - run: uv run failure-lab demo
+      - run: uv run failure-lab check-export reports/demo
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: reports/demo
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Nothing of the repository runs in this job, the only one that can publish.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
