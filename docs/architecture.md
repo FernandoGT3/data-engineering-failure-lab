@@ -36,7 +36,8 @@ Amounts are integer cents. `order_date` is the date the order was placed, and do
   unknown state and does not count towards revenue.
 - Daily revenue is the sum of the amounts of orders whose current status is `paid`, by `order_date`.
 
-The rules for late and out-of-order events are in [F02](incidents/F02-late-events.md).
+The model for several processes is in [concurrency](concurrency.md), and the Dagster layer in
+[orchestration](orchestration.md). The rules for late and out-of-order events are in [F02](incidents/F02-late-events.md).
 
 ## Layers
 
@@ -92,7 +93,8 @@ stateDiagram-v2
 - **Visible:** a state becomes visible when the publication transaction commits, and not before.
 - **Published:** the content of `published`, described by the latest row of `control.publications`.
 - **Blocking:** a publication is withheld while any delivery is accepted but not transformed, or is
-  refused without a later copy of its batch having been transformed.
+  refused without a later copy of its batch having been transformed. A batch that is announced and
+  missing does not block; it raises an alert.
 - **Resuming:** run the pipeline again. Published deliveries are skipped, and the others continue
   from their last committed step.
 - **Interrupted attempts:** nothing is cleaned up. Repeating a step gives the same result.
@@ -107,7 +109,7 @@ several deliveries old. How old is measured, not hidden.
 | Identity | Scope | Same when repeated? |
 |---|---|---|
 | `experiment_id` | Configuration and logical inputs | Yes, on any machine |
-| `run_id` | One execution, one directory | No |
+| `run_id` | One execution, one directory, however often it is resumed | No |
 | `attempt` | One try within a run: 1, 2, 3 | – |
 | `batch_id` | A batch, given by the producer | Yes, for a resend |
 | `delivery_seq` | One arrival | No |
@@ -121,6 +123,7 @@ Everything needed to investigate a run is in its directory:
 | What was received? | `landing/`, `deliveries` with verdicts and hashes |
 | What was materialized? | `observations[].layers` |
 | What was published? | `observations[].layers.publication`, `control.publications` |
+| What was expected, and is absent? | `expectations` in `result.json`, `expected_deliveries.json` |
 | How did it recover? | `journal.jsonl` for the later attempts: what was skipped, redone, published |
 | Did it work, and is it right? | `recovery`, `integrity_status`, `divergences` |
 
@@ -161,9 +164,9 @@ published, even if later batches are fine. A sequence gap, in contrast, only cau
 because late events are normal.
 
 **dbt runs inside the Python process.** Starting dbt takes seconds and parsing the project about
-two, so the project is parsed once per process. SQL is still compiled for every delivery. dbt keeps
-its connection open and has process-wide state, so a process never runs two experiments at the same
-time.
+two, so the project is parsed once per process. SQL is still compiled for every delivery. dbt has
+process-wide state, so within a process only one experiment uses it at a time, and its connection is
+closed after every invocation.
 
 **Interrupted attempts run in their own process.** It is forked from a clean server that has only
 imported modules, which makes it a real process to kill without paying for the imports each time.
@@ -174,7 +177,15 @@ experiments slower.
 **dbt Core 1.x.** dbt v2 exists, but dbt-duckdb 1.12 was verified here with dbt Core 1.12, so the
 dependency is limited to `<2`.
 
-**Scenarios are Python, not YAML.** Five scenarios do not justify a file format and a parser. There
+**An experiment can outlive its process.** What was done is saved in `progress.json` before and after
+every attempt. Any process that gets the run's lock can continue, which is what lets Dagster and the
+command line resume each other's runs. This file drives the *experiment*. The pipeline still decides
+from its database alone.
+
+**The orchestrator stays outside.** The core does not know Dagster, and a test runs it with Dagster
+made impossible to import.
+
+**Scenarios are Python, not YAML.** Six scenarios do not justify a file format and a parser. There
 is therefore no top-level `scenarios/` directory.
 
 **No product entity.** No rule or indicator needs one yet.

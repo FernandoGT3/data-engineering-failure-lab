@@ -6,13 +6,15 @@ against a ground truth that was computed independently.
 
 The question it asks is not "did the job succeed?" but "is the data right?".
 
-**Status:** phase 2. A healthy scenario and four incidents are implemented:
+**Status:** phase 3. A healthy scenario and four incidents are implemented, from the command line or
+[orchestrated by Dagster](docs/orchestration.md):
 
 | Incident | Scenario | What it shows |
 |---|---|---|
 | [F01](docs/incidents/F01-duplicate-batch.md) | `duplicate-batch` | A resent batch is counted twice |
 | [F02](docs/incidents/F02-late-events.md) | `late-events` | Old events overwrite newer ones |
 | [F03](docs/incidents/F03-partial-delivery.md) | `partial-delivery` | An incomplete file is taken for a complete one |
+| [F03](docs/incidents/F03-partial-delivery.md#a-batch-that-never-arrives) | `missing-delivery` | A batch never arrives, and nobody notices |
 | [F04](docs/incidents/F04-partial-write.md) | `partial-write` | A restart after a crash loses data and reports success |
 
 ## Why
@@ -52,6 +54,19 @@ recovery                                           failed       succeeded
 
 Both pipelines recovered and finished successfully. Only one of them has the right data.
 
+## With Dagster
+
+```bash
+uv sync --locked --extra dagster
+DAGSTER_HOME=$PWD/dagster_home uv run --extra dagster dagster dev
+```
+
+![A Dagster run whose step is killed three times](docs/images/dagster-retries-exhausted.jpg)
+
+Here an injected fault kills Dagster's own step process, and Dagster's own retries bring it back. This
+needs no account or external service. Everything else in this README works without it.
+See [orchestration](docs/orchestration.md) for what the retries do and do not repair.
+
 ## Running experiments
 
 ```bash
@@ -64,8 +79,17 @@ uv run failure-lab compare partial-write --fail-point after-silver
 uv run failure-lab evaluate
 ```
 
+```bash
+uv run failure-lab history
+uv run failure-lab inspect <run_id>
+uv run failure-lab resume <run_id>
+```
+
 `run` executes one strategy, `compare` every strategy relevant to the scenario, and `evaluate` every
-variant of every incident ([how to read the result](docs/evaluation.md)).
+variant of every incident ([how to read the result](docs/evaluation.md)). The commands `history`,
+`inspect`, `metrics`, `trace` and `prune` work on [past runs](docs/observability.md). `resume` continues
+a run that was interrupted. `start` and `clock` create and drive a run that
+[waits for a supervisor](docs/orchestration.md#deliveries-that-do-not-come).
 
 | Option | Applies to | Meaning |
 |---|---|---|
@@ -75,7 +99,8 @@ variant of every incident ([how to read the result](docs/evaluation.md)).
 | `--replay-batch N` | `duplicate-batch` | Which batch is delivered twice |
 | `--late-batch N` | `late-events` | Which batch arrives last |
 | `--damage KIND`, `--damage-batch N` | `partial-delivery` | What goes wrong in transit, and to which batch |
-| `--fail-point POINT`, `--fail-delivery N`, `--fail-mode MODE` | `partial-write` | Where, when and how the pipeline stops |
+| `--fail-point POINT`, `--fail-delivery N`, `--fail-mode MODE`, `--fail-times N` | `partial-write` | Where, when, how and how often the pipeline stops |
+| `--missing-batch N`, `--arrival WHEN` | `missing-delivery` | Which batch does not come, and whether it ever does |
 | `--jobs N` | `evaluate` | Experiments at a time (default: 4) |
 
 `N` defaults to the middle batch.
@@ -96,7 +121,11 @@ Every run gets its own directory, `artifacts/runs/<run_id>/`, which is never reu
 - `lab.duckdb`: the database, with every layer, open to any query
 - `landing/`: the files and manifests as delivered
 - `dbt/`: compiled SQL and logs
-- `config.json`, `attempt-N.log`: input and output of the separate processes
+- `expected_deliveries.json`: the calendar the producer announced
+- `config.json`, `progress.json`: what is needed to continue the run in another process
+- `run.lock`, `attempt-N.log`: coordination and output of the separate processes
+
+`run` and `resume` return 1 if another process is using the run.
 
 `run_id` identifies an execution. `experiment_id` identifies its configuration and inputs, so
 repetitions of the same experiment share it.
@@ -130,6 +159,8 @@ src/failure_lab/
   generator.py     seeded synthetic data
   fixtures.py      loader for the hand-written dataset
   scenarios.py     scenario catalogue, stages and hypotheses
+  experiment.py    configuration, identity and what follows from them
+  expectations.py  calendar of expected deliveries
   faults.py        faults in what is delivered (F01, F02, F03)
   interruption.py  faults in the process (F04)
   contract.py      producer manifest and its verification
@@ -145,7 +176,14 @@ src/failure_lab/
   metrics.py       measurements and detection
   runner.py        experiment execution and records
   evaluation.py    the matrix of all incidents
+  locking.py       one writer per run
+  live.py          runs driven by a simulated clock
+  history.py       questions about past runs
+  telemetry.py     metrics and traces
+  retention.py     freeing disk space
   cli.py           command line interface
+  orchestration.py Dagster definitions (optional)
+dagster_home/      configuration of the local Dagster instance
 dbt_project/
   models/          Silver and Gold: baseline/, arrival_order/, resilient/
   tests/generic/   dbt tests written for this domain
@@ -157,22 +195,23 @@ docs/
 ## Tests
 
 ```bash
-uv run pytest
+uv run --extra dagster pytest
 uv run ruff check .
 ```
 
 Tests that exercise a strategy run the real pipeline, dbt included.
 
-The suite takes a minute or two: many tests kill and restart real processes.
+Without `--extra dagster`, the orchestration tests are skipped. The suite takes a few minutes: many tests
+kill and restart real processes.
 
 ## Limitations
 
-- One process, one local database, one delivery at a time. The results say nothing about concurrent
-  writers, distributed systems or exactly-once delivery.
+- One writer per run, on one machine. Several experiments can run at once, but the results say nothing
+  about concurrent writers to one database, distributed systems or exactly-once delivery.
 - The resilient strategy withstood the cases tested here. That is not a general guarantee.
 - Atomic publication works because data and checkpoint share one database.
-- A refused batch holds back all publications until a valid copy arrives, and nothing notices a batch
-  that never arrives at all.
+- A refused batch holds back all publications until a valid copy arrives. A missing one is only
+  noticed if the producer announced it.
 - Quarantined events have no resolution workflow. They stay quarantined.
 - Every publication copies the consumer tables, and the quarantine is recomputed from the full
   history. Both are fine at laboratory scale only.
@@ -187,18 +226,19 @@ Each incident document lists its own limitations.
 
 Nothing in this section is implemented.
 
-1. Orchestration and experiment history
-2. More incidents: schema changes, wrong update keys, silent corruption
-3. Visual reports
-4. Streaming, change data capture and table formats
+1. More incidents: schema changes, wrong update keys, silent corruption
+2. Visual reports
+3. Streaming, change data capture and table formats
 
 ## Dependencies and license
 
 | Dependency | License |
 |---|---|
 | dbt Core, dbt-duckdb | Apache-2.0 |
+| Dagster, Dagster webserver (optional) | Apache-2.0 |
 | DuckDB | MIT |
 | pytest, pytest-xdist, Ruff (development) | MIT |
+| opentelemetry-proto (development) | Apache-2.0 |
 
 Exact versions are in `uv.lock`. All data is synthetic.
 

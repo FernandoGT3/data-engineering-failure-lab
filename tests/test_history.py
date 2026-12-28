@@ -71,15 +71,21 @@ def test_the_status_of_a_run_follows_from_who_is_working_on_it(tmp_path, monkeyp
     with RunLock(run_dir):
         assert describe(run_dir)["status"] == "running"
 
+    def fail(*_):
+        raise OSError("disk")
+
     def die(*_):
         raise SystemExit  # leaves the attempt open, as a crash would
 
     with monkeypatch.context() as patch:
+        patch.setattr(runner, "perform", fail)
+        advance(run_dir)
+        assert describe(run_dir)["status"] == "failed"
         patch.setattr(runner, "perform", die)
         with pytest.raises(SystemExit):
             advance(run_dir)
     progress = json.loads((run_dir / "progress.json").read_text())
-    assert progress["attempts"][0]["outcome"] is None
+    assert [a["outcome"] for a in progress["attempts"]] == ["failed", None]
     assert describe(run_dir)["status"] == "interrupted"
     advance(run_dir)
     assert describe(run_dir)["status"] == "succeeded"

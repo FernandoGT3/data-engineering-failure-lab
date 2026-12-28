@@ -1,10 +1,10 @@
-# Evaluating the four incidents
+# Evaluating the incidents
 
 ```bash
 uv run failure-lab evaluate
 ```
 
-This runs every variant of every incident with every relevant strategy, 31 experiments, and saves the
+This runs every variant of every incident with every relevant strategy, 37 experiments, and saves the
 table to `artifacts/evaluations/<id>/`.
 
 ## Criteria
@@ -30,9 +30,9 @@ baseline can recover *and* have exposed an inconsistent state.
 
 ## Results
 
-Seed 42, 20 orders, 5 batches. In the 15 resilient experiments, the final state was correct and
-consumers never saw an inconsistent one. They are left out of this table. All 31 results matched the
-hypotheses in `scenarios.py`.
+Seed 42, 20 orders, 5 batches. All 37 results matched the hypotheses in `scenarios.py`. The 18
+resilient experiments are left out of this table: consumers never saw an inconsistent state, and the
+final state was correct in all but one, where a batch never arrives.
 
 | Incident | Case | Control | Consumers saw | Final state | Conventional dbt tests | Domain dbt tests |
 |---|---|---|---|---|---|---|
@@ -45,10 +45,21 @@ hypotheses in `scenarios.py`.
 | F03 | `altered` | baseline | inconsistent | violated | only after the resend: `unique` | – |
 | F03 | `missing-manifest`, `invalid-manifest` | baseline | inconsistent | violated | only after the resend: `unique` | – |
 | F04 | `before-bronze-commit` | baseline | 1 behind | conformant | – | – |
-| F04 | `after-bronze` | baseline | inconsistent | violated | – | `contains_every_bronze_event` |
+| F04 | `after-bronze` | baseline | inconsistent | violated | – | `contains_every_bronze_event`, and `has_contiguous_sequences` after the recovery |
 | F04 | `after-silver` | baseline | inconsistent | conformant | – | `matches_orders` |
 | F04 | `after-silver`, last delivery | baseline | inconsistent | violated | – | `matches_orders` |
 | F04 | `before-publish`, `after-publish` | baseline | consistent | conformant | – | – |
+| F04 | `after-bronze`, three times in a row | baseline | inconsistent | violated | – | as for once |
+| F03 | `missing-delivery`, arrives after its deadline | baseline | consistent | conformant | – | `has_contiguous_sequences` before it arrives |
+| F03 | `missing-delivery`, never arrives | baseline | consistent, incomplete | violated | – | `has_contiguous_sequences` |
+
+The 31 experiments of phase 2 were repeated in phase 3. Their identifiers, visible states,
+divergences, verdicts and file hashes are identical. Two entries about detection changed:
+
+- F02, resilient: the calendar now also reports the batch as late.
+- F04, `after-bronze`, baseline: `has_contiguous_sequences` was missing from this table. In phase 2, dbt
+  kept the first copy of the database open, so its tests judged later observations of these runs by
+  old data. Every verdict comes from the oracle, not from dbt, and was unaffected.
 
 ## What dbt tests can and cannot see
 
@@ -74,6 +85,20 @@ said. The resilient pipeline does run its tests, as a gate before each publicati
 
 This is evidence about these incidents and this small set of tests. dbt can express many others,
 including checks against external data, that were not tried.
+
+## What blocks, and what only informs
+
+| Verification | Effect | Available outside a laboratory? |
+|---|---|---|
+| Manifest and file hashes | Blocks: the delivery is refused, publications wait | Yes |
+| dbt tests of the resilient models | Block: the state is never published | Yes |
+| Accepted but untransformed delivery | Blocks publications | Yes |
+| Gap in an order's sequence | Informs: gaps are normal while events are late | Yes |
+| Calendar: late or missing batch | Informs | Yes |
+| Comparison with the ground truth | Informs, afterwards | **No** |
+
+A pipeline can know that a batch is missing. It cannot know that its data is right, only that nothing
+it is able to check is wrong.
 
 ## Metrics
 

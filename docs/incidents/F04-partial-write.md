@@ -99,10 +99,12 @@ Seed 42, 20 orders, 5 deliveries. Paid revenue in the ground truth: 3,212.60.
 - **The baseline is fine at three of the five points.** A single crash test would probably miss the
   problem.
 
+Several deaths in a row (`--fail-times 3`) change nothing for either strategy. The same incident with
+Dagster doing the restarts is described in [orchestration](../orchestration.md).
+
 ## Limitations
 
-- One process writes at a time. Two concurrent attempts are not handled: DuckDB refuses the second
-  one, and the lab does not test that.
+- One process writes at a time. A second one is [refused](../concurrency.md), not coordinated with.
 - The atomic step relies on data and checkpoint being in the same database. It does not carry over
   to a warehouse plus an external scheduler without a different protocol.
 - Publishing copies whole tables, so its cost grows with the history.

@@ -59,12 +59,46 @@ transformed, but **no publication happens while a batch is outstanding**. When a
 been transformed, everything is published at once, through the same mechanism as in
 [F04](F04-partial-write.md).
 
+## A batch that never arrives
+
+A manifest says what is in a delivery. It cannot say that there is no delivery. For that, the producer
+announces a calendar in advance, `expected_deliveries.json`, written before any fault is planned.
+
+Each batch is expected at a time, tolerated for 30 minutes, and considered missing after 3 hours. The
+clock is simulated.
+
+| State | Meaning |
+|---|---|
+| `not_due`, `due` | Not expected yet, or within tolerance |
+| `late`, `missing` | Not arrived after the tolerance, or after the deadline. **Raises an alert** |
+| `received` | Arrived and accepted; `on_time` says whether within tolerance |
+| `refused` | Something arrived, and broke the contract |
+| `recovered` | Accepted after a refusal, or after the deadline |
+| `unannounced` | Arrived, but is not in the calendar |
+| `unknown` | Neither announced nor received. Nothing is claimed about it, least of all that it is missing |
+
+A missing batch **does not block publications**, unlike a refused one. A refused batch proves that
+data exists and is wrong, and its producer can resend it. Waiting for one that may never come would
+hold back everything else for good. Consumers get a consistent but incomplete state, and an alert.
+
+| Seed 42, batch 3 missing | Baseline | Resilient |
+|---|---|---|
+| Raises an alert | never | `late`, then `missing` |
+| Arrives after the deadline | correct | correct, `recovered` |
+| Never arrives (`--arrival never`) | 10 events short, reports success | 10 events short, reports `missing` |
+
+When the batch never arrives, no strategy ends up right. The difference is who knows.
+
+Late (`F02`) and missing are different things: a late event is in a batch that did arrive.
+
 ## Reproduce
 
 ```bash
 uv run failure-lab compare partial-delivery
 uv run failure-lab compare partial-delivery --damage altered
 uv run failure-lab compare partial-delivery --damage missing-manifest
+uv run failure-lab compare missing-delivery
+uv run failure-lab compare missing-delivery --arrival never
 ```
 
 ## Results
@@ -100,6 +134,8 @@ Seed 42, 20 orders, 5 batches. Paid revenue in the ground truth: 3,212.60.
 - One outstanding batch blocks every consumer, including those who do not need it.
 - A damaged copy of a batch that had already been processed also blocks until it is resent, because
   it might have contained something new.
-- A batch that never arrives, not even as a manifest, is not detected. That would need a schedule of
-  expected batches.
+- The calendar is trusted like the manifest. A batch that the producer forgot to announce cannot be
+  missed.
+- Only the resilient strategy checks the calendar, and only when an attempt runs. Something has to run
+  it even if nothing arrives; under Dagster, that is a [sensor](../orchestration.md).
 - An unsupported `schema_version` is refused, but schema evolution is not studied here.
