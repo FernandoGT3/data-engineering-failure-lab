@@ -1,14 +1,20 @@
 """The alert about quarantined events: what it counts, and that it cannot get lost."""
 
 from dataclasses import replace
+from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
+from failure_lab import runner
 from failure_lab.conflicts import describe_conflicts, open_conflicts
 from failure_lab.domain import Batch
 from failure_lab.faults import deliver_in_order
 from failure_lab.journal import Journal, read_journal
 from failure_lab.pipeline import check_conflicts, run_pipeline
+from failure_lab.runner import ExperimentConfig
+from failure_lab.scenarios import Stage
+from failure_lab.transform import StateRejected
 
 
 @pytest.fixture
@@ -72,3 +78,21 @@ def test_an_alert_that_nobody_raised_is_raised_by_the_next_attempt(
 def test_nothing_is_open_before_anything_was_transformed(tmp_path):
     run_pipeline(tmp_path, "resilient", [], [])
     assert open_conflicts(tmp_path / "lab.duckdb")["events"] == 0
+
+
+def test_a_rejected_state_does_not_hide_a_conflict(
+    process, fixture_batches, events, tmp_path, monkeypatch
+):
+    process([*fixture_batches, Batch("batch-004", (replace(events["evt-003"], amount_cents=1),))])
+
+    def reject(*_):
+        raise StateRejected("a test failed", ["unique"])
+
+    monkeypatch.setattr(runner, "run_pipeline", reject)
+    journal = Journal(tmp_path / "journal.jsonl", 2)
+    stage = Stage("after recovery", 0, datetime(2025, 1, 5, tzinfo=UTC))
+    config = ExperimentConfig("healthy", "resilient")
+    with pytest.raises(StateRejected):
+        runner.perform(tmp_path, config, SimpleNamespace(deliveries=[]), stage, journal)
+    [entry] = read_journal(tmp_path / "journal.jsonl")
+    assert (entry["step"], entry["events"]) == ("conflicts-checked", 1)
