@@ -1,6 +1,7 @@
 """F05: the hash proves which file was sent, not that the pipeline can read it correctly."""
 
 import json
+from datetime import datetime
 
 import duckdb
 import pytest
@@ -142,7 +143,7 @@ def test_a_changed_meaning_gets_past_every_defence(tmp_path):
 
 def test_the_pipeline_says_so_when_a_correction_contradicts_what_it_had(tmp_path):
     """The alert explains nothing and repairs nothing. But nobody has to find out by accident."""
-    record, _ = _run(tmp_path, "resilient", "changed-meaning")
+    record, run_dir = _run(tmp_path, "resilient", "changed-meaning")
     conflicts = record["conflicts"]
     assert (conflicts["events"], conflicts["versions"]) == (3, 6)
     assert conflicts["kinds"] == {"identity": 3}
@@ -151,7 +152,12 @@ def test_the_pipeline_says_so_when_a_correction_contradicts_what_it_had(tmp_path
     # Too late to protect consumers: before the correction there was nothing to compare with.
     assert record["detection"]["conflicts_noticed"] == "after resend"
     assert record["containment"] == "exposed"
-    assert 0 < record["metrics"]["detection_seconds"] < record["metrics"]["total_seconds"]
+    # Counted from the arrival of the copy that revealed the conflict, not of the wrong batch.
+    journal = read_journal(run_dir / "journal.jsonl")
+    [came] = [e["at"] for e in journal if e["step"] == "received" and e["delivery_seq"] == 4]
+    noticed = next(e["at"] for e in journal if e["step"] == "conflicts-checked" and e["events"])
+    waited = datetime.fromisoformat(noticed) - datetime.fromisoformat(came)
+    assert record["metrics"]["detection_seconds"] == round(waited.total_seconds(), 3)
     [run] = load_history(tmp_path)
     assert (run["conflicts"]["events"], run["conflicts"]["orders"]) == (3, conflicts["orders"])
     assert 'conflicts_open{scenario="schema-drift",strategy="resilient",unit="versions"} 6' in (

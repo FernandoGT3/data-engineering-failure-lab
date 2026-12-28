@@ -226,15 +226,15 @@ def test_a_report_contains_no_private_paths(varied_history, tmp_path):
     copy = tmp_path / "artifacts" / "runs" / ids["exposed"]
     shutil.copytree(artifacts_dir / "runs" / ids["exposed"], copy, symlinks=True)
     record = _json(copy / "result.json")
-    record["error"] = f"cannot open {REPO_ROOT}/x and {Path.home()}/y"
-    elsewhere = ["/home/jane.roe/z", "/Users/jane.roe/z", "C:\\Users\\jane.roe\\z", "/tmp/z"]
-    record["attempts"][0]["error"] = " ".join(elsewhere)
+    elsewhere = ["/home/jane.roe/z", "/Users/jane.roe/z", r"C:\Users\jane.roe\z", "/tmp/z"]
+    record["error"] = f"cannot open {REPO_ROOT}/x and {Path.home()}/y, " + ", ".join(elsewhere)
     (copy / "result.json").write_text(json.dumps(record))
     output = tmp_path / "report"
     build_report(tmp_path / "artifacts", output)
     text = "".join(f.read_text() for f in output.rglob("*") if f.is_file())
-    assert "cannot open …/x and …/y" in json.dumps(
-        _json(output / "data" / "report.json"), ensure_ascii=False
+    shown = r"cannot open …/x and …/y, …/z, …/z, …\z, …/z"
+    assert shown in json.dumps(_json(output / "data" / "report.json"), ensure_ascii=False).replace(
+        r"\\", "\\"
     )
     assert str(REPO_ROOT) not in text and str(Path.home()) not in text
     assert "jane.roe" not in text and "/tmp/" not in text
