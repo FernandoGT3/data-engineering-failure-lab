@@ -25,7 +25,7 @@ def build_demo(artifacts_dir: Path, output: Path, jobs: int) -> tuple[Path, int,
     ]
     waiting = create_run(ExperimentConfig("missing-delivery", "resilient"), artifacts_dir, True)
     run_ids = [*(r["run_id"] for r in [*rows, *healed]), waiting.name]
-    page, count = build_report(artifacts_dir, output, run_ids)
+    page, count = build_report(artifacts_dir, output, run_ids, "the runs of the public demo")
     unexpected = [r["run_id"] for r in rows if not r["hypothesis_held"]]
     unexpected += [r["run_id"] for r in healed if r["integrity_status"] != "conformant"]
     return page, count, unexpected

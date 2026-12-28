@@ -8,15 +8,16 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from failure_lab.catalog import INCIDENTS
+from failure_lab.catalog import INCIDENTS, describe_case
 from failure_lab.cli import main
+from failure_lab.evaluation import cases
 from failure_lab.history import load_history
 from failure_lab.paths import REPO_ROOT
 from failure_lab.report import build_report
-from failure_lab.scenarios import SCENARIOS
+from failure_lab.scenarios import SCENARIOS, default_options
 
 pytestmark = pytest.mark.xdist_group("varied-history")
-JUDGED = ("exposed", "contained", "silent", "refused", "pruned", "right")
+JUDGED = ("exposed", "contained", "silent", "refused", "pruned", "right", "disputed")
 
 
 @pytest.fixture(scope="module")
@@ -71,14 +72,17 @@ def test_the_totals_agree_with_the_artifacts(varied_history, built):
     artifacts_dir, _ = varied_history
     _, report, _ = built
     raw = [_raw(varied_history, name) for name in JUDGED]
-    totals = report["totals"]
-    assert totals["runs"] == len(list((artifacts_dir / "runs").iterdir())) == 9
+    [totals] = [g["totals"] for g in report["groups"] if g["id"] == "all"]
+    assert totals["runs"] == len(list((artifacts_dir / "runs").iterdir())) == 10
+    assert totals["judged"] == len(raw)
+    assert (totals["held"], totals["refuted"]) == (len(raw), 0)
     assert totals["integrity"] == {
         **Counter(r["integrity_status"] for r in raw),
         "not_evaluated": 3,
     }
     assert totals["exposed"] == sum(r["containment"] == "exposed" for r in raw)
-    assert totals["status"] == {"succeeded": 6, "waiting": 1, "interrupted": 1, "unreadable": 1}
+    assert (totals["silent"], totals["alerted_late"]) == (2, 1)
+    assert totals["status"] == {"succeeded": 7, "waiting": 1, "interrupted": 1, "unreadable": 1}
 
 
 def test_a_run_without_a_result_is_never_shown_as_a_success(built):
@@ -122,6 +126,63 @@ def test_silence_means_that_no_alert_was_raised(varied_history, built):
     assert not rows["exposed"]["silent"]
 
 
+def test_an_alert_after_the_correction_is_neither_silence_nor_protection(varied_history, built):
+    output, _, rows = built
+    row, raw = rows["disputed"], _raw(varied_history, "disputed")
+    assert row["conflicts"]["events"] == raw["conflicts"]["events"] == 3
+    assert row["detection"]["conflict"]["too_late"]
+    assert (row["silent"], row["alerted_late"]) == (False, True)
+    detail = _json(output / "data" / "runs" / f"{row['run_id']}.json")
+    assert detail["conflicts"] == raw["conflicts"]
+    # A strategy without a quarantine did not look, which is not the same as finding nothing.
+    assert rows["silent"]["detection"]["conflict"]["result"] == "unknown"
+    assert rows["contained"]["detection"]["conflict"]["result"] == "silent"
+
+
+def test_a_run_from_before_the_alert_is_not_reinterpreted(varied_history, tmp_path):
+    artifacts_dir, ids = varied_history
+    copy = tmp_path / "artifacts" / "runs" / ids["disputed"]
+    shutil.copytree(artifacts_dir / "runs" / ids["disputed"], copy, symlinks=True)
+    record = _json(copy / "result.json")
+    del record["conflicts"], record["detection"]["conflicts_noticed"]
+    record["detection"]["pipeline"] = ["warning from has_contiguous_sequences"]
+    (copy / "result.json").write_text(json.dumps(record))
+    journal = (copy / "journal.jsonl").read_text().splitlines()
+    kept = [line for line in journal if json.loads(line)["step"] != "conflicts-checked"]
+    (copy / "journal.jsonl").write_text("\n".join(kept) + "\n")
+    build_report(tmp_path / "artifacts", tmp_path / "report")
+    [row] = _json(tmp_path / "report" / "data" / "report.json")["runs"]
+    assert row["conflicts"] is None
+    assert row["detection"]["conflict"]["result"] == "unknown"
+    assert (row["silent"], row["alerted_late"]) == (True, False)
+
+
+def test_the_matrix_and_other_runs_are_counted_apart(varied_history, tmp_path):
+    artifacts_dir, ids = varied_history
+    (tmp_path / "runs").symlink_to(artifacts_dir / "runs")
+    matrix = ("exposed", "contained", "disputed")
+    for name, rows in (("one", [{"run_id": ids[n]} for n in matrix]), ("broken", [1])):
+        (tmp_path / "evaluations" / name).mkdir(parents=True)
+        (tmp_path / "evaluations" / name / "evaluation.json").write_text(json.dumps(rows))
+    build_report(tmp_path, tmp_path / "report")
+    groups = _json(tmp_path / "report" / "data" / "report.json")["groups"]
+    assert {g["id"]: (g["totals"]["runs"], g["totals"]["judged"]) for g in groups} == {
+        "baseline": (1, 1),
+        "resilient": (2, 2),
+        "matrix": (3, 3),
+        "additional": (7, 4),
+    }
+
+
+def test_every_variant_of_the_matrix_has_a_name_of_its_own():
+    titles = [describe_case(name, default_options(name, 5) | o) for name, o in cases(5)]
+    assert len(set(titles)) == len(titles)
+    # Options that nobody has settled yet, or that this version does not know, are no obstacle.
+    assert describe_case("partial-delivery", {"damage": "altered"}) == "Partial delivery"
+    assert describe_case("schema-drift", {"drift": "from-the-future"}) == "Schema drift"
+    assert describe_case(None, {}) == "Unknown"
+
+
 def test_only_runs_that_differ_in_nothing_but_the_strategy_are_comparable(built):
     _, _, rows = built
     ids = {name: rows[name]["comparison_id"] for name in JUDGED}
@@ -147,13 +208,13 @@ def test_the_databases_are_never_opened(varied_history, tmp_path, monkeypatch):
 
     monkeypatch.setattr(duckdb, "connect", refuse)
     _, count = build_report(varied_history[0], tmp_path)
-    assert count == 9
+    assert count == 10
 
 
 def test_scripts_and_data_have_the_same_content(built):
     output, _, _ = built
     scripts = sorted((output / "data").rglob("*.js"))
-    assert len(scripts) == 10
+    assert len(scripts) == 11
     for script in scripts:
         _, _, content = script.read_text().partition(" = ")
         assert json.loads(content.rstrip(";\n")) == _json(script.with_suffix(".json"))
@@ -165,6 +226,8 @@ def test_a_report_contains_no_private_paths(varied_history, tmp_path):
     shutil.copytree(artifacts_dir / "runs" / ids["exposed"], copy, symlinks=True)
     record = _json(copy / "result.json")
     record["error"] = f"cannot open {REPO_ROOT}/x and {Path.home()}/y"
+    elsewhere = ["/home/jane.roe/z", "/Users/jane.roe/z", "C:\\Users\\jane.roe\\z", "/tmp/z"]
+    record["attempts"][0]["error"] = " ".join(elsewhere)
     (copy / "result.json").write_text(json.dumps(record))
     output = tmp_path / "report"
     build_report(tmp_path / "artifacts", output)
@@ -173,6 +236,7 @@ def test_a_report_contains_no_private_paths(varied_history, tmp_path):
         _json(output / "data" / "report.json"), ensure_ascii=False
     )
     assert str(REPO_ROOT) not in text and str(Path.home()) not in text
+    assert "jane.roe" not in text and "/tmp/" not in text
 
 
 def test_a_report_replaces_a_report_and_nothing_else(varied_history, tmp_path):
@@ -206,7 +270,7 @@ def test_an_empty_history_makes_an_empty_report(tmp_path):
     assert load_history(tmp_path / "none") == []
     build_report(tmp_path / "none", tmp_path / "report")
     report = _json(tmp_path / "report" / "data" / "report.json")
-    assert (report["runs"], report["totals"]["runs"]) == ([], 0)
+    assert (report["runs"], [g["totals"]["runs"] for g in report["groups"]]) == ([], [0])
 
 
 def test_the_catalog_covers_every_incident_and_its_document_exists():

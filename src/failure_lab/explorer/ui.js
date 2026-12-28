@@ -126,18 +126,35 @@ const strategyKey = (name) => h("span", { class: `key ${name}` }, name ?? "unkno
 const COMPLETE = new Set(["conformant", "violated"]);
 const isJudged = (run) => COMPLETE.has(run.integrity);
 
+// On narrow screens, ``cards`` shows every row as a block of its own, with the name of the column at
+// each value. ``stacked`` puts the name of the row above its cells, so that they stay side by side.
 function table(caption, columns, rows, options = {}) {
+  const lay = options.cards ? "cards" : options.stacked ? "stacked" : null;
+  if (lay) keepRoles(columns, rows.flat(2));
   return h(
     "div",
-    { class: "scroll", tabindex: "0", role: "region", "aria-label": caption },
+    { class: `scroll${lay ? ` of-${lay}` : ""}`, tabindex: "0", role: "region", "aria-label": caption },
     h(
       "table",
-      { class: options.class },
+      { class: [options.class, lay].filter(Boolean).join(" ") || null, role: lay && "table", style: { "--columns": columns.length - 1 } },
       h("caption", { class: options.showCaption ? null : "hidden" }, caption),
       h("thead", null, h("tr", null, columns.map((c) => h("th", { scope: "col", class: c.class }, c.name ?? c)))),
       h("tbody", null, rows),
     ),
   );
+}
+
+// A table that is laid out as blocks is no longer announced as a table, unless it says so.
+function keepRoles(columns, rows) {
+  const names = columns.map((c) => c.label ?? (typeof c === "string" ? c : typeof c.name === "string" ? c.name : ""));
+  for (const row of rows) {
+    if (row.classList.contains("raw")) continue;
+    row.setAttribute("role", "row");
+    [...row.children].forEach((item, i) => {
+      item.setAttribute("role", item.tagName === "TH" ? "rowheader" : "cell");
+      if (names[i]) item.dataset.label = names[i];
+    });
+  }
 }
 
 const cell = (...children) => h("td", null, ...children);
@@ -186,6 +203,14 @@ function input(id, label, type, value, oninput) {
   );
 }
 
+// The case in words. The exact configuration is one hover away, and written out on the run's own page.
+function caseLabel(run) {
+  const { source, seed } = run.dataset;
+  const data = source === "fixture" ? ", hand-written data" : source && seed !== 42 ? `, seed ${seed}` : "";
+  return run.title + data;
+}
+const caseName = (run) => h("span", { title: run.case }, caseLabel(run));
+
 const incidentName = (id) => REPORT.incidents.find((i) => i.id === id)?.name;
 const newest = (runs) => [...runs].sort((a, b) => (a.run_id < b.run_id ? 1 : -1));
 
@@ -223,7 +248,7 @@ function runPicker(view, current, extra = {}) {
   const groups = [...groupBy(newest(RUNS), (r) => r.incident ?? "No incident")].sort(([a], [b]) => (a < b ? -1 : 1));
   const options = groups.map(([incident, runs]) => ({
     label: incidentName(incident) ? `${incident} ${incidentName(incident)}` : incident,
-    options: runs.map((r) => [r.run_id, `${r.case}, ${r.strategy ?? "unknown"} (${shortId(r.run_id)})`]),
+    options: runs.map((r) => [r.run_id, `${caseLabel(r)}: ${r.strategy ?? "unknown"} (${shortId(r.run_id)})`]),
   }));
   return h(
     "div",
@@ -242,8 +267,8 @@ function runHeader(run) {
   return h(
     "div",
     { class: "run-head" },
-    h("p", null, run.incident ? link("incidents", { id: run.incident }, run.incident) : "No incident", " · ", run.case, " · ", strategyKey(run.strategy)),
-    h("p", { class: "mono quiet" }, run.run_id),
+    h("p", null, run.incident ? link("incidents", { id: run.incident }, run.incident) : "No incident", " · ", h("b", null, caseLabel(run)), " · ", strategyKey(run.strategy)),
+    h("p", { class: "mono quiet small" }, run.run_id, h("br"), run.case),
     h("p", { class: "row" }, status(run), finalState(run), strip(run)),
     run.data !== "available" && isJudged(run) ? note("warn", DATA[run.data]) : null,
     isJudged(run) ? null : note("warn", unfinishedText(run)),

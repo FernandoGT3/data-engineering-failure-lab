@@ -127,7 +127,8 @@ INCIDENTS = {
             ("The delivery is refused before Bronze, and its corrected copy is processed instead"),
         ],
         "limitations": [
-            "A change of meaning that nobody declares gets past every strategy",
+            "An undeclared change of meaning got past every check implemented here",
+            "The conflict is only reported once a corrected copy contradicts it",
             "Supporting a new version takes a change in the code",
         ],
         "document": "docs/incidents/F05-schema-drift.md",
@@ -178,3 +179,59 @@ STRATEGIES = {
         ),
     },
 }
+
+_CASES = {
+    "damage": {
+        "partial": "Batch {damage_batch} arrives cut short",
+        "missing-file": "Batch {damage_batch} arrives without its data",
+        "altered": "Batch {damage_batch} arrives with a wrong amount",
+        "missing-manifest": "Batch {damage_batch} arrives without its manifest",
+        "invalid-manifest": "Batch {damage_batch} arrives with a damaged manifest",
+    },
+    "arrival": {
+        "after-deadline": "Batch {missing_batch} arrives after its deadline",
+        "never": "Batch {missing_batch} never arrives",
+    },
+    "fail_point": {
+        "before-bronze-commit": "Dies while loading delivery {fail_delivery}",
+        "after-bronze": "Dies after loading delivery {fail_delivery}",
+        "after-silver": "Dies halfway through transforming delivery {fail_delivery}",
+        "before-publish": "Dies before publishing delivery {fail_delivery}",
+        "after-publish": "Dies after publishing delivery {fail_delivery}",
+    },
+    "drift": {
+        "optional-field": "An optional field is added, and declared",
+        "undeclared-field": "A field is added without a word",
+        "removed-field": "The amount is removed",
+        "renamed-field": "The amount is renamed",
+        "changed-type": "The amount changes its type",
+        "unsupported-version": "The amount changes its meaning, and says so",
+        "changed-meaning": "The amount changes its meaning without a word",
+    },
+    "update_key": {
+        "last-event": "Orders are merged by their last event",
+        "order-date-merge": "Orders are merged by day",
+        "order-date-replace": "Orders are replaced by day",
+    },
+    "replay_batch": "Batch {replay_batch} is sent twice",
+    "late_batch": "Batch {late_batch} arrives last",
+}
+
+
+def describe_case(scenario: str | None, options: dict) -> str:
+    """One variant of an incident in words. The exact configuration is always shown as well."""
+    for option, texts in _CASES.items():
+        if option in options:
+            text = texts if isinstance(texts, str) else texts.get(options[option], "")
+            try:
+                text = text.format_map(options)
+            except KeyError:  # an unfinished run may not have settled every option
+                break
+            if not text:
+                break
+            if options.get("fail_times", 1) > 1:
+                text += f", {options['fail_times']} times in a row"
+            return text
+    if scenario == "healthy":
+        return "Nothing goes wrong"
+    return (scenario or "unknown").replace("-", " ").capitalize()

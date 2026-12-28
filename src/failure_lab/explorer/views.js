@@ -18,10 +18,34 @@ function outcome(run) {
   return run.views.some((v) => v.behind) ? "behind" : "right";
 }
 
+// What is counted. The questions are independent: a confirmed hypothesis may have predicted wrong data.
+const FIGURES = [
+  ["Was it executed?", [
+    ["Runs", (t) => t.runs, {}],
+    ["Pipeline finished", (t) => t.status.succeeded, { status: "succeeded" }],
+    ["Pipeline stopped with an error", (t) => t.status.failed, { status: "failed" }],
+    ["No result, so not evaluated", (t) => t.integrity.not_evaluated, { integrity: "not_evaluated" }],
+  ]],
+  ["Did it end as predicted?", [
+    ["Hypothesis confirmed", (t) => t.held, { hypothesis: "held" }],
+    ["Hypothesis refuted", (t) => t.refuted, { hypothesis: "refuted" }],
+  ]],
+  ["Was the data right?", [
+    ["Final state correct", (t) => t.integrity.conformant, { integrity: "conformant" }],
+    ["Final state wrong or incomplete", (t) => t.integrity.violated, { integrity: "violated" }],
+    ["Consumers saw wrong data at some moment", (t) => t.exposed, { exposed: "yes" }],
+  ]],
+  ["Did anybody notice?", [
+    ["Wrong at some moment, and no alert", (t) => t.silent, { alert: "none" }],
+    ["Wrong, and an alert only afterwards", (t) => t.alerted_late, { alert: "late" }],
+  ]],
+];
+const GROUPS = { matrix: "Main matrix", additional: "Additional cases", all: "All runs" };
+
 function overview() {
-  const totals = REPORT.totals;
-  const judged = RUNS.filter(isJudged).length;
-  const incidents = [...REPORT.incidents.map((i) => i.id), null];
+  const find = (id) => REPORT.groups.find((g) => g.id === id);
+  const main = find("matrix") ?? find("all");
+  const extra = find("additional");
   const names = Object.keys(REPORT.strategies);
   const mark = Object.fromEntries(OUTCOMES.map(([name, symbol, tone, text]) => [name, { symbol, tone, text }]));
 
@@ -29,50 +53,68 @@ function overview() {
   const units = (runs) =>
     h("div", { class: "units" }, runs.map((run) => {
       const { symbol, tone, text } = mark[outcome(run)];
-      const label = `${run.case}, ${run.strategy}: ${text}`;
+      const label = `${caseLabel(run)}, ${run.strategy}: ${text}`;
       return h("a", { class: `glyph ${tone}`, href: address("timeline", { run: run.run_id }), title: label, "aria-label": label }, symbol);
     }));
-
-  const rows = incidents.map((id) => {
-    const runs = RUNS.filter((r) => (r.incident ?? null) === id);
-    if (!runs.length && id === null) return null;
+  const rowsOf = (among) => [...REPORT.incidents.map((i) => i.id), null].map((id) => {
+    const runs = among.filter((r) => (r.incident ?? null) === id);
+    if (!runs.length) return null;
     return h("tr", null,
       rowHead(id ? link("incidents", { id }, `${id} ${incidentName(id)}`) : "No fault injected"),
       names.map((s) => cell(units(runs.filter((r) => r.strategy === s)))));
-  });
+  }).filter(Boolean);
+  const outcomes = (group, runs) =>
+    [h("h3", null, `${GROUPS[group.id]}, ${plural(group.totals.runs, group.id === "matrix" && group.totals.evaluations === 1 ? "experiment" : "run")}`),
+     table(`Outcomes: ${GROUPS[group.id]}`, ["Incident", ...names.map((n) => ({ name: strategyKey(n), label: n }))], rowsOf(runs), { class: "outcomes", cards: true })];
 
-  const figure = (n, text, params) =>
-    h("div", null, h("dt", null, text), h("dd", null, params ? link("runs", params, count(n)) : count(n)));
-
+  const one = main.id === "matrix" && main.totals.evaluations === 1;
   return [
     h("h1", null, "Did the job succeed, and is the data right?"),
-    h("p", { class: "lead" },
-      h("b", { id: "silent" }, `${totals.silent} of ${judged}`),
-      " runs with a result showed consumers wrong data, or ended up with it, while the pipeline reported success and raised no alert."),
+    h("p", { class: "lead" }, "This laboratory breaks a small data pipeline on purpose, lets it recover, and compares every table with a ground truth that the pipeline never sees. A job can finish without an error and still leave wrong numbers behind. These pages show when that happened, who noticed, and what was left."),
+    h("p", { class: "lead", id: "silent" },
+      h("b", null, `${main.totals.silent} of ${main.totals.judged}`), one ? " experiments of the main matrix" : " runs with a result",
+      " showed consumers wrong data, or ended up with it, while the pipeline reported success and raised no alert.",
+      main.totals.alerted_late ? ` In ${main.totals.alerted_late} more, an alert came only after the correction.` : null),
+    starts(),
     section("Outcome of every run",
       h("ul", { class: "legend" }, OUTCOMES.map(([, symbol, tone, text]) => h("li", null, h("span", { class: `glyph ${tone}`, "aria-hidden": "true" }, symbol), text))),
-      table("Outcome of every run, by incident and strategy", ["Incident", ...names.map((n) => ({ name: strategyKey(n) }))], rows.filter(Boolean), { class: "outcomes" }),
-      lost.length ? note("warn", `Not in this table: ${plural(lost.length, "run")} whose configuration is unreadable. `, link("runs", { status: "unreadable" }, "Show unreadable runs")) : null),
+      outcomes(main, RUNS.filter((r) => !extra || r.evaluation)),
+      extra ? outcomes(extra, RUNS.filter((r) => !r.evaluation)) : null,
+      lost.length ? note("warn", `Not in this table: ${plural(lost.length, "run")} whose configuration is unreadable. `, link("runs", { status: "unreadable" }, "Show unreadable runs")) : null,
+      h("dl", { class: "strategies" }, names.map((n) => h("div", null, h("dt", null, strategyKey(n)), h("dd", null, `${REPORT.strategies[n].role}. ${REPORT.strategies[n].summary}`))))),
     section("In figures",
-      h("div", { class: "figures", id: "figures" },
-        h("div", null, h("h3", null, "Execution"), h("dl", null,
-          figure(totals.runs, "Runs", {}),
-          figure(totals.experiments, "Different experiments"),
-          Object.entries(totals.status).map(([s, n]) => figure(n, `Pipeline ${STATUS[s][2]}`, { status: s })))),
-        h("div", null, h("h3", null, "Integrity"), h("dl", null,
-          figure(totals.integrity.conformant ?? 0, "Final state correct", { integrity: "conformant" }),
-          figure(totals.integrity.violated ?? 0, "Final state wrong", { integrity: "violated" }),
-          figure(totals.integrity.not_evaluated ?? 0, "Not evaluated", { integrity: "not_evaluated" }),
-          figure(totals.exposed, "Showed wrong data to consumers", { exposed: "yes" }))),
-        h("div", null, h("h3", null, "Recovery and detection"), h("dl", null,
-          figure(totals.recovery.succeeded ?? 0, "Recovered", { recovery: "succeeded" }),
-          figure(totals.recovery.failed ?? 0, "Did not recover", { recovery: "failed" }),
-          figure(totals.noticed, "Noticed by some check"),
-          figure(totals.with_refused_deliveries, "Refused a delivery"),
-          figure(totals.with_absent_batches, "A batch still absent at the end"),
-          totals.refuted ? figure(totals.refuted, "Refuted their hypothesis", { hypothesis: "refuted" }) : null)))),
-    section("Latest runs", runTable(newest(RUNS).slice(0, 8)), h("p", null, link("runs", {}, "All runs"))),
+      h("p", null, "Each question is counted on its own. A confirmed hypothesis is not the same as correct data: some experiments predict that a strategy will fail.",
+        extra ? " The matrix runs every variant once, with the same data. Additional cases were run for a reason of their own, and are not added to it." : null),
+      figureTable([main, extra, ...REPORT.groups.filter((g) => ![main, extra].includes(g))].filter(Boolean))),
+    section("Latest runs", runTable(newest(RUNS).slice(0, 5)), h("p", null, link("runs", {}, "All runs"))),
   ];
+}
+
+function figureTable(groups) {
+  const value = (g, count_, filter) => {
+    const n = count_(g.totals) ?? 0;
+    return number(n ? link("runs", { ...g.filters, ...filter }, count(n)) : h("span", { class: "quiet" }, "0"));
+  };
+  const heads = groups.map((g) => ({ name: GROUPS[g.id] ?? strategyKey(g.id), class: "num" }));
+  return h("div", { id: "figures" }, table("What was counted, by population", ["", ...heads].map((c) => c || { name: "Question" }), FIGURES.flatMap(([question, lines]) => [
+    h("tr", { class: "question" }, h("th", { scope: "rowgroup", colspan: groups.length + 1 }, question)),
+    ...lines.map(([name, count_, filter]) => h("tr", { "data-figure": name }, rowHead(name), groups.map((g) => value(g, count_, filter)))),
+  ]), { class: "figures" }));
+}
+
+// Places to begin, chosen from the runs in this report. Nothing is promised that they do not show.
+function starts() {
+  const judged = newest(RUNS).filter((r) => isJudged(r) && r.status === "succeeded");
+  const split = [...groupBy(judged.filter((r) => r.scenario === "partial-write"), (r) => r.comparison_id).values()]
+    .find((g) => new Set(g.map((r) => r.integrity)).size > 1);
+  const beaten = judged.find((r) => r.strategy === "resilient" && r.integrity === "violated" && r.consumers_exposed);
+  const refuted = judged.find((r) => r.hypothesis_held === false);
+  const found = [
+    split && link("compare", { c: split[0].comparison_id }, "Two pipelines crash, restart and report success. Only one is right."),
+    beaten && link("timeline", { run: beaten.run_id }, "The strategy under test gets it wrong, too."),
+    refuted && link("timeline", { run: refuted.run_id }, "A prediction that turned out to be false."),
+  ].filter(Boolean);
+  return found.length ? section("Start here", h("ul", { class: "starts" }, found.map((f) => h("li", null, f)))) : null;
 }
 
 // ---------------------------------------------------------------- Incidents
@@ -103,10 +145,10 @@ function incidents(params) {
       comparisons.length
         ? table(`Experiments about ${chosen.id}`, ["Case", "Data", "Strategies", { name: h("span", { class: "hidden" }, "Comparison") }], comparisons.map((group) => {
             const latest = latestPerStrategy(group);
-            return h("tr", null, rowHead(group[0].case), cell(datasetText(group[0].dataset)),
+            return h("tr", null, rowHead(caseName(group[0])), cell(datasetText(group[0].dataset)),
               cell(latest.map((r) => h("div", { class: "row" }, strategyKey(r.strategy), strip(r)))),
               cell(link("compare", { c: group[0].comparison_id }, "Compare")));
-          }))
+          }), { cards: true })
         : note("none", "This report has no runs of this incident.")),
   ];
 }
@@ -150,9 +192,9 @@ function compare(params) {
 
   const options = [...groupBy([...groups.values()], (g) => g[0].incident ?? "No incident")].sort(([a], [b]) => (a < b ? -1 : 1)).map(([incident, gs]) => ({
     label: incidentName(incident) ? `${incident} ${incidentName(incident)}` : incident,
-    options: gs.sort((a, b) => (a[0].case < b[0].case ? -1 : 1)).map((g) => [g[0].comparison_id, `${g[0].case} (${datasetText(g[0].dataset)})`]),
+    options: gs.sort((a, b) => (a[0].case < b[0].case ? -1 : 1)).map((g) => [g[0].comparison_id, caseLabel(g[0])]),
   }));
-  const others = [["", "Choose a run"], ...newest(RUNS.filter((r) => !runs.includes(r))).map((r) => [r.run_id, `${r.case}, ${r.strategy ?? "unknown"}, ${datasetText(r.dataset)} (${shortId(r.run_id)})`])];
+  const others = [["", "Choose a run"], ...newest(RUNS.filter((r) => !runs.includes(r))).map((r) => [r.run_id, `${caseLabel(r)}: ${r.strategy ?? "unknown"} (${shortId(r.run_id)})`])];
   const controls = h("div", { class: "filters" },
     select("comparison", "Experiment", asked?.length ? [["", "Chosen run by run"], ...options] : options, id ?? "", (c) => (location.hash = address("compare", { c }))),
     select("other", "Add any other run", others, "", (other) => other && (location.hash = address("compare", { runs: [...runs.map((r) => r.run_id), other].join(",") }))));
@@ -166,10 +208,11 @@ function compare(params) {
     h("h1", null, "Compare strategies"),
     controls,
     same
-      ? note("good", h("b", { id: "comparable" }, "Directly comparable."), ` Same scenario, data and fault: ${runs[0].case}, ${datasetText(runs[0].dataset)}.`)
+      ? note("good", h("b", { id: "comparable" }, "Directly comparable."), ` Same data and same fault: ${runs[0].title}, ${datasetText(runs[0].dataset)}.`)
       : note("bad", h("b", { id: "comparable" }, "Not directly comparable."), ` These runs differ in more than the strategy. ${different.join("; ")}.`),
     unfinished.length ? note("warn", `${unfinished.length} of these runs ${unfinished.length === 1 ? "has" : "have"} no result.`) : null,
     comparisonTable(runs),
+    same && runs[0].command ? h("p", null, "Reproduce: ", command(runs[0].command)) : null,
     same
       ? section("Revenue that consumers saw", revenueChart(runs))
       : section("Revenue that consumers saw", note("none", "Not drawn, because these runs did not process the same data under the same fault.")),
@@ -177,11 +220,14 @@ function compare(params) {
   ];
 }
 
+// Broken before an option, never inside one.
+const command = (text) => h("code", { class: "block" }, text.split(/ (?=--)/).flatMap((part) => [h("span", { class: "part" }, part), " "]));
+
 function comparisonTable(runs) {
   const line = (name, draw, help) => h("tr", null, rowHead(name, help ? h("small", null, help) : null), runs.map((r) => cell(draw(r))));
   const worst = (r) => Math.max(0, ...r.views.map((v) => v.behind ?? 0));
   const by = (r) => (!isJudged(r) ? "–" : r.noticed_by.length ? r.noticed_by.map((n) => CHECKS[n].name + (r.detection[n].too_late ? " (too late)" : "")).join(", ") : badge(r.silent ? "bad" : "none", "–", "nothing"));
-  return table("Comparison of the strategies", ["Measure", ...runs.map((r) => ({ name: [strategyKey(r.strategy), h("small", { class: "mono" }, shortId(r.run_id))] }))], [
+  return table("Comparison of the strategies", ["Measure", ...runs.map((r) => ({ name: [strategyKey(r.strategy), h("small", { class: "mono" }, shortId(r.run_id))], label: "" }))], [
     line("Data", (r) => datasetText(r.dataset), "seed and volume"),
     line("Pipeline", status, "did it finish?"),
     line("Consumers saw", strip, "after each attempt"),
@@ -195,7 +241,7 @@ function comparisonTable(runs) {
     line("Paid revenue", (r) => [money(r.revenue.observed), r.revenue.expected === null ? null : h("small", null, `expected ${money(r.revenue.expected)}`)]),
     line("Hypothesis", (r) => (r.hypothesis_held === null ? "–" : r.hypothesis_held ? badge("good", "✓", `held: ${VERDICTS[r.expected_integrity]}`) : badge("warn", "!", `refuted: expected ${VERDICTS[r.expected_integrity]}`))),
     line("Details", (r) => [link("timeline", { run: r.run_id }, "Timeline"), " ", link("data", { run: r.run_id }, "Data")]),
-  ], { class: "comparison" });
+  ], { class: "comparison", stacked: true });
 }
 
 function revenueChart(runs) {
@@ -251,10 +297,10 @@ function withRun(title, view, params, draw) {
 const STEP_NAMES = {
   receive: "Received", verify: "Contract verified", ingest: "Loaded into Bronze", transform: "Transformed and tested",
   publish: "Published", withhold: "Publication withheld", refuse: "Delivery refused", reject: "State rejected",
-  alert: "Batch overdue", check: "Calendar checked", fault: "Fault injected", skip: "Skipped",
+  alert: "Batch overdue", check: "Calendar checked", review: "Quarantine checked", conflict: "Conflict found", fault: "Fault injected", skip: "Skipped",
 };
-const STEP_TONES = { publish: "good", withhold: "warn", refuse: "bad", reject: "bad", alert: "warn", fault: "bad" };
-const STEP_SYMBOLS = { publish: "↑", withhold: "‖", refuse: "✕", reject: "✕", alert: "!", fault: "✕", skip: "↷" };
+const STEP_TONES = { publish: "good", withhold: "warn", refuse: "bad", reject: "bad", alert: "warn", conflict: "warn", fault: "bad" };
+const STEP_SYMBOLS = { publish: "↑", withhold: "‖", refuse: "✕", reject: "✕", alert: "!", conflict: "!", fault: "✕", skip: "↷" };
 const ENDINGS = {
   recorded: ["Ended", "recorded by the process itself"],
   seen_by_supervisor: ["Process died", "seen by its supervisor right afterwards"],
@@ -338,6 +384,7 @@ function dataState(params) {
           ? `Consumers read generation ${last.publication.generation}, which covers deliveries up to number ${last.publication.through_delivery_seq}.`
           : run.strategy === "resilient" ? "No publication is recorded." : "This strategy has no publication step: consumers read whatever was written last.")),
       section("Paid revenue by order date", dailyTable(run, detail.daily_revenue)),
+      conflictSection(run, detail.conflicts),
       section(`Divergences (${total})`,
         total === 0
           ? note("good", "Every row of every table equals the ground truth.")
@@ -352,6 +399,18 @@ function dataState(params) {
         h("ul", { class: "evidence" }, detail.evidence.map((e) => h("li", null, h("code", null, e.path), h("code", { class: "quiet" }, e.sha256))))),
     ];
   });
+}
+
+// What the pipeline itself knows. It does not say which version is right, and neither does this.
+function conflictSection(run, conflicts) {
+  if (run.strategy !== "resilient") return null; // the controls have no quarantine
+  if (!conflicts) return section("Events in conflict", note("none", "Not recorded: this run was made before the pipeline reported conflicts."));
+  if (!conflicts.events) return section("Events in conflict", h("p", null, "None. No two events that the pipeline received contradict each other."));
+  return section(`Events in conflict (${conflicts.events})`,
+    note("warn", `${plural(conflicts.versions, "version")} of ${plural(conflicts.events, "event")} contradict each other, and ${plural(conflicts.orders, "order")} ${conflicts.orders === 1 ? "is" : "are"} affected. All of them are in quarantine. The pipeline found this without the ground truth, and does not choose between them.`),
+    table("Events in conflict", ["Event", "Kind", { name: "Versions", class: "num" }, "Orders", "Deliveries"], conflicts.listed.map((c) =>
+      h("tr", { "data-conflict": c.event_id }, rowHead(c.event_id), cell(c.kind === "identity" ? "same event id, different content" : "same place in the order's history"), number(c.versions), cell(c.orders.join(", ")), cell(c.deliveries.join(", ")))), { cards: true }),
+    conflicts.listed.length < conflicts.events ? h("p", null, `The first ${conflicts.listed.length} of ${conflicts.events}.`) : null);
 }
 
 function dailyTable(run, days) {
@@ -390,6 +449,7 @@ const CHECKS = {
   domain: { name: "Domain tests", help: "dbt: reconciliations and business rules" },
   contract: { name: "Contract", help: "external: manifest, hash, schema" },
   calendar: { name: "Calendar", help: "external: announced batches" },
+  conflict: { name: "Conflicts", help: "events that contradict each other" },
   gate: { name: "Gate", help: "dbt tests before publishing" },
   process: { name: "Process", help: "it died or stopped" },
   warning: { name: "Warnings", help: "dbt tests that do not block" },
@@ -420,7 +480,7 @@ function detection(params) {
       (!filters.by || (filters.by === "nobody" ? r.silent : r.noticed_by.includes(filters.by))));
     results.replaceChildren(
       h("p", { "aria-live": "polite", id: "count" }, `${shown.length} of ${plural(latest.length, "experiment")}, the latest finished run of each`),
-      shown.length ? table("Who noticed each incident", ["Case", "Strategy", "Consumers saw", ...Object.values(CHECKS).map((c) => ({ name: [c.name, h("small", null, c.help)] })), { name: "Time to detect", class: "num" }, "Contained", "Recovered", "Final state", "Raw"], shown.flatMap(detectionRows), { class: "matrix" })
+      shown.length ? table("Who noticed each incident", ["Case", "Strategy", "Consumers saw", ...Object.values(CHECKS).map((c) => ({ name: [c.name, h("small", null, c.help)], label: c.name })), { name: "Time to detect", class: "num" }, "Contained", "Recovered", "Final state", "Raw"], shown.flatMap(detectionRows), { class: "matrix", cards: true })
         : note("none", "No experiment matches these filters."));
   };
   const set = (name) => (value) => { filters[name] = value; update(); };
@@ -439,15 +499,15 @@ function detection(params) {
 }
 
 function detectionRows(run) {
-  const raw = h("tr", { class: "raw", hidden: true }, h("td", { colspan: 16 }, h("pre", null, JSON.stringify({ run_id: run.run_id, detection: run.detection, views: run.views, integrity: run.integrity, recovery: run.recovery, hypothesis_held: run.hypothesis_held }, null, 2))));
-  const toggle = h("button", { type: "button", "aria-expanded": "false", "aria-label": `Raw data of ${run.case}, ${run.strategy}`, onclick: () => { raw.hidden = !raw.hidden; toggle.setAttribute("aria-expanded", String(!raw.hidden)); } }, "{ }");
+  const raw = h("tr", { class: "raw", hidden: true }, h("td", { colspan: 17 }, h("pre", null, JSON.stringify({ run_id: run.run_id, detection: run.detection, views: run.views, integrity: run.integrity, recovery: run.recovery, hypothesis_held: run.hypothesis_held }, null, 2))));
+  const toggle = h("button", { type: "button", "aria-expanded": "false", "aria-label": `Raw data of ${caseLabel(run)}, ${run.strategy}`, onclick: () => { raw.hidden = !raw.hidden; toggle.setAttribute("aria-expanded", String(!raw.hidden)); } }, "{ }");
   return [h("tr", { "data-run": run.run_id },
-    rowHead(link("compare", { c: run.comparison_id }, run.case), run.dataset.source === "generated" && run.dataset.seed !== 42 ? h("small", null, datasetText(run.dataset)) : null),
+    rowHead(h("a", { href: address("compare", { c: run.comparison_id }), title: run.case }, caseLabel(run))),
     cell(strategyKey(run.strategy)), cell(strip(run)),
     Object.keys(CHECKS).map((check) => {
       const [symbol, tone, text] = RESULTS[resultOf(run, check)];
       const what = run.detection[check].what.join("; ");
-      return h("td", { class: "mark-cell", "data-check": check, "data-result": resultOf(run, check) }, h("span", { class: `dot ${tone}`, role: "img", "aria-label": what ? `${text}: ${what}` : text, title: what ? `${text}: ${what}` : text }, symbol));
+      return h("td", { class: `mark-cell${symbol ? "" : " blank"}`, "data-check": check, "data-result": resultOf(run, check) }, h("span", { class: `dot ${tone}`, role: "img", "aria-label": what ? `${text}: ${what}` : text, title: what ? `${text}: ${what}` : text }, symbol));
     }),
     number(seconds(run.detection_seconds)),
     cell(run.consumers_exposed ? badge("bad", "≠", "no") : run.consumers_exposed === false ? badge("good", "=", "yes") : "–"),
@@ -458,20 +518,20 @@ function detectionRows(run) {
 // ---------------------------------------------------------------- Runs
 
 function runTable(runs) {
-  return table("Runs", ["Run", "Created", "Case", "Strategy", "Pipeline", "Consumers saw", "Final state", "Recovery", { name: "Events", class: "num" }, "Notes"], runs.map((run) =>
+  return table("Runs", ["Run", "Case", "Strategy", "Pipeline", "Consumers saw", "Final state", "Recovery", { name: "Events", class: "num" }], runs.map((run) =>
     h("tr", { "data-run": run.run_id },
-      rowHead(h("a", { href: address("timeline", { run: run.run_id }), class: "mono", title: run.run_id }, shortId(run.run_id))),
-      cell(h("time", { datetime: run.created_at }, when(run.created_at).slice(0, 16))),
-      cell(run.incident ? h("b", null, `${run.incident} `) : null, run.case),
+      rowHead(h("a", { href: address("timeline", { run: run.run_id }), class: "mono", title: run.run_id }, shortId(run.run_id)), h("small", null, h("time", { datetime: run.created_at }, when(run.created_at).slice(0, 16)))),
+      cell(h("span", null, run.incident ? h("b", null, `${run.incident} `) : null, caseName(run), notes(run))),
       cell(strategyKey(run.strategy)), cell(status(run)), cell(strip(run)), cell(finalState(run)),
       cell(run.recovery === "succeeded" ? "succeeded" : run.recovery === "failed" ? "failed" : run.recovery === "not_applicable" ? "not needed" : "–"),
-      number(count(run.events)),
-      cell(notes(run)))), { class: "runs" });
+      number(count(run.events)))), { class: "runs", cards: true });
 }
 
 function notes(run) {
   return [
     run.silent ? "wrong, no alert" : null,
+    run.alerted_late ? "wrong, alert too late" : null,
+    run.conflicts?.events ? `${plural(run.conflicts.events, "event")} in conflict` : null,
     run.hypothesis_held === false ? badge("warn", "!", "hypothesis refuted") : null,
     ...Object.entries(run.absent_batches).map(([batch, state]) => `${batch} ${state}`),
     run.dagster ? "by Dagster" : null,
@@ -487,6 +547,8 @@ const FILTERS = {
   integrity: (r, v) => r.integrity === v,
   recovery: (r, v) => (r.recovery ?? "not_evaluated") === v,
   exposed: (r, v) => r.consumers_exposed === (v === "yes"),
+  set: (r, v) => Boolean(r.evaluation) === (v === "matrix"),
+  alert: (r, v) => (v === "none" ? r.silent : r.alerted_late),
   hypothesis: (r, v) => r.hypothesis_held === (v === "held"),
   data: (r, v) => r.data === v,
   from: (r, v) => (r.created_at ?? "").slice(0, 10) >= v,
@@ -519,6 +581,9 @@ function runs(params) {
       select("status", "Pipeline", values("status", Object.fromEntries(Object.entries(STATUS).map(([k, v]) => [k, v[2]]))), filters.status, set("status")),
       select("integrity", "Final state", values("integrity", VERDICTS), filters.integrity, set("integrity")),
       select("recovery", "Recovery", values("recovery", { not_applicable: "not needed" }), filters.recovery, set("recovery")),
+      select("set", "Population", [["", "All"], ["matrix", "Main matrix"], ["additional", "Additional cases"]], filters.set, set("set")),
+      select("hypothesis", "Hypothesis", [["", "All"], ["held", "confirmed"], ["refuted", "refuted"]], filters.hypothesis, set("hypothesis")),
+      select("alert", "Alert", [["", "All"], ["none", "wrong, and none"], ["late", "wrong, and too late"]], filters.alert, set("alert")),
       select("exposed", "Showed wrong data", [["", "All"], "yes", "no"], filters.exposed, set("exposed")),
       select("events", "Volume", [["", "All"], ...volumes.map((v) => [String(v), plural(v, "event")])], filters.events, set("events")),
       select("data", "Tables", values("data"), filters.data, set("data"))),

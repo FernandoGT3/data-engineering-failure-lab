@@ -55,6 +55,7 @@ def varied_history(tmp_path_factory) -> tuple[Path, dict[str, str]]:
         "refused": config("partial-delivery", "resilient"),
         "pruned": config("duplicate-batch", "baseline"),
         "right": config("healthy", "baseline"),
+        "disputed": config("schema-drift", "resilient", drift="changed-meaning"),
         "damaged": config("healthy", "baseline"),
     }
     ids = {name: run_experiment(c, artifacts_dir)["run_id"] for name, c in configs.items()}

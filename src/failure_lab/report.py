@@ -10,13 +10,15 @@ was already saved as JSON.
 
 import hashlib
 import json
+import re
 import shutil
+import tempfile
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from failure_lab.catalog import INCIDENTS, STRATEGIES
+from failure_lab.catalog import INCIDENTS, STRATEGIES, describe_case
 from failure_lab.conflicts import describe_conflicts
 from failure_lab.evaluation import judge, moments
 from failure_lab.experiment import SCENARIO_OPTIONS
@@ -28,9 +30,10 @@ from failure_lab.scenarios import SCENARIOS
 from failure_lab.telemetry import timed_steps
 from failure_lab.validation import RELATIONS
 
-REPORT_SCHEMA_VERSION = 1
+REPORT_SCHEMA_VERSION = 2
 SITE = Path(__file__).parent / "explorer"
 DATASET = ("source", "seed", "orders", "batches")
+_DEFAULTS = {"source": "generated", "seed": 42, "orders": 20, "batches": 5}
 
 # How the pipeline itself may notice something, by how it words the signal in ``detection``.
 SIGNALS = (
@@ -38,10 +41,15 @@ SIGNALS = (
     ("calendar", ("delivery late", "delivery missing")),
     ("gate", ("state rejected by",)),
     ("process", ("process killed", "process raised", "pipeline stopped by")),
+    ("conflict", ("events in",)),
     # Not an alert: these tests also fail for data that is merely late, so they stop nothing.
     ("warning", ("warning from",)),
 )
-ALERTS = ("contract", "calendar", "gate", "process")
+# The directory that would name a user, on any of the usual systems.
+_LOCAL_PATH = re.compile(
+    r"/(?:home|Users)/[^/\s\"'\\]+|[A-Za-z]:(?:\\\\)+Users(?:\\\\)+[^\\\s\"']+"
+)
+ALERTS = ("contract", "calendar", "gate", "process", "conflict")
 STEP_CLASSES = {
     "received": "receive",
     "verified": "verify",
@@ -51,14 +59,17 @@ STEP_CLASSES = {
     "withheld": "withhold",
     "state-rejected": "reject",
     "expectations-checked": "check",
-    "conflicts-checked": "check",
+    "conflicts-checked": "review",
     "fault-injected": "fault",
     "skipped": "skip",
 }
 
 
 def build_report(
-    artifacts_dir: Path, output: Path, run_ids: Sequence[str] | None = None
+    artifacts_dir: Path,
+    output: Path,
+    run_ids: Sequence[str] | None = None,
+    selection: str | None = None,
 ) -> tuple[Path, int]:
     """Write a complete, self-contained site. Returns its first page and the number of runs."""
     runs_dir = artifacts_dir / "runs"
@@ -69,43 +80,86 @@ def build_report(
             sorted(d for d in runs_dir.iterdir() if d.is_dir()) if runs_dir.is_dir() else []
         )
     _prepare(output)
+    evaluations = _evaluations(artifacts_dir)
     rows = []
     for directory in directories:
         row, detail = _read_run(directory)
+        row["evaluation"] = evaluations.get(row["run_id"])
         rows.append(row)
         _write(output / "data" / "runs", row["run_id"], detail, "FAILURE_LAB_RUN")
     report = {
         "report_schema_version": REPORT_SCHEMA_VERSION,
         "generated_at": datetime.now(UTC).isoformat(),
-        "selection": "selected runs" if run_ids else "every run in the history",
+        "selection": selection or ("selected runs" if run_ids else "every run in the history"),
         "incidents": _incidents(),
         "strategies": STRATEGIES,
         "relations": {
             name: {"columns": relation.columns, "key": relation.key}
             for name, relation in RELATIONS.items()
         },
-        "totals": totals(rows),
+        "groups": groups(rows),
         "runs": rows,
     }
     _write(output / "data", "report", report, "FAILURE_LAB_REPORT")
     return output / "index.html", len(rows)
 
 
+def groups(rows: list[dict]) -> list[dict]:
+    """The populations that the overview counts, each with its own denominator.
+
+    The matrix runs every variant once, with the same data. Anything else was run for a reason of
+    its own, so adding both up would give percentages that mean nothing.
+    """
+    matrix = [r for r in rows if r["evaluation"]]
+    other = [r for r in rows if not r["evaluation"]]
+    main, filters = (matrix, {"set": "matrix"}) if matrix else (other, {})
+    found = [
+        {"id": s, "filters": filters | {"strategy": s}, "totals": totals(of)}
+        for s in STRATEGIES
+        if (of := [r for r in main if r["strategy"] == s])
+    ]
+    found.append({"id": "matrix" if matrix else "all", "filters": filters, "totals": totals(main)})
+    if matrix and other:
+        found.append(
+            {"id": "additional", "filters": {"set": "additional"}, "totals": totals(other)}
+        )
+    return found
+
+
+def _evaluations(artifacts_dir: Path) -> dict[str, str]:
+    """Which runs belong to a matrix, according to the evaluations that made them."""
+    found = {}
+    for file in sorted((artifacts_dir / "evaluations").glob("*/evaluation.json")):
+        try:
+            found |= {row["run_id"]: file.parent.name for row in _json(file)}
+        except (ValueError, KeyError, TypeError):
+            continue  # its runs are still reported, but as runs of their own
+    return found
+
+
 def totals(rows: Iterable[dict]) -> dict:
-    """The figures of the overview. Runs without a verdict are counted, and never as a success."""
+    """What is counted for each population.
+
+    These are different questions. A confirmed hypothesis may well have predicted wrong data. Runs
+    without a verdict are counted, and never as a success.
+    """
     rows = list(rows)
     judged = [r for r in rows if r["integrity"] != "not_evaluated"]
     return {
         "runs": len(rows),
         "experiments": len({r["experiment_id"] for r in rows if r["experiment_id"]}),
+        "evaluations": len({r["evaluation"] for r in rows if r["evaluation"]}),
+        "judged": len(judged),
         "status": dict(Counter(r["status"] for r in rows)),
         "integrity": dict(Counter(r["integrity"] for r in rows)),
         "recovery": dict(Counter(r["recovery"] or "not_evaluated" for r in rows)),
         "exposed": sum(r["consumers_exposed"] is True for r in rows),
         "silent": sum(r["silent"] for r in judged),
+        "alerted_late": sum(r["alerted_late"] for r in judged),
         "noticed": sum(bool(r["noticed_by"]) for r in judged),
         "with_absent_batches": sum(bool(r["absent_batches"]) for r in rows),
         "with_refused_deliveries": sum(bool(r["deliveries_refused"]) for r in rows),
+        "held": sum(r["hypothesis_held"] is True for r in rows),
         "refuted": sum(r["hypothesis_held"] is False for r in rows),
     }
 
@@ -156,12 +210,16 @@ def _row(summary: dict, record: dict, config: dict, run_dir: Path) -> dict:
     verdict = judge(record, options) if judged else {}
     signals = _signals(record) if judged else {}
     wrong = summary["consumers_exposed"] is True or summary["integrity"] == "violated"
+    alerts = [signals[name] for name in ALERTS if judged and signals[name]["result"] == "noticed"]
+    quiet = judged and wrong and summary["status"] == "succeeded"
     return {
         **summary,
         "created_at": _created_at(run_dir.name),
         "case": _case(summary["scenario"], options),
+        "title": describe_case(summary["scenario"], options),
         "options": options,
         "dataset": dataset,
+        "command": _command(summary["scenario"], dataset, options),
         # Runs with the same one differ in nothing but the strategy, so they can be compared.
         "comparison_id": _comparison_id(summary["scenario"], dataset, options) if config else None,
         "events": (record.get("expected") or {}).get("rows", {}).get("order_events"),
@@ -174,15 +232,25 @@ def _row(summary: dict, record: dict, config: dict, run_dir: Path) -> dict:
         "detection": signals,
         "noticed_by": [name for name, found in signals.items() if found["result"] == "noticed"],
         # Finished without an alert, although the data was wrong at some moment.
-        "silent": judged
-        and wrong
-        and summary["status"] == "succeeded"
-        and not any(signals[name]["result"] == "noticed" for name in ALERTS),
+        "silent": quiet and not alerts,
+        # An alert did come, but only after the correction, when the wrong data had been read.
+        "alerted_late": quiet and bool(alerts) and all(a.get("too_late") for a in alerts),
         "detection_seconds": (record.get("metrics") or {}).get("detection_seconds"),
         "views": [_view(o) for o in record.get("observations", [])],
         "dagster": any(a.get("context") for a in record.get("attempts", [])),
         "data": _availability(run_dir, record),
     }
+
+
+def _command(scenario: str | None, dataset: dict, options: dict) -> str | None:
+    """How to repeat the comparison that a run belongs to, on any machine."""
+    if scenario not in SCENARIOS or not dataset.get("source"):
+        return None
+    flags = {k: v for k, v in dataset.items() if v is not None and v != _DEFAULTS.get(k)}
+    if dataset["source"] == "fixture":
+        flags = {"source": "fixture"}
+    parts = [f"--{k.replace('_', '-')} {v}" for k, v in (options | flags).items()]
+    return " ".join(["uv run failure-lab compare", scenario, *parts])
 
 
 def _created_at(run_id: str) -> str | None:
@@ -233,6 +301,10 @@ def _signals(record: dict) -> dict:
     for name, prefixes in SIGNALS:
         what = [s for s in detection.get("pipeline", []) if s.startswith(prefixes)]
         found[name] = {"result": "noticed" if what else "silent", "what": what}
+    if record.get("conflicts") is None:  # no quarantine, or a version of the lab without the alert
+        found["conflict"] = {"result": "unknown", "what": []}
+    elif found["conflict"]["what"]:
+        found["conflict"]["too_late"] = detection.get("conflicts_noticed") in recovered
     return found
 
 
@@ -278,6 +350,7 @@ def _detail(
         "observed": record.get("observed"),
         "deliveries": record.get("deliveries", []),
         "expectations": record.get("expectations") or {},
+        "conflicts": record.get("conflicts"),
         "metrics": record.get("metrics") or {},
         "attempts": [_attempt(a, journal) for a in attempts],
         "observations": [
@@ -351,6 +424,8 @@ def _last_sign(entries: list[dict]) -> str | None:
 def _step_class(entry: dict) -> str:
     refused = entry["step"] == "verified" and entry["verdict"] != "accepted"
     absent = entry["step"] == "expectations-checked" and entry["alerts"]
+    if entry["step"] == "conflicts-checked" and entry["events"]:
+        return "conflict"
     return "refuse" if refused else "alert" if absent else STEP_CLASSES[entry["step"]]
 
 
@@ -431,8 +506,9 @@ def _write(directory: Path, name: str, content: dict, variable: str) -> None:
     """The same content twice: as data, and as a script, which a page can load without a server."""
     text = json.dumps(content, default=str, separators=(",", ":"))
     # Error messages may contain paths, and a report is meant to be shared.
-    for private in (str(REPO_ROOT), str(Path.home())):
+    for private in (str(REPO_ROOT), str(Path.home()), tempfile.gettempdir()):
         text = text.replace(private, "…")
+    text = _LOCAL_PATH.sub("…", text)
     (directory / f"{name}.json").write_text(text + "\n")
     key = f"[{json.dumps(name)}]" if variable == "FAILURE_LAB_RUN" else ""
     start = f"(window.{variable} ??= {{}}){key}" if key else f"window.{variable}"

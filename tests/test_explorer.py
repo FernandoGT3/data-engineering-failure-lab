@@ -126,23 +126,27 @@ def test_the_overview_counts_what_is_in_the_artifacts(varied_history, visit):
     main = visit("overview")
     figures = main.one(id="figures")
     shown = {
-        d.one("dt").text: d.one("dd").text
-        for d in figures.all("div")
-        if [*d.all("dt")][1:] == [] and [*d.all("dt")]
+        r.attributes["data-figure"]: next(c.text for c in r.all("td"))
+        for r in figures.all("tr", data_figure=True)
     }
     raw = [
         _raw(varied_history, n)
-        for n in ("exposed", "contained", "silent", "refused", "pruned", "right")
+        for n in ("exposed", "contained", "silent", "refused", "pruned", "right", "disputed")
     ]
     integrity = Counter(r["integrity_status"] for r in raw)
-    assert shown["Runs"] == "9"
+    assert shown["Runs"] == "10"
     assert shown["Final state correct"] == str(integrity["conformant"])
-    assert shown["Final state wrong"] == str(integrity["violated"])
-    assert shown["Not evaluated"] == "3"
+    assert shown["Final state wrong or incomplete"] == str(integrity["violated"])
+    assert shown["No result, so not evaluated"] == "3"
+    # These are different questions, and the page must not let one stand for the other.
+    assert shown["Hypothesis confirmed"] == str(len(raw))
+    assert shown["Consumers saw wrong data at some moment"] == str(
+        sum(r["containment"] == "exposed" for r in raw)
+    )
+    assert "2 of 7 runs with a result" in main.one(id="silent").text
     outcomes = Counter(a.attributes["title"].partition(": ")[2] for a in main.all("a", title=True))
     assert outcomes["No result, so nothing is claimed"] == 3
     assert outcomes["Ended up wrong or incomplete"] == integrity["violated"]
-    assert shown["Pipeline unreadable"] == shown["Pipeline waiting"] == "1"
 
 
 def test_runs_shows_every_state_and_can_be_filtered(varied_history, visit):
@@ -160,7 +164,7 @@ def test_runs_shows_every_state_and_can_be_filtered(varied_history, visit):
         ids["exposed"],
         ids["pruned"],
     }
-    assert filtered.one(id="count").text.startswith("2 of 9 runs")
+    assert filtered.one(id="count").text.startswith("2 of 10 runs")
     assert "No run matches" in visit("runs", q="nothing").text
 
 
@@ -240,6 +244,45 @@ def test_detection_marks_who_noticed(varied_history, visit):
     assert varied_history[1]["silent"] in {
         r.attributes["data-run"] for r in quiet.all(data_run=True)
     }
+
+
+def test_conflicts_are_shown_as_the_pipeline_reported_them(varied_history, visit):
+    raw = _raw(varied_history, "disputed")
+    main = visit("data", run=raw["run_id"])
+    assert "6 versions of 3 events contradict each other" in main.text
+    assert [r.attributes["data-conflict"] for r in main.all("tr", data_conflict=True)] == [
+        c["event_id"] for c in raw["conflicts"]["listed"]
+    ]
+    row = visit("detection").one("tr", data_run=raw["run_id"])
+    assert row.one("td", data_check="conflict").attributes["data-result"] == "too_late"
+    late = visit("runs", alert="late")
+    assert [r.attributes["data-run"] for r in late.all("tr", data_run=True)] == [raw["run_id"]]
+    steps = visit("timeline", run=raw["run_id"]).all("tr", data_step="conflict")
+    assert "3 events in identity conflict" in next(steps).text
+    # The controls have no quarantine, so nothing is claimed about them.
+    assert "Events in conflict" not in visit("data", run=varied_history[1]["silent"]).text
+
+
+def test_displayed_data_is_never_interpreted_as_html(varied_history, visit, tmp_path):
+    artifacts_dir, ids = varied_history
+    attack = "</script><img src=x onerror=document.title='broken'><b data-planted=1>"
+    copy = tmp_path / "artifacts" / "runs" / ids["silent"]
+    shutil.copytree(artifacts_dir / "runs" / ids["silent"], copy, symlinks=True)
+    record = json.loads((copy / "result.json").read_text())
+    record["observations"][0]["label"] = record["attempts"][0]["label"] = attack
+    record["error"] = record["divergences"][0]["key"] = attack
+    record["config"]["scenario"] = record["scenario"] = attack
+    for side in ("expected", "observed"):
+        for values in record["divergences"][0][side]:
+            values[0] = attack
+    (copy / "result.json").write_text(json.dumps(record))
+    build_report(tmp_path / "artifacts", tmp_path / "site")
+    seen = 0
+    for view in VIEWS:
+        main = visit(view, output=tmp_path / "site", run=ids["silent"])
+        assert not [*main.all(data_planted=True)] and not [*main.all("img")]
+        seen += "onerror" in main.text
+    assert seen >= 3  # it is displayed, as the text that it is
 
 
 def test_a_run_that_fits_nowhere_is_still_mentioned(visit, tmp_path):

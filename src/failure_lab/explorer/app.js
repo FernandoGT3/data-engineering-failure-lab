@@ -10,8 +10,6 @@ function render(moveFocus) {
     item.removeAttribute("aria-current");
     if (item.dataset.view !== chosen) continue;
     item.setAttribute("aria-current", "page");
-    // On a narrow screen the navigation scrolls sideways.
-    item.parentElement.scrollLeft = item.offsetLeft - 40;
   }
   const [title, draw] = VIEWS[chosen];
   document.title = `${title} · Failure Lab Explorer`;
@@ -46,7 +44,7 @@ theme.addEventListener("change", () => {
 
 if (REPORT) {
   document.getElementById("origin").append(
-    `Report of ${when(REPORT.generated_at)}, with ${REPORT.selection}. It does not update itself.`,
+    `Report of ${when(REPORT.generated_at)}, with ${REPORT.selection}. All data is synthetic. It does not update itself.`,
   );
 }
 addEventListener("hashchange", () => render(true));

@@ -99,7 +99,8 @@ main:focus { outline: none; }
   height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: 1rem 0.75rem;
+  padding: 1rem 0.75rem 9rem;
+  overflow-y: auto;
   border-right: 1px solid var(--rule);
   background: var(--surface);
 }
@@ -110,7 +111,7 @@ main:focus { outline: none; }
 #nav a { padding: 0.4rem 0.6rem; border-radius: 5px; color: var(--ink-2); text-decoration: none; }
 #nav a:hover { background: var(--sunken); color: var(--ink); }
 #nav a[aria-current] { background: var(--sunken); color: var(--ink); font-weight: 600; }
-.rail-foot { margin-top: auto; padding: 0 0.6rem; font-size: 0.8125rem; color: var(--ink-2); }
+.rail-foot { position: fixed; bottom: 0; left: 0; width: 13rem; padding: 0.75rem 1.35rem 1rem; font-size: 0.8125rem; color: var(--ink-2); }
 .rail-foot select { margin-left: 0.4rem; }
 .rail-foot p { margin: 0.75rem 0 0; }
 
@@ -125,6 +126,7 @@ p { margin: 0 0 0.75rem; max-width: 46rem; }
 ul { margin: 0; padding-left: 1.1rem; }
 .lead { font-size: 1.0625rem; }
 .quiet { color: var(--ink-2); }
+.small { font-size: 0.8125rem; }
 .mono, code, pre { font-family: var(--mono); font-size: 0.92em; }
 pre { margin: 0 0 0.75rem; padding: 0.75rem; overflow: auto; background: var(--sunken); border-radius: 5px; }
 code.block { display: block; overflow-wrap: anywhere; }
@@ -201,10 +203,11 @@ th small, td small { display: block; font-size: 0.75rem; font-weight: 400; color
 /* Wide tables scroll inside their frame, and keep the name of each row in sight. */
 .runs tbody th, .matrix tbody th, .comparison tbody th, .outcomes tbody th { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--rule); }
 .runs th, .runs td, .matrix th, .matrix td { padding-inline: 0.55rem; }
-.runs td:nth-child(3) { min-width: 12rem; }
+.runs td:nth-child(2) { min-width: 12rem; }
+.part { display: inline-block; }
 .runs time { white-space: nowrap; }
-.matrix th[scope="row"] { min-width: 14rem; }
-.matrix thead th { min-width: 5.5rem; }
+.matrix th[scope="row"] { min-width: 12rem; }
+.matrix thead th { min-width: 4.4rem; }
 .mark-cell { text-align: center; }
 .dot { font: 600 1rem/1.4 var(--mono); }
 .dot.accent { color: var(--accent); }
@@ -217,15 +220,24 @@ button:hover { background: var(--sunken); }
 /* Filters */
 .filters { display: flex; flex-wrap: wrap; gap: 0.6rem 0.9rem; margin: 0.75rem 0 1rem; }
 .field { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; max-width: 100%; }
+/* In WebKit, a long option widens the page although its list does not. The padding is for the focus. */
+.filters { margin-inline: -4px; padding-inline: 4px; overflow-x: clip; }
 .field label { font-size: 0.8125rem; color: var(--ink-2); }
 select, input { max-width: 100%; padding: 0.35rem 0.5rem; border: 1px solid var(--rule-strong); border-radius: 5px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.875rem; }
 .field select { max-width: min(34rem, 100%); }
 
 /* Overview */
-.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.5rem 2.5rem; }
-.figures dl { margin: 0; }
-.figures dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-top: 1px solid var(--rule); }
-.figures dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.starts { padding: 0; list-style: none; }
+.starts li { margin-bottom: 0.35rem; }
+.starts li::before { content: "→"; margin-right: 0.5rem; color: var(--accent); }
+.strategies { margin: 1.25rem 0 0; max-width: 56rem; }
+.strategies > div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 1rem; padding: 0.3rem 0; }
+.strategies dd { margin: 0; color: var(--ink-2); }
+#figures { max-width: 56rem; }
+.figures .question th { padding-top: 0.9rem; border-top-color: var(--rule-strong); font-weight: 650; }
+.figures tr:not(.question) th { font-weight: 400; }
+.figures tbody .num { font-weight: 600; }
+.figures th:nth-child(4), .figures td:nth-child(4) { border-left: 1px solid var(--rule); }
 
 /* Incidents */
 .tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 1.5rem; }
@@ -275,32 +287,63 @@ select, input { max-width: 100%; padding: 0.35rem 0.5rem; border: 1px solid var(
 
 @media (max-width: 60rem) {
   body { display: block; }
-  .rail { position: static; height: auto; padding: 0.75rem 1rem 0; border-right: 0; border-bottom: 1px solid var(--rule); }
-  .brand { margin: 0 0 0.6rem; }
+  .rail { position: static; height: auto; padding: 0.75rem 1rem 0.6rem; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .brand { margin: 0 0 0.4rem; }
   .brand b { display: inline; }
   .mark { width: 1.6rem; height: 1.6rem; font-size: 1.05rem; }
-  #nav { flex-direction: row; overflow-x: auto; margin: 0 -1rem; padding: 0 0.6rem 0.5rem; }
-  #nav a { white-space: nowrap; }
-  .rail-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; margin: 0; padding: 0.4rem 0 0.6rem; border-top: 1px solid var(--rule); }
-  .rail-foot select { margin: 0; }
-  .rail-foot p { margin: 0; }
-  main { padding: 1.1rem 1rem 3rem; }
+  #nav { flex-flow: row wrap; gap: 0 0.15rem; margin: 0 -0.5rem; }
+  #nav a { padding: 0.4rem 0.5rem; }
+  .rail-foot { position: static; width: auto; padding: 0.75rem 1rem 1.25rem; border-top: 1px solid var(--rule); background: var(--surface); }
+  main { padding: 1.1rem 1rem 2rem; }
 }
 @media (max-width: 40rem) {
-  .facts > div { grid-template-columns: 1fr; gap: 0.15rem; }
+  h1 { font-size: 1.35rem; }
+  .lead { font-size: 1rem; }
+  .facts > div, .strategies > div { grid-template-columns: 1fr; gap: 0.15rem; }
   .bar-row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.1rem 0.6rem; margin-bottom: 0.5rem; }
   .bar-row .track { grid-column: 1 / -1; grid-row: 2; }
   .bar-row .quiet { grid-column: 1 / -1; }
-  .matrix thead th { vertical-align: top; }
-  .matrix th[scope="row"], .outcomes th[scope="row"] { min-width: 9rem; }
   th, td { padding: 0.4rem 0.55rem; }
   .filters .field { flex: 1 1 9rem; }
   .filters .field select, .filters .field input { width: 100%; }
+  .wide, main[data-view="data"] thead small { display: none; }
+
+  /* The moment and the step matter most. How long it took is drawn in the lane above. */
+  .steps th:nth-child(2), .steps td:nth-child(2) { display: none; }
+  .steps td:nth-child(n), .steps th:nth-child(n) { width: auto; }
+  .step { white-space: normal; }
+
+  /* Rows as blocks. */
+  .cards, .cards tbody, .cards tr, .cards tbody th { display: block; }
+  .cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cards tr { padding: 0.55rem 0.75rem; border-top: 1px solid var(--rule-strong); }
+  .cards tr:first-child { border-top: 0; }
+  .cards tbody th { position: static; min-width: 0; padding: 0 0 0.25rem; border: 0; background: none; box-shadow: none; font-weight: 600; }
+  .cards td { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 1rem; min-width: 0; padding: 0.15rem 0; border: 0; text-align: right; }
+  .cards td::before { content: attr(data-label); flex: none; margin-right: auto; color: var(--ink-2); font-weight: 400; }
+  .cards td:not([data-label])::before { content: none; }
+  .cards td.blank, .cards td:empty { display: none; }
+  .cards .units { justify-content: flex-end; }
+  .cards .raw td { display: block; text-align: left; }
+  .cards.matrix tr:not(.raw), .cards.runs tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.25rem; }
+  .cards.matrix th, .cards.runs th, .cards.runs td:nth-child(2) { grid-column: 1 / -1; }
+  .cards.outcomes td:not(:has(a)) { display: none; }
+
+  /* The cells of a row stay side by side, below its name. */
+  .stacked, .stacked thead, .stacked tbody, .stacked tbody th { display: block; }
+  .stacked tr { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
+  .stacked thead th:first-child { display: none; }
+  .stacked tbody th { position: static; max-width: none; grid-column: 1 / -1; width: auto; padding-bottom: 0; background: none; box-shadow: none; color: var(--ink-2); font-size: 0.8125rem; }
+  .stacked tbody th small { display: inline; margin-left: 0.4rem; }
+  .stacked tr { border-top: 1px solid var(--rule); }
+  .stacked tbody th { border: 0; }
+  .stacked td { min-width: 0; padding-top: 0.1rem; border: 0; overflow-wrap: anywhere; }
+  .stacked .badge { white-space: normal; }
 }
 @media (forced-colors: active) {
   .glyph, .bar, .segment { border: 1px solid CanvasText; }
 }
 @media print {
   body { display: block; }
-  .rail, .filters { display: none; }
+  .rail, .rail-foot, .filters { display: none; }
 }
