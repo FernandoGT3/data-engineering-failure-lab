@@ -31,6 +31,10 @@ in a browser: it needs no server and no network.
 
 Filters are part of the address, so any selection can be bookmarked.
 
+On a narrow screen, wide tables turn into blocks:
+
+![Four views on a phone](images/explorer-mobile.png)
+
 ## How to read it
 
 | Sign | A state that consumers saw |
