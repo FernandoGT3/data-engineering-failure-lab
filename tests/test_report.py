@@ -11,6 +11,7 @@ import pytest
 from failure_lab.catalog import INCIDENTS, describe_case
 from failure_lab.cli import main
 from failure_lab.evaluation import cases
+from failure_lab.export_check import find_problems
 from failure_lab.history import load_history
 from failure_lab.paths import REPO_ROOT
 from failure_lab.report import build_report
@@ -237,6 +238,43 @@ def test_a_report_contains_no_private_paths(varied_history, tmp_path):
     )
     assert str(REPO_ROOT) not in text and str(Path.home()) not in text
     assert "jane.roe" not in text and "/tmp/" not in text
+    assert find_problems(output) == []
+
+
+@pytest.mark.parametrize(
+    ("content", "problem"),
+    [
+        ("/home/jane.roe/lab", "a path of a user"),
+        ("see /tmp/pytest", "a temporary path"),
+        ("write to someone@example.com", "an email address"),
+        ("ghp_" + "a" * 36, "a token"),
+        ("postgres://user:pass@host/db", "a password in an address"),
+        ("value-from-the-environment", "the value of $LAB_API_TOKEN"),
+    ],
+)
+def test_the_export_check_finds_what_must_not_be_published(
+    built, tmp_path, monkeypatch, capsys, content, problem
+):
+    monkeypatch.setenv("LAB_API_TOKEN", "value-from-the-environment")
+    site = tmp_path / "site"
+    shutil.copytree(built[0], site)
+    assert main(["check-export", str(site)]) == 0
+    (site / "data" / "extra.json").write_text(json.dumps(content))
+    assert main(["check-export", str(site)]) == 1
+    # It names the file and the problem, and does not repeat the value in a public log.
+    errors = capsys.readouterr().err
+    assert errors.strip() == f"data/extra.json: {problem}"
+
+
+def test_the_export_check_refuses_other_files_and_other_directories(built, tmp_path):
+    site = tmp_path / "site"
+    shutil.copytree(built[0], site)
+    (site / "lab.duckdb").write_bytes(b"\x00")
+    (site / "link.json").symlink_to(site / "index.html")
+    problems = find_problems(site)
+    assert "lab.duckdb: an unexpected type of file" in problems
+    assert "link.json: a link, which GitHub Pages does not accept" in problems
+    assert "not a generated site" in find_problems(tmp_path)[0]
 
 
 def test_a_report_replaces_a_report_and_nothing_else(varied_history, tmp_path):

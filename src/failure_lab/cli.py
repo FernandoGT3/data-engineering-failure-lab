@@ -19,6 +19,7 @@ from failure_lab.demo import build_demo
 from failure_lab.evaluation import as_markdown, evaluate
 from failure_lab.expectations import FIRST_DAY, state_of
 from failure_lab.experiment import SCENARIO_OPTIONS, ExperimentConfig
+from failure_lab.export_check import find_problems
 from failure_lab.faults import ARRIVALS, DAMAGES, DRIFTS
 from failure_lab.history import STATUSES, describe, find_run, load_history
 from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
@@ -169,6 +170,10 @@ def _add_history_commands(commands) -> None:
     demo.add_argument("--output", type=Path, default=DEFAULT_REPORTS_DIR / "demo")
     demo.add_argument("--jobs", type=int, default=4, help="experiments at a time (default: 4)")
     demo.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR / "demo")
+    check = commands.add_parser(
+        "check-export", help="look for private data in a generated site before publishing it"
+    )
+    check.add_argument("directory", type=Path)
     for command in (resume, clock, inspect, trace_):
         command.add_argument("run_id", help="a run id, or any part of it that is unique")
     for command in (resume, clock, history, inspect, metrics, trace_, prune_, report):
@@ -454,6 +459,15 @@ def _demo(args: argparse.Namespace) -> int:
     return EXIT_INTEGRITY if unexpected else EXIT_OK
 
 
+def _check_export(args: argparse.Namespace) -> int:
+    problems = find_problems(args.directory)
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    found = f"{len(problems)} problems" if problems else "nothing private found"
+    print(f"{args.directory}: {found}")
+    return EXIT_EXECUTION_FAILED if problems else EXIT_OK
+
+
 def _announce(page: Path, runs: int) -> None:
     print(f"{runs} runs, open {page.resolve().as_uri()}")
 
@@ -468,6 +482,7 @@ _HISTORY_COMMANDS = {
     "prune": _prune,
     "report": _report,
     "demo": _demo,
+    "check-export": _check_export,
 }
 
 
