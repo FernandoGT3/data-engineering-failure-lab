@@ -124,7 +124,7 @@ recovery                                           failed       succeeded
 ## Reproducing experiments
 
 ```bash
-uv run failure-lab list                                              # all scenarios and their options
+uv run failure-lab list                                              # all scenarios
 uv run failure-lab compare schema-drift --drift changed-meaning      # one case, every relevant strategy
 uv run failure-lab evaluate                                          # the main matrix, a few minutes
 uv run failure-lab history
