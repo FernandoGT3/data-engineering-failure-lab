@@ -80,9 +80,9 @@ def status() -> list[dict]:
     return [json.loads(line) for line in lines]
 
 
-def _require_running() -> None:
+def _require_running(*names: str) -> None:
     running = {s["Service"] for s in status() if s["State"] == "running"}
-    if missing := {"postgres", "kafka", "connect"} - running:
+    if missing := set(names) - running:
         raise ServicesError(
             f"not running: {', '.join(sorted(missing))}. Start with: failure-lab streaming up"
         )
@@ -95,9 +95,11 @@ def exclusive_use() -> Iterator[None]:
     The lock is in PostgreSQL, so it covers whoever uses these services, also from another checkout.
     It ends with the connection, however the process ends.
     """
-    _require_running()
+    _require_running("postgres")
     with database() as db:
         db.execute("select pg_advisory_lock(hashtext(%s))", [PROJECT])
+        # Only now: whoever had the lock before may have stopped Kafka Connect on purpose.
+        _require_running("postgres", "kafka", "connect")
         wait_until(
             "the services are healthy", lambda: {s["Health"] for s in status()} == {"healthy"}
         )

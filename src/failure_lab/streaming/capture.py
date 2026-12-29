@@ -219,7 +219,9 @@ def _capture_snapshot(
         _connect(name, "initial")
         when_ready(name, directory)
         if held:
-            waiting = "select 1 from pg_locks where locktype = 'advisory' and not granted"
+            # In this database: another capture may be waiting for its turn, also with such a lock.
+            waiting = """select 1 from pg_locks where locktype = 'advisory' and not granted
+                and database = (select oid from pg_database where datname = current_database())"""
             wait_until("the snapshot waits", lambda: gate.execute(waiting).fetchone())
             source.run(plan.during)
             if kind == "snapshot":

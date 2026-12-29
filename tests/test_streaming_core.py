@@ -22,8 +22,8 @@ from failure_lab.paths import FIXTURES_DIR, REPO_ROOT
 from failure_lab.streaming.identities import study
 from failure_lab.streaming.records import Record, change_identity, decode
 from failure_lab.streaming.reference import RELATIONS, digest, expected_state
-from failure_lab.streaming.scenarios import CASES, STRATEGIES, start_positions
-from failure_lab.streaming.sink import Sink, failed_checks
+from failure_lab.streaming.scenarios import CASES, RECORDS, STRATEGIES, start_positions
+from failure_lab.streaming.sink import Sink
 from failure_lab.streaming.workload import UPDATES, Change, plan_transactions
 from failure_lab.validation import compare_states
 
@@ -149,12 +149,12 @@ def test_a_tombstone_is_a_record_although_its_message_is_falsy():
     assert decode(Tombstone()) == Record("lab.public.orders", 1, 5, {"order_id": "a"}, None)
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
+@pytest.mark.parametrize("strategy", RECORDS)
 def test_every_strategy_is_right_when_each_change_arrives_once(strategy, once, truth, written):
     assert compare_states(truth, written(strategy, *in_groups(once)), RELATIONS) == []
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
+@pytest.mark.parametrize("strategy", RECORDS)
 def test_only_the_source_identity_recognizes_a_change_at_a_new_offset(
     strategy, log, truth, written
 ):
@@ -169,7 +169,7 @@ def test_the_resilient_result_does_not_depend_on_the_size_of_the_groups(size, lo
     assert digest(written("resilient", *in_groups(log, size))) == digest(truth)
 
 
-@pytest.mark.parametrize("strategy", STRATEGIES)
+@pytest.mark.parametrize("strategy", RECORDS)
 def test_records_that_are_read_again(strategy, once, truth, written):
     """The same records, at the same offsets, after everything was written."""
     state = written(strategy, *in_groups(once), *in_groups(once[len(once) // 2 :]))
@@ -215,7 +215,8 @@ def test_which_identifiers_tell_a_copy_from_a_new_change(log):
         for name, mistakes in found["candidates"].items()
         if mistakes == {"hidden": 0, **{"repeated": 0}}
     }
-    assert right == {"topic, key, LSN", "highest LSN per topic and key"}
+    # This log is from before Debezium was asked for transactions, so it has no positions in them.
+    assert right - {"txId, table, position"} == {"topic, key, LSN", "highest LSN per topic and key"}
     assert found["candidates"]["topic, partition, offset"] == {"hidden": 0, "repeated": 24}
     facts = found["observed"]
     assert facts["changes_sharing_an_lsn"] > 0
@@ -230,8 +231,9 @@ def test_the_checks_notice_repetition_but_not_every_loss(once, tmp_path):
         sink.begin()
         sink.write(records)
         sink.commit()
+        found = sink.failed_checks()
         sink.close()
-        return failed_checks(tmp_path / name)
+        return found
 
     assert checks("right", once) == {}
     of_orders = [r for r in once if r.table == "orders" and r.value]

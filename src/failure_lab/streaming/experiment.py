@@ -307,6 +307,7 @@ def _views(lines: list[dict], judge: Judge, strategy: Strategy, history: bool) -
     group: dict[Partition, int] = {}
     published: set[str] = set()
     views: Counter = Counter()
+    each = []
     middle = judge.points.get("middle")
     middle = middle and judge.source_states[middle["transactions"]]
     for line in lines:
@@ -320,11 +321,13 @@ def _views(lines: list[dict], judge: Judge, strategy: Strategy, history: bool) -
             continue
         state = line["state"]
         views["observed"] += 1
+        before = views.copy()
         views["never_in_source"] += not judge.was_in_source(state, history)
         views["same_as_middle"] += bool(middle) and all(
             state[table] == middle[table] for table in KEYS
         )
         if not history:
+            each.append(_view(line, views - before))
             continue
         whole = strategy.whole_transactions
         expected = digest(judge.of_transactions(published) if whole else judge.after(reached))
@@ -335,8 +338,18 @@ def _views(lines: list[dict], judge: Judge, strategy: Strategy, history: bool) -
             if whole
             else judge.torn(reached) > 0
         )
+        each.append(_view(line, views - before))
     names = ("observed", "never_in_source", "same_as_middle") + ("wrong", "torn") * history
-    return {"wrong": None, "torn": None} | {name: views[name] for name in names}
+    return {"wrong": None, "torn": None} | {n: views[n] for n in names} | {"each": each}
+
+
+def _view(line: dict, found: Counter) -> dict:
+    """One look at the sink: after which group, and what was wrong with it."""
+    return {
+        "attempt": line["attempt"],
+        "group": line.get("group"),  # none for the look at the end
+        "found": sorted(set(found) - {"same_as_middle"}),
+    }
 
 
 def _revenue(state: State) -> int:
