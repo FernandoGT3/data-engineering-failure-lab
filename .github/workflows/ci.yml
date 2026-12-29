@@ -55,6 +55,55 @@ jobs:
       - run: uv sync --extra dagster
       - run: uv run --extra dagster pytest tests/test_orchestration.py
 
+  # Real PostgreSQL, Debezium and Kafka, from images that are pinned by digest. The other jobs show
+  # that nothing else needs them.
+  streaming:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --extra streaming
+      # Returns when the health checks of all services pass, and fails if they do not.
+      - run: uv run --extra streaming failure-lab streaming up
+        timeout-minutes: 10
+      - run: uv run --extra streaming pytest tests/test_streaming_live.py
+        timeout-minutes: 20
+        env:
+          FAILURE_LAB_STREAMING: "1"
+      - if: failure()
+        run: docker logs --tail 300 failure-lab-streaming-connect-1
+      - if: always()
+        run: uv run --extra streaming failure-lab streaming down
+
+  # Every streaming experiment with the documented data. Fails if a result is not the documented one.
+  streaming-experiments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --extra streaming
+      - run: uv run --extra streaming failure-lab streaming up
+        timeout-minutes: 10
+      - run: uv run --extra streaming failure-lab streaming evaluate
+        timeout-minutes: 20
+      - run: uv run failure-lab report
+      - run: uv run failure-lab check-export reports/explorer
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: streaming-explorer
+          path: |
+            reports/explorer
+            reports/streaming
+          retention-days: 7
+      - if: always()
+        run: uv run --extra streaming failure-lab streaming down
+
   # Runs all experiments, and fails if any does not behave as documented.
   demo:
     runs-on: ubuntu-latest
