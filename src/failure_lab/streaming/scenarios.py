@@ -1,10 +1,15 @@
-"""Strategies, faults and hypotheses. The hypotheses were committed before the first experiment."""
+"""Strategies, faults and hypotheses. The hypotheses were committed before the first experiment.
+
+Those of F09 to F11 were written after looking at what Debezium sends, without any consumer, and
+before the strategies that they are about.
+"""
 
 from dataclasses import dataclass
 
 # The steps of a consumer for each group of records. Their order is what a strategy decides.
-RECEIVED, APPLIED, PERSISTED, ACKNOWLEDGED = STEPS = (
+RECEIVED, WRITING, APPLIED, PERSISTED, ACKNOWLEDGED = STEPS = (
     "received",  # records are in memory, nothing else happened
+    "writing",  # the first effect of the group is written, in a transaction that is still open
     "applied",  # effects are written in a DuckDB transaction that is still open
     "persisted",  # the DuckDB transaction is committed
     "acknowledged",  # Kafka has confirmed the offset of the group
@@ -13,12 +18,16 @@ RECEIVED, APPLIED, PERSISTED, ACKNOWLEDGED = STEPS = (
 
 @dataclass(frozen=True)
 class Strategy:
-    """All strategies apply the same effects with the same code. They differ in these three."""
+    """All strategies apply the same effects with the same code. They differ in what follows."""
 
     description: str
     acknowledge_first: bool = False
     position_in_sink: bool = False  # the next offset is committed together with the effects
     source_identity: bool = False  # a change of an entity is applied once, whatever its offset
+    whole_transactions: bool = False  # effects of a source transaction appear together or not
+    commit_order: bool = False  # and never before those of a transaction that committed earlier
+    tombstone_deletes: bool = False  # a tombstone is taken for a delete
+    position_in_row: bool = False  # what is known about an entity is deleted together with it
 
 
 STRATEGIES = {
@@ -32,7 +41,35 @@ STRATEGIES = {
         position_in_sink=True,
         source_identity=True,
     ),
+    "complete": Strategy(
+        "Holds changes back until their source transaction is complete, then writes it as a whole",
+        position_in_sink=True,
+        whole_transactions=True,
+    ),
+    "ordered": Strategy(
+        "Like complete, and writes transactions in the order in which the source committed them",
+        position_in_sink=True,
+        whole_transactions=True,
+        commit_order=True,
+    ),
+    # Two common variants of resilient. They are only of interest where rows are deleted.
+    "tombstone-deletes": Strategy(
+        "Like resilient, and also deletes on a tombstone, which has no position to recognize it by",
+        position_in_sink=True,
+        source_identity=True,
+        tombstone_deletes=True,
+    ),
+    "position-in-row": Strategy(
+        "Like resilient, but keeps the position of an entity in its row, which a delete removes",
+        position_in_sink=True,
+        source_identity=True,
+        position_in_row=True,
+    ),
 }
+RECORDS = ("commit-first", "persist-first", "checkpoint", "resilient")
+TRANSACTIONS = ("complete", "ordered")
+MAIN = RECORDS + TRANSACTIONS
+VARIANTS = ("tombstone-deletes", "position-in-row")
 
 
 def start_positions(strategy: Strategy, places: list, confirmed: dict, stored: dict) -> dict:
@@ -53,15 +90,31 @@ class Case:
     incident: str | None
     description: str
     correct: frozenset[str]  # hypothesis: strategies whose final state equals the source
-    capture: str = "steady"  # or "reemitted": Kafka Connect is killed while it captures
+    # Hypothesis: strategies that stop short, say so, and leave a state that the source once had
+    # (ordered) or whole transactions (complete).
+    unproven: frozenset[str] = frozenset()
+    strategies: tuple[str, ...] = MAIN
+    capture: str = "steady"
     kill_after: str | None = None
     rewind: bool = False
+    expire: bool = False  # Kafka deletes records while the consumer is down
+    read_first: str | None = None  # "boundaries" or "changes", to the end, before the others
+    history: bool = True  # whether the sink can know every change. After a snapshot it cannot.
+
+    def expected(self, strategy: str) -> str:
+        if strategy in self.unproven:
+            return "unproven"
+        return "conformant" if strategy in self.correct else "violated"
 
 
 _ALL = frozenset(STRATEGIES)
-_POSITION = frozenset({"checkpoint", "resilient"})
+_WHOLE = frozenset(TRANSACTIONS)
+_POSITION = _ALL - {"commit-first", "persist-first"}
 
-# Every run is expected to end with exit code 0 and no lag. That is the point: it proves nothing.
+# Unless a case expects "unproven", its runs end with exit code 0 and no lag. That is the point: it
+# proves nothing. For the transactions of the source, every case also has these hypotheses:
+#   * ordered never shows a state that the source did not have,
+#   * complete never shows a part of a transaction, but does show states that never existed.
 CASES = {
     "healthy": Case(None, "Consumes while the source is changing", _ALL),
     "crash-received": Case("F07", "Killed with records in memory", _ALL, kill_after=RECEIVED),
@@ -87,12 +140,83 @@ CASES = {
     "reemission": Case(
         "F08",
         "Debezium sends changes again, at new offsets",
-        frozenset({"resilient"}),
+        _WHOLE | {"resilient"},
         capture="reemitted",
     ),
+    "crash-writing": Case(
+        "F09",
+        "Killed between two effects of one group",
+        _POSITION | {"persist-first"},
+        kill_after=WRITING,
+    ),
+    "boundaries-first": Case(
+        "F09",
+        "BEGIN and END of every transaction arrive before any change",
+        _WHOLE,
+        strategies=TRANSACTIONS,
+        read_first="boundaries",
+    ),
+    "boundaries-last": Case(
+        "F09",
+        "Every change arrives before any BEGIN or END",
+        _WHOLE,
+        strategies=TRANSACTIONS,
+        read_first="changes",
+    ),
+    "expired-records": Case(
+        "F09",
+        "Kafka deletes records that a stopped consumer had not read yet",
+        frozenset(),
+        unproven=_WHOLE,
+        capture="expiring",
+        kill_after=PERSISTED,
+        expire=True,
+    ),
+    "lifecycle": Case(
+        "F10",
+        "Rows are deleted, written again and given another key",
+        _ALL,
+        strategies=MAIN + VARIANTS,
+        capture="lifecycle",
+    ),
+    "lifecycle-reemission": Case(
+        "F10",
+        "The same, and Debezium sends changes and tombstones again",
+        _WHOLE | {"resilient"},
+        strategies=MAIN + VARIANTS,
+        capture="lifecycle-reemitted",
+    ),
+    "snapshot": Case(
+        "F11",
+        "The source changes while its first snapshot is read",
+        _ALL,
+        capture="snapshot",
+        history=False,
+    ),
+    "snapshot-interrupted": Case(
+        "F11",
+        "Kafka Connect dies during the snapshot, and takes another one",
+        _WHOLE,
+        capture="snapshot-interrupted",
+        history=False,
+    ),
+    "snapshot-repeated": Case(
+        "F11",
+        "Kafka Connect dies after the snapshot, before it saved a position, and takes another one",
+        _WHOLE,
+        capture="snapshot-repeated",
+        history=False,
+    ),
 }
-SCENARIOS = {
-    "healthy": ("healthy",),
-    "consumer-crash": tuple(name for name, case in CASES.items() if case.incident == "F07"),
-    "cdc-replay": tuple(name for name, case in CASES.items() if case.incident == "F08"),
+INCIDENTS = {
+    "F07": "consumer-crash",
+    "F08": "cdc-replay",
+    "F09": "source-transactions",
+    "F10": "deletes",
+    "F11": "snapshot",
 }
+SCENARIOS = {"healthy": ("healthy",)} | {
+    scenario: tuple(name for name, case in CASES.items() if case.incident == incident)
+    for incident, scenario in INCIDENTS.items()
+}
+CELLS = [(name, strategy) for name, case in CASES.items() for strategy in case.strategies]

@@ -48,6 +48,11 @@ class Transaction:
     # Written before the next transaction, but committed after it. The two never share an entity.
     commits_after_next: bool = False
 
+    @property
+    def changes_keys(self) -> bool:
+        """Then the changes come in pairs, and each pair is one ``update`` of a row."""
+        return self.kind == "rekey"
+
 
 @dataclass
 class _Store:
@@ -106,6 +111,35 @@ class _Store:
             changes.append(Change("orders", "d", self.orders.pop(order_id), None))
         return Transaction("erase", tuple(changes))
 
+    def erase_and_restore(self, order_id: str) -> tuple[Transaction, Transaction]:
+        """The same identities come back later. Their versions go on, they do not start again."""
+        order, items = self.orders[order_id], self.items[order_id]
+        erased = self.erase([order_id])
+        self.items[order_id] = {
+            n: {**row, "version": row["version"] + 1} for n, row in items.items()
+        }
+        self.orders[order_id] = {**order, "version": order["version"] + 1}
+        restored = [Change("order_items", "c", None, r) for r in self.items[order_id].values()]
+        order_back = Change("orders", "c", None, self.orders[order_id])
+        return erased, Transaction("restore", (order_back, *restored))
+
+    def rekey(self, order_id: str, new_id: str) -> Transaction:
+        """Debezium turns the update of a key into a delete, a tombstone and an insert."""
+        order, items = self.orders.pop(order_id), self.items.pop(order_id)
+        self.lines[new_id] = self.lines.pop(order_id)
+        self.orders[new_id] = {**order, "order_id": new_id, "version": 1}
+        self.items[new_id] = {n: {**r, "order_id": new_id, "version": 1} for n, r in items.items()}
+        pairs = [("orders", order, self.orders[new_id])]
+        pairs += [("order_items", items[n], self.items[new_id][n]) for n in sorted(items)]
+        return Transaction(
+            "rekey",
+            tuple(
+                change
+                for table, old, new in pairs
+                for change in (Change(table, "d", old, None), Change(table, "c", None, new))
+            ),
+        )
+
     def _add_item(self, order_id: str) -> Change:
         self.lines[order_id] += 1
         after = {
@@ -160,6 +194,69 @@ def plan_transactions(seed: int, orders: int) -> list[Transaction]:
     paid = [order_id for order_id, row in store.orders.items() if row["status"] == "paid"]
     done.append(store.erase([*cancelled, *paid[:1]]))
     return _with_overlaps(done, store.rng)
+
+
+def _placed(store: _Store, seed: int, orders: int) -> tuple[list[str], list[Transaction]]:
+    events = generate_batches(seed, orders, 1)[0].events
+    placed = [e for e in events if e.event_type == "order_placed"]
+    return [e.order_id for e in placed], [store.place(e) for e in placed]
+
+
+def plan_lifecycle(seed: int, orders: int) -> list[Transaction]:
+    """Orders that are deleted, come back, are replaced at once, or get another identity."""
+    store = _Store(random.Random(f"lifecycle/{seed}/{orders}"))
+    ids, placed = _placed(store, seed, orders)
+    steps: list[list[Transaction]] = []
+    for n, order_id in enumerate(ids):
+        line = min(store.items[order_id])
+        quantity = store.items[order_id][line]["quantity"]
+        twice = [c for q in (1, 2) for c in store._set_quantity(order_id, line, quantity + q)]
+        mine = [Transaction("twice", tuple(twice)), *store.close(order_id, "paid")]
+        if n % 4 == 0:  # gone, and back in another transaction
+            mine += store.erase_and_restore(order_id)
+        elif n % 4 == 1:  # gone and back in one transaction
+            gone, back = store.erase_and_restore(order_id)
+            mine.append(Transaction("replace", gone.changes + back.changes))
+        elif n % 4 == 2:
+            mine.append(store.rekey(order_id, f"{order_id}-moved"))
+        else:  # gone for good
+            mine.append(store.erase([order_id]))
+        steps.append(mine)
+    done = list(placed)
+    while any(steps):  # one step of each order in turn, so that their transactions interleave
+        done += [mine.pop(0) for mine in steps if mine]
+    return _with_overlaps(done, store.rng)
+
+
+@dataclass(frozen=True)
+class SnapshotPlan:
+    """What happens around a snapshot, by the moment at which it happens."""
+
+    before: list[Transaction]  # there is no capture yet
+    during: list[Transaction]  # the first snapshot is being read, or was just read
+    down: list[Transaction]  # Kafka Connect is dead, if it dies at all
+    open: Transaction  # written before the last snapshot, and committed after it
+    after: list[Transaction]
+
+
+def plan_snapshot(seed: int, orders: int) -> SnapshotPlan:
+    store = _Store(random.Random(f"snapshot/{seed}/{orders}"))
+    ids, before = _placed(store, seed, orders)
+    late = before.pop()  # it does not exist when the snapshot begins
+    ids.pop()
+    before += [t for order_id in ids for t in store.close(order_id, "paid")]
+    deleted_during, deleted_down, held, *others = ids
+
+    def updates(some: list[str]) -> list[Transaction]:
+        return [t for order_id in some for t in store.update(order_id)]
+
+    third = len(others) // 3
+    during = [*updates(others[:third]), store.erase([deleted_during]), late]
+    down = [*updates(others[third : 2 * third]), store.erase([deleted_down])]
+    line = min(store.items[held])
+    more = store.items[held][line]["quantity"] + 1
+    open_ = Transaction("quantity", store._set_quantity(held, line, more))
+    return SnapshotPlan(before, during, down, open_, updates(others))
 
 
 def _with_overlaps(planned: list[Transaction], rng: random.Random) -> list[Transaction]:
