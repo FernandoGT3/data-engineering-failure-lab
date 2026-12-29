@@ -53,8 +53,9 @@ was never wrong above, was wrong after a rollback and after an expiry**, without
 | [Its orphans were deleted](incidents/F19-orphan-files-expiration.md#which-files-may-go) while a writer hung | The writer was told that it had succeeded, and the table could not be opened any more | An empty snapshot as a fence, or not deleting |
 | [Its catalog was away, or locked](incidents/F16-concurrent-writers.md#with-an-end) | Writers waited without an end, or gave up too soon | Limits for conflicts and for time, and the answer "I do not know" |
 
-This time, not all hypotheses held. Of 148 expected results, 5 were refuted, and so was one of six guesses about quantities. All were
-committed before the code, and stay in the source next to what happened instead. One of the
+This time, not all hypotheses held. Of 148 expected results, 5 were refuted, and so was one of six guesses about quantities. They stay
+in the source next to what happened instead. 143 were committed before the code (`68aa4b5`). The five of `patient` were an answer to
+a refuted one, written before its own first run. One of the
 strategies also [failed in its first run](incidents/F19-orphan-files-expiration.md#the-first-run-was-wrong) and was repaired.
 
 | Hypothesis | What happened |
@@ -268,6 +269,17 @@ Measured on a machine with 22 threads, as single measurements and not as benchma
 | Memory of all processes, at most | 782 MB | 711 MB |
 | Memory of the container, limited to 128 MB | 49 MB | – |
 | Evidence on disk | 27 MB | 26 MB |
+
+The later parts, on the same machine, which was hot and slowed itself down:
+
+| | `trial all`, PostgreSQL | `races`, PostgreSQL |
+|---|---:|---:|
+| Time | 246 s, 148 trials | 225 s, 27 races |
+| Memory of all processes, at most | 773 MB | not measured |
+| Memory of the container | 39 MB | not measured |
+| Evidence on disk | 43 MB | 100 MB |
+
+Half of the evidence of the races comes from three of them: `conditional` with 8 writers, and what it threw away.
 
 The packages take about 250 MB, most of it PyArrow. The image of PostgreSQL is the one of the streaming lab. Without `--extra lakehouse`,
 none of this is installed, and no other command loads it.
