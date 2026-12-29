@@ -10,12 +10,16 @@ A capture ends when it can be proved complete, not when it was quiet for a while
 From then on nobody writes to the topics, so their end offsets are the end of the log. As a second
 proof, each change of the workload must be in the log at least once. Consumers of one capture read
 exactly the same records at the same offsets.
+
+A snapshot is the exception to the second proof: changes from before it are in the log only as rows,
+or not at all. Then each change that was committed after the last snapshot must be there.
 """
 
 import json
 import secrets
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -24,12 +28,25 @@ from confluent_kafka import Consumer, TopicPartition
 from confluent_kafka.admin import NewTopic
 from psycopg import sql
 
-from failure_lab.streaming import services
+from failure_lab.streaming import reconciliation, services
 from failure_lab.streaming.consumer import as_rows
-from failure_lab.streaming.records import Partition, Record, change_identity, decode
+from failure_lab.streaming.records import (
+    CONTROL_TOPICS,
+    Partition,
+    Record,
+    change_identity,
+    decode,
+)
 from failure_lab.streaming.reference import RELATIONS, expected_state
 from failure_lab.streaming.services import ServicesError, connect_api, wait_until
-from failure_lab.streaming.workload import KEYS, Change, Transaction, plan_transactions
+from failure_lab.streaming.workload import (
+    KEYS,
+    Change,
+    Transaction,
+    plan_lifecycle,
+    plan_snapshot,
+    plan_transactions,
+)
 
 PARTITIONS = 3
 SOURCE_SCHEMA = """
@@ -42,10 +59,17 @@ create table order_items (
     unit_price_cents bigint not null, version integer not null, primary key (order_id, line)
 );
 create table capture_fence (id integer primary key);
+insert into capture_fence values (0);
 -- Without this, an update or a delete does not say what the row was before.
 alter table orders replica identity full;
 alter table order_items replica identity full;
 """
+# A snapshot reads the tables in this order. The query for the fence waits for a lock, so the lab
+# can hold a real snapshot between the orders and their items. An advisory lock needs no
+# transaction id. A lock on a table does, and then the snapshot would not even begin.
+TABLES = ("orders", "capture_fence", "order_items")
+GATE = 7
+GATED = f"select f.* from capture_fence f where pg_advisory_lock_shared({GATE})::text = ''"
 
 
 @dataclass(frozen=True)
@@ -54,6 +78,7 @@ class Capture:
     directory: Path
     transactions: list[Transaction]  # in the order in which they were committed
     records: list[Record]
+    begin: dict[Partition, int]  # the first offsets that Kafka still has
     target: dict[Partition, int]
     facts: dict
 
@@ -74,6 +99,11 @@ def places(name: str) -> list[Partition]:
     return [(topic, p) for topic in topics(name).values() for p in range(PARTITIONS)]
 
 
+def control_places(name: str) -> list[Partition]:
+    """Where Debezium says when transactions begin and end, and how a snapshot went."""
+    return [(f"{name}.{topic}", 0) for topic in CONTROL_TOPICS]
+
+
 def capture(
     kind: str,
     seed: int,
@@ -86,50 +116,163 @@ def capture(
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     directory = root / f"{stamp}-{kind}-{name.removeprefix('lab_')}"
     directory.mkdir(parents=True)
-    planned = plan_transactions(seed, orders)
     try:
-        _prepare(name)
-        when_ready(name, directory)
-        with services.database(name) as main, services.database(name) as other:
-            if kind == "reemitted":
-                first, second = _cut(planned, 1 / 3), _cut(planned, 2 / 3)
-                committed = _execute(planned[:first], main, other)
-                _wait_for_records(name, _changes(committed))
-                _save_position(name)
-                committed += _execute(planned[first:second], main, other)
-                # Kafka has everything so far, but the position is not saved.
-                _wait_for_records(name, _changes(committed))
-                services.kill_connect()
-                services.start_connect()
-                _wait_for_capture(name)
-                committed += _execute(planned[second:], main, other)
+        with _source(name) as main, services.database(name) as other:
+            source = _Source(name, main, other, directory)
+            if kind.startswith("snapshot"):
+                required = _capture_snapshot(source, kind, seed, orders, when_ready, directory)
             else:
-                committed = _execute(planned, main, other)
+                plan = plan_lifecycle if kind.startswith("lifecycle") else plan_transactions
+                _connect(name, "no_data")
+                _wait_for_capture(name)
+                when_ready(name, directory)
+                _capture_changes(source, plan(seed, orders), kind.endswith("reemitted"))
+                required = source.changes
             fence = _fence(name, main)
             end = _finish(name, fence)
-            source = _source_state(main)
-        target = {place: end[place] for place in places(name)}
-        records = read_log(target)
-        changes = _changes(committed)
-        _require_complete(changes, records, source)
+            source.sign("end")
+            rows = _source_state(main)
+        target = {place: end[place] for place in [*places(name), *control_places(name)]}
+        log = read_log(target)
+        records = [r for r in log if r.table in KEYS]
+        changes = source.changes
+        _require_complete(changes, required, records, rows)
         facts = {
             "name": name,
             "kind": kind,
             "seed": seed,
             "orders": orders,
             "captured_at": stamp,
-            "transactions": len(planned),
+            "transactions": len(source.committed),
             "changes": len(changes),
             "records": len(records),
+            "control_records": len(log) - len(records),
             "fence": fence,
             "target": as_rows(target),
             "versions": _versions(records),
         }
-        _write_evidence(directory, facts, changes, records)
+        _write_evidence(directory, facts, source.committed, log)
     except BaseException:
         release(name)
         raise
-    return Capture(name, directory, committed, records, target, facts)
+    begin = dict.fromkeys(target, 0)
+    return Capture(name, directory, source.committed, records, begin, target, facts)
+
+
+@dataclass
+class _Source:
+    """The database of the store, and what was committed to it so far."""
+
+    name: str
+    main: psycopg.Connection
+    other: psycopg.Connection
+    directory: Path
+    committed: list[Transaction] = field(default_factory=list)
+
+    @property
+    def changes(self) -> list[Change]:
+        return _changes(self.committed)
+
+    def run(self, planned: list[Transaction]) -> None:
+        self.committed += _execute(planned, self.main, self.other)
+
+    def sign(self, label: str) -> None:
+        """Note what the source contains now, before anything else is written to it."""
+        point = reconciliation.source_point(self.name, label)
+        unfinished = self.directory / f"{label}.unfinished"
+        unfinished.write_text(json.dumps(point | {"transactions": len(self.committed)}) + "\n")
+        unfinished.rename(self.directory / f"point-{label}.json")
+
+
+def _capture_changes(source: _Source, planned: list[Transaction], reemitted: bool) -> None:
+    first, second = _cut(planned, 1 / 3), _cut(planned, 2 / 3)
+    source.run(planned[:first])
+    if reemitted:
+        _wait_for_records(source.name, source.changes)
+        _save_position(source.name)
+    source.run(planned[first:second])
+    source.sign("middle")
+    if reemitted:
+        # Kafka has everything so far, but the position is not saved.
+        _wait_for_records(source.name, source.changes)
+        services.kill_connect()
+        services.start_connect()
+        _wait_for_capture(source.name)
+    source.run(planned[second:])
+
+
+def _capture_snapshot(
+    source: _Source,
+    kind: str,
+    seed: int,
+    orders: int,
+    when_ready: Callable[[str, Path], None],
+    directory: Path,
+) -> list[Change]:
+    """Returns the changes that the log has to contain, those from after the last snapshot."""
+    name, plan = source.name, plan_snapshot(seed, orders)
+    source.run(plan.before)
+    held = kind != "snapshot-repeated"
+    with services.database(name) as gate:
+        if held:
+            gate.execute("select pg_advisory_lock(%s)", [GATE])
+        _connect(name, "initial")
+        when_ready(name, directory)
+        if held:
+            waiting = "select 1 from pg_locks where locktype = 'advisory' and not granted"
+            wait_until("the snapshot waits", lambda: gate.execute(waiting).fetchone())
+            source.run(plan.during)
+            if kind == "snapshot":
+                gate.execute("select pg_advisory_unlock(%s)", [GATE])
+        if kind == "snapshot":
+            _wait_for_snapshots(name, 1)
+            source.run([*plan.down, plan.open, *plan.after])
+            return _changes(source.committed[len(plan.before) :])
+        orders_topic = [place for place in places(name) if place[0].endswith(".orders")]
+        if held:  # Debezium keeps back the last row that it read
+            wait_until(
+                "orders of the snapshot are in Kafka",
+                lambda: sum(end_offsets(orders_topic).values()) >= len(plan.before) // 3,
+            )
+        else:
+            _wait_for_snapshots(name, 1)
+            begun = sum(end_offsets(places(name)).values())
+            source.run(plan.during)
+            wait_until(
+                "changes after the snapshot are in Kafka",
+                lambda: (
+                    sum(end_offsets(places(name)).values())
+                    >= begun + _records_of(_changes(plan.during))
+                ),
+            )
+        services.kill_connect()
+        source.run(plan.down)
+        with source.other.transaction():  # it is open while the second snapshot is taken
+            _write(plan.open, source.other)
+            if held:
+                gate.execute("select pg_advisory_unlock(%s)", [GATE])
+            services.start_connect()
+            _wait_for_snapshots(name, 1 if held else 2)
+    source.committed.append(plan.open)
+    source.run(plan.after)
+    return _changes([plan.open, *plan.after])
+
+
+def _wait_for_snapshots(name: str, number: int) -> None:
+    place = (f"{name}.notifications", 0)
+
+    def completed() -> bool:
+        notices = read_log(end_offsets([place]))
+        return sum(r.value["type"] == "COMPLETED" for r in notices) >= number
+
+    wait_until(f"snapshot {number} is complete", completed)
+
+
+@contextmanager
+def _source(name: str) -> Iterator[psycopg.Connection]:
+    _prepare(name)
+    with services.database(name) as db:
+        yield db
 
 
 def _prepare(name: str) -> None:
@@ -137,13 +280,23 @@ def _prepare(name: str) -> None:
         db.execute(sql.SQL("create database {}").format(sql.Identifier(name)))
     with services.database(name) as db:
         db.execute(SOURCE_SCHEMA)
+        # Made here, because Debezium would wait for the snapshot's gate to do it.
+        db.execute(
+            sql.SQL("create publication {} for table {}").format(
+                sql.Identifier(name), sql.SQL(", ").join(map(sql.Identifier, TABLES))
+            )
+        )
     admin = services.kafka_admin()  # it takes its answers with it when it is collected
     created = admin.create_topics(
         [NewTopic(topic, PARTITIONS, 1) for topic in topics(name).values()]
         + [NewTopic(f"{name}.public.capture_fence", 1, 1)]
+        + [NewTopic(topic, 1, 1) for topic, _ in control_places(name)]
     )
     for future in created.values():
         future.result(30)
+
+
+def _connect(name: str, snapshot: str) -> None:
     json_converter = "org.apache.kafka.connect.json.JsonConverter"
     connect_api(
         "PUT",
@@ -159,17 +312,20 @@ def _prepare(name: str) -> None:
             "topic.prefix": name,
             "slot.name": name,
             "publication.name": name,
-            "publication.autocreate.mode": "filtered",
-            "table.include.list": "public.orders,public.order_items,public.capture_fence",
-            # The tables are empty. How a snapshot and the changes after it fit together is F11.
-            "snapshot.mode": "no_data",
+            "publication.autocreate.mode": "disabled",
+            "table.include.list": ",".join(f"public.{table}" for table in TABLES),
+            "snapshot.mode": snapshot,
+            "snapshot.select.statement.overrides": "public.capture_fence",
+            "snapshot.select.statement.overrides.public.capture_fence": GATED,
+            "provide.transaction.metadata": "true",
+            "notification.enabled.channels": "sink",
+            "notification.sink.topic.name": f"{name}.notifications",
             "key.converter": json_converter,
             "key.converter.schemas.enable": "false",
             "value.converter": json_converter,
             "value.converter.schemas.enable": "false",
         },
     )
-    _wait_for_capture(name)
 
 
 def _wait_for_capture(name: str) -> None:
@@ -207,7 +363,11 @@ def _execute(
 
 
 def _write(transaction: Transaction, db: psycopg.Connection) -> None:
-    bulk = [c for c in transaction.changes if transaction.kind == "place" and c.table != "orders"]
+    if transaction.changes_keys:
+        _change_keys(transaction, db)
+        return
+    copied = transaction.kind in ("place", "restore")
+    bulk = [c for c in transaction.changes if copied and c.table != "orders"]
     for change in transaction.changes:
         if change in bulk:
             continue
@@ -237,6 +397,21 @@ def _write(transaction: Transaction, db: psycopg.Connection) -> None:
                 copy.write_row([*change.after.values()])
 
 
+def _change_keys(transaction: Transaction, db: psycopg.Connection) -> None:
+    for old, new in zip(transaction.changes[::2], transaction.changes[1::2], strict=True):
+        key = KEYS[old.table]
+        done = db.execute(
+            sql.SQL("update {} set {} where {}").format(
+                sql.Identifier(old.table),
+                sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(c)) for c in new.after),
+                sql.SQL(" and ").join(sql.SQL("{} = %s").format(sql.Identifier(c)) for c in key),
+            ),
+            [*new.after.values(), *old.key],
+        )
+        if done.rowcount != 1:
+            raise RuntimeError(f"key of {old.table} {old.key}: {done.rowcount} rows")
+
+
 def _save_position(name: str) -> None:
     _stop(name)
     connect_api("PUT", f"/connectors/{name}/resume")
@@ -260,17 +435,24 @@ def _stop(name: str) -> int:
 
 
 def _wait_for_records(name: str, changes: list[Change]) -> None:
-    expected = len(changes) + sum(change.op == "d" for change in changes)  # and its tombstone
+    expected = _records_of(changes)
     wait_until(
         "all changes are in Kafka", lambda: sum(end_offsets(places(name)).values()) >= expected
     )
 
 
+def _records_of(changes: list[Change]) -> int:
+    return len(changes) + sum(change.op == "d" for change in changes)  # which have a tombstone
+
+
 def _fence(name: str, db: psycopg.Connection) -> dict:
     db.execute("insert into capture_fence values (1)")
     place = (f"{name}.public.capture_fence", 0)
-    wait_until("the fence is in Kafka", lambda: end_offsets([place])[place])
-    record = read_log(end_offsets([place]))[0]
+
+    def arrived() -> list[Record]:  # a snapshot also sends the row that was there from the start
+        return [r for r in read_log(end_offsets([place])) if r.value["after"]["id"] == 1]
+
+    record = wait_until("the fence is in Kafka", arrived)[0]
     return {"lsn": record.lsn, "txId": record.value["source"]["txId"]}
 
 
@@ -279,7 +461,14 @@ def _finish(name: str, fence: dict) -> dict[Partition, int]:
     if saved < fence["lsn"]:
         raise ServicesError(f"the capture stopped at {saved}, before the fence at {fence['lsn']}")
     fence["saved_position"] = saved
-    return end_offsets(places(name))
+    return end_offsets([*places(name), *control_places(name)])
+
+
+def expire(place: Partition, offset: int) -> None:
+    """Delete the records before ``offset``, as Kafka does when their retention ends."""
+    admin = services.kafka_admin()
+    for future in admin.delete_records([TopicPartition(*place, offset)]).values():
+        future.result(30)
 
 
 def _reader() -> Consumer:
@@ -339,13 +528,16 @@ def _source_state(db: psycopg.Connection) -> dict:
     }
 
 
-def _require_complete(changes: list[Change], records: list[Record], source: dict) -> None:
-    planned = {change.identity for change in changes}
-    captured = {change_identity(record) for record in records} - {None}
-    if planned != captured:
+def _require_complete(
+    changes: list[Change], required: list[Change], records: list[Record], source: dict
+) -> None:
+    captured = {change_identity(r) for r in records if r.value and r.value["op"] != "r"}
+    missing = {change.identity for change in required} - captured
+    unknown = captured - {change.identity for change in changes}
+    if missing or unknown:
         raise ServicesError(
-            f"the log is not what was written: {len(planned - captured)} changes missing, "
-            f"{len(captured - planned)} unknown"
+            f"the log is not what was written: {len(missing)} changes missing, "
+            f"{len(unknown)} unknown"
         )
     truth = expected_state(changes)
     for table, rows in source.items():
@@ -365,11 +557,21 @@ def _versions(records: list[Record]) -> dict:
 
 
 def _write_evidence(
-    directory: Path, facts: dict, changes: list[Change], records: list[Record]
+    directory: Path,
+    facts: dict,
+    committed: list[Transaction],
+    records: list[Record],
 ) -> None:
     (directory / "capture.json").write_text(json.dumps(facts, indent=2) + "\n")
     for name, lines in (
-        ("workload.jsonl", [vars(change) for change in changes]),
+        (
+            "workload.jsonl",
+            [
+                {"transaction": n, "kind": transaction.kind, **vars(change)}
+                for n, transaction in enumerate(committed, 1)
+                for change in transaction.changes
+            ],
+        ),
         ("log.jsonl", [vars(record) for record in records]),
     ):
         text = "".join(json.dumps(line, default=str) + "\n" for line in lines)

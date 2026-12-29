@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from failure_lab.streaming.workload import KEYS
 
 Partition = tuple[str, int]  # topic and number
+BOUNDARIES, NOTIFICATIONS = CONTROL_TOPICS = ("transaction", "notifications")
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class Record:
 
     @property
     def table(self) -> str:
+        """Or the name of a control topic."""
         return self.topic.rpartition(".")[2]
 
     @property

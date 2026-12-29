@@ -104,7 +104,7 @@ def exclusive_use() -> Iterator[None]:
         yield
 
 
-def database(name: str = "lab") -> psycopg.Connection:
+def database(name: str = "lab", replication: bool = False) -> psycopg.Connection:
     return psycopg.connect(
         host="127.0.0.1",
         port=PORTS["postgres"],
@@ -113,6 +113,7 @@ def database(name: str = "lab") -> psycopg.Connection:
         dbname=name,
         autocommit=True,
         connect_timeout=10,
+        **({"replication": "database"} if replication else {}),
     )
 
 

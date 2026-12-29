@@ -104,7 +104,7 @@ class Case:
     def expected(self, strategy: str) -> str:
         if strategy in self.unproven:
             return "unproven"
-        return "conformant" if strategy in self.correct else "violated"
+        return "right" if strategy in self.correct else "wrong"
 
 
 _ALL = frozenset(STRATEGIES)

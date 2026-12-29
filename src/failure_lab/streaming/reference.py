@@ -28,12 +28,16 @@ RELATIONS = {
 }
 
 
+CURRENT = ("orders", "order_items", "daily_revenue")  # what does not need every past change
+
+
 def expected_state(changes: Iterable[Change]) -> State:
     tables: dict[str, dict[tuple, dict]] = {"orders": {}, "order_items": {}}
     history = []
     for change in changes:
         if change.after is None:
-            del tables[change.table][change.key]
+            # Absent only if a part of the changes is given, as when judging a sink half way.
+            tables[change.table].pop(change.key, None)
         else:
             tables[change.table][change.key] = change.after
         if change.table == "orders":
@@ -56,7 +60,9 @@ def expected_state(changes: Iterable[Change]) -> State:
     }
 
 
-def digest(state: State) -> str:
-    """The same for two states exactly when they have the same rows, the same number of times."""
-    text = repr([(name, sorted(map(repr, state[name]))) for name in RELATIONS])
-    return hashlib.sha256(text.encode()).hexdigest()[:16]
+def digest(state: State) -> dict[str, str]:
+    """By relation. The same exactly when both have the same rows, the same number of times."""
+    return {
+        name: hashlib.sha256(repr(sorted(map(repr, state[name]))).encode()).hexdigest()[:16]
+        for name in RELATIONS
+    }
