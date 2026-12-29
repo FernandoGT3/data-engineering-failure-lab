@@ -12,6 +12,7 @@ import argparse
 import json
 import sys
 from datetime import timedelta
+from importlib import import_module
 from pathlib import Path
 
 from failure_lab.conflicts import describe_conflicts
@@ -40,8 +41,8 @@ SHOWN_DIVERGENCES = 5
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
-    if arguments[:1] == ["streaming"]:
-        return _streaming(arguments[1:])
+    if arguments[:1] in (["streaming"], ["lakehouse"]):
+        return _optional(arguments[0], arguments[1:])
     parser = _build_parser()
     args = parser.parse_args(arguments)
     if args.command == "list":
@@ -64,14 +65,14 @@ def main(argv: list[str] | None = None) -> int:
     return _report_run(records[0], args) if args.command == "run" else _report_compare(records)
 
 
-def _streaming(argv: list[str]) -> int:
-    """The optional lab has a command line of its own, and is not imported before it is needed."""
+def _optional(lab: str, argv: list[str]) -> int:
+    """An optional lab has a command line of its own, and is not imported before it is needed."""
     try:
-        from failure_lab.streaming.cli import main as streaming
+        commands = import_module(f"failure_lab.{lab}.cli")
     except ModuleNotFoundError as error:
-        print(f"{error.name} is not installed. Run: uv sync --extra streaming", file=sys.stderr)
+        print(f"{error.name} is not installed. Run: uv sync --extra {lab}", file=sys.stderr)
         return 2
-    return streaming(argv)
+    return commands.main(argv)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -82,6 +83,7 @@ def _build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list the available scenarios")
     commands.add_parser("streaming", help="the optional streaming and CDC lab, which needs Docker")
+    commands.add_parser("lakehouse", help="the optional lab about Apache Iceberg tables")
     run = commands.add_parser("run", help="run one scenario with one strategy")
     compare = commands.add_parser("compare", help="run one scenario with every relevant strategy")
     start = commands.add_parser(

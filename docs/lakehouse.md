@@ -9,7 +9,7 @@ Workload → writer → data files → Iceberg metadata → catalog → snapshot
 
 ## Technologies
 
-Chosen on 2026-12-30, from the official documentation, the source of the library, and small trials.
+Chosen on 2026-12-29, from the official documentation, the source of the library, and small trials.
 
 | Question | Decision | Why |
 |---|---|---|
