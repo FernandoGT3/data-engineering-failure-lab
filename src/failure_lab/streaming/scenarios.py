@@ -17,6 +17,19 @@ RECEIVED, WRITING, APPLIED, PERSISTED, ACKNOWLEDGED = STEPS = (
 )
 
 
+GROUP_SIZE = 10  # records per transaction of the sink
+
+
+@dataclass(frozen=True)
+class Options:
+    """The defaults are the documented experiments, the main matrix."""
+
+    seed: int = 42
+    orders: int = 20
+    group_size: int = GROUP_SIZE
+    kill_group: int | None = None  # the middle one by default
+
+
 @dataclass(frozen=True)
 class Strategy:
     """All strategies apply the same effects with the same code. They differ in what follows."""

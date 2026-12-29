@@ -16,10 +16,11 @@ from pathlib import Path
 from failure_lab.paths import REPO_ROOT
 from failure_lab.streaming.reconciliation import METHODS, differences, size
 from failure_lab.streaming.records import Record
-from failure_lab.streaming.reference import RELATIONS, expected_state
+from failure_lab.streaming.reference import expected_state
 from failure_lab.streaming.scenarios import STRATEGIES
 from failure_lab.streaming.sink import Sink
-from failure_lab.streaming.workload import KEYS, plan_transactions
+from failure_lab.streaming.tables import KEYS, RELATIONS
+from failure_lab.streaming.workload import plan_transactions
 from failure_lab.validation import compare_states
 
 LOG = REPO_ROOT / "fixtures" / "cdc" / "steady.jsonl"

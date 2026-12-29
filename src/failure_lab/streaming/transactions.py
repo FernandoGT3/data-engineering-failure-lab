@@ -24,7 +24,7 @@ from failure_lab.streaming.reconciliation import signatures
 from failure_lab.streaming.records import BOUNDARIES, NOTIFICATIONS, Record
 from failure_lab.streaming.scenarios import STRATEGIES, Strategy
 from failure_lab.streaming.sink import Sink
-from failure_lab.streaming.workload import KEYS
+from failure_lab.streaming.tables import KEYS
 
 _SCHEMA = """
 create table if not exists held_changes (

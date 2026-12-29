@@ -20,7 +20,6 @@ from confluent_kafka import Consumer, KafkaException, TopicPartition
 
 from failure_lab.journal import Journal
 from failure_lab.streaming.records import CONTROL_TOPICS, Partition, Record, decode
-from failure_lab.streaming.reference import digest
 from failure_lab.streaming.scenarios import (
     ACKNOWLEDGED,
     APPLIED,
@@ -30,6 +29,7 @@ from failure_lab.streaming.scenarios import (
     WRITING,
     start_positions,
 )
+from failure_lab.streaming.tables import digest
 from failure_lab.streaming.transactions import open_sink
 
 SILENCE_SECONDS = 60  # without any record, while some are known to exist

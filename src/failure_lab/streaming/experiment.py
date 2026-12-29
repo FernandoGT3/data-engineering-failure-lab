@@ -7,7 +7,7 @@ import time
 from collections import Counter
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from functools import cached_property, partial
 from pathlib import Path
 
@@ -27,24 +27,16 @@ from failure_lab.streaming.consumer import EXIT_UNPROVEN, as_positions, as_rows
 from failure_lab.streaming.identities import study
 from failure_lab.streaming.reconciliation import differences
 from failure_lab.streaming.records import Partition, change_identity
-from failure_lab.streaming.reference import CURRENT, RELATIONS, digest, expected_state
-from failure_lab.streaming.scenarios import CASES, STRATEGIES, Strategy
+from failure_lab.streaming.reference import expected_state
+from failure_lab.streaming.scenarios import CASES, STRATEGIES, Options, Strategy
+from failure_lab.streaming.tables import CURRENT, KEYS, RELATIONS, digest
 from failure_lab.streaming.transactions import open_sink
-from failure_lab.streaming.workload import KEYS, Change
+from failure_lab.streaming.workload import Change
 from failure_lab.validation import State, compare_states
 
-GROUP_SIZE = 10
 ATTEMPT_SECONDS = 180
 EXPIRED = 6  # records that are deleted beyond the furthest consumer
 Cell = tuple[str, str]  # case and strategy
-
-
-@dataclass(frozen=True)
-class Options:
-    seed: int = 42
-    orders: int = 20
-    group_size: int = GROUP_SIZE
-    kill_group: int | None = None  # the middle one by default
 
 
 class Judge:

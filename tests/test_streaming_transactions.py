@@ -22,12 +22,12 @@ from failure_lab.streaming.evidence import collect
 from failure_lab.streaming.identities import CANDIDATES, study
 from failure_lab.streaming.reconciliation import differences
 from failure_lab.streaming.records import BOUNDARIES, CONTROL_TOPICS, NOTIFICATIONS, Record
-from failure_lab.streaming.reference import CURRENT, RELATIONS, digest, expected_state
+from failure_lab.streaming.reference import expected_state
 from failure_lab.streaming.retention import prunable, prune
 from failure_lab.streaming.scenarios import CASES, STRATEGIES, TRANSACTIONS
+from failure_lab.streaming.tables import CURRENT, KEYS, RELATIONS, digest
 from failure_lab.streaming.transactions import open_sink
 from failure_lab.streaming.workload import (
-    KEYS,
     Transaction,
     plan_lifecycle,
     plan_snapshot,

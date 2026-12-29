@@ -9,9 +9,9 @@ from dataclasses import dataclass, field
 
 from failure_lab.domain import OrderEvent
 from failure_lab.generator import generate_batches
+from failure_lab.streaming.tables import KEYS
 
 UPDATES = ("quantity", "add", "remove", "twice", "revert")
-KEYS = {"orders": ("order_id",), "order_items": ("order_id", "line")}
 
 
 @dataclass(frozen=True)

@@ -10,6 +10,7 @@ then judged by two kinds of mistake:
 
 import json
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 
 from failure_lab.streaming.records import Record, change_identity
 
@@ -121,3 +122,29 @@ def _facts(records: list[Record]) -> dict:
         "copies_in_another_partition": sum(len({r.place for r in g}) > 1 for g in repeated),
         "fields_that_differ_between_copies": dict(different),
     }
+
+
+def repetitions(records: Iterable[Record]) -> dict:
+    """What a log contains again. It shows whether an injected repetition took place."""
+    seen, copies, snapshots = set(), Counter(), set()
+    for record in records:
+        if record.value is None:
+            continue
+        if record.value["op"] == "r":
+            snapshots.add(record.lsn)
+        elif (identity := (change_identity(record), record.lsn)) in seen:
+            copies[record.value["op"]] += 1
+        else:
+            seen.add(identity)
+    return {"copies": dict(sorted(copies.items())), "snapshots": len(snapshots)}
+
+
+def fault_missing(kind: str, found: dict) -> str | None:
+    """Why the hypotheses about this kind of capture cannot be judged on this log."""
+    if kind.endswith("reemitted") and not found["copies"]:
+        return "nothing was sent again"
+    if kind == "lifecycle-reemitted" and "d" not in found["copies"]:
+        return "no delete was sent again"
+    if kind in ("snapshot-interrupted", "snapshot-repeated") and found["snapshots"] < 2:
+        return "there is no second snapshot"
+    return None

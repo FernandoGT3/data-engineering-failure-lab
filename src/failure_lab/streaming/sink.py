@@ -15,8 +15,8 @@ import duckdb
 from failure_lab.database import connect
 from failure_lab.streaming.reconciliation import signatures
 from failure_lab.streaming.records import Partition, Record, to_date
-from failure_lab.streaming.reference import RELATIONS
 from failure_lab.streaming.scenarios import Strategy
+from failure_lab.streaming.tables import RELATIONS
 from failure_lab.validation import State
 
 _SCHEMA = """

@@ -23,10 +23,10 @@ from failure_lab.journal import read_journal
 from failure_lab.streaming import capture as capturing
 from failure_lab.streaming import services
 from failure_lab.streaming.consumer import Reader
-from failure_lab.streaming.experiment import Judge, Options, _views, run_cases
+from failure_lab.streaming.experiment import Judge, _views, run_cases
 from failure_lab.streaming.records import change_identity
-from failure_lab.streaming.reference import digest
-from failure_lab.streaming.scenarios import CASES, CELLS, RECORDS, STRATEGIES, TRANSACTIONS
+from failure_lab.streaming.scenarios import CASES, CELLS, RECORDS, STRATEGIES, TRANSACTIONS, Options
+from failure_lab.streaming.tables import digest
 
 # One worker, because one of the faults stops Kafka Connect for everybody.
 pytestmark = pytest.mark.xdist_group("streaming")

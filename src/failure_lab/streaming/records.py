@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from failure_lab.streaming.workload import KEYS
+from failure_lab.streaming.tables import KEYS
 
 Partition = tuple[str, int]  # topic and number
 BOUNDARIES, NOTIFICATIONS = CONTROL_TOPICS = ("transaction", "notifications")

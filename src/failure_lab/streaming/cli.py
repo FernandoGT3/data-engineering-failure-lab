@@ -7,9 +7,9 @@ from pathlib import Path
 
 from failure_lab.paths import DEFAULT_REPORTS_DIR
 from failure_lab.streaming import detection, services
-from failure_lab.streaming.experiment import GROUP_SIZE, Options, run_cases
+from failure_lab.streaming.experiment import run_cases
 from failure_lab.streaming.retention import prunable, prune
-from failure_lab.streaming.scenarios import CASES, CELLS, SCENARIOS
+from failure_lab.streaming.scenarios import CASES, CELLS, GROUP_SIZE, SCENARIOS, Options
 
 EXIT_OK, EXIT_FAILED, EXIT_REFUTED = 0, 1, 3
 
@@ -95,7 +95,8 @@ def _experiments(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
 
 def as_markdown(results: list[dict]) -> str:
     header = (
-        *("Case", "Strategy", "Reported", "Result", "Lost", "Repeated", "Received again"),
+        *("Case", "Strategy", "Reported", "Result", "Order changes lost"),
+        *("Order changes repeated", "Records received again"),
         *("Revenue", "Wrong views", "Torn", "Never in source", "Checks", "Reconciliation"),
         "Hypothesis",
     )

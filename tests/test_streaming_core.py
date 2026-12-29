@@ -19,11 +19,12 @@ import yaml
 
 from failure_lab.cli import main
 from failure_lab.paths import FIXTURES_DIR, REPO_ROOT
-from failure_lab.streaming.identities import study
+from failure_lab.streaming.identities import fault_missing, repetitions, study
 from failure_lab.streaming.records import Record, change_identity, decode
-from failure_lab.streaming.reference import RELATIONS, digest, expected_state
+from failure_lab.streaming.reference import expected_state
 from failure_lab.streaming.scenarios import CASES, RECORDS, STRATEGIES, start_positions
 from failure_lab.streaming.sink import Sink
+from failure_lab.streaming.tables import KEYS, RELATIONS, digest
 from failure_lab.streaming.workload import UPDATES, Change, plan_transactions
 from failure_lab.validation import compare_states
 
@@ -272,6 +273,46 @@ def test_sinks_and_evidence_need_no_client_of_the_services():
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize("process", ["pipeline", "streaming.transactions", "streaming.consumer"])
+def test_what_moves_the_data_does_not_know_what_is_expected(process):
+    """Neither batch nor streaming could look the answer up, to publish or to recover."""
+    if process.endswith("consumer"):
+        pytest.importorskip("confluent_kafka")
+    code = (
+        f"import sys, failure_lab.{process};"
+        "judges = {'oracle', 'observation', 'evaluation', 'runner', 'report',"
+        " 'streaming.reference', 'streaming.workload', 'streaming.experiment',"
+        " 'streaming.capture'};"
+        "sys.exit(' '.join(j for j in judges if f'failure_lab.{j}' in sys.modules) or None)"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+def recorded(name: str) -> list[Record]:
+    lines = (FIXTURES_DIR / "cdc" / f"{name}.jsonl").read_text().splitlines()
+    return [r for r in (Record(**json.loads(line)) for line in lines) if r.table in KEYS]
+
+
+def test_a_log_without_the_injected_fault_is_not_judged():
+    """The first trial of F10 sent 63 updates again and no delete, so it could refute nothing."""
+    steady = repetitions(recorded("steady"))
+    assert steady == {"copies": {}, "snapshots": 0}
+    assert fault_missing("steady", steady) is None
+    assert fault_missing("reemitted", steady) == "nothing was sent again"
+    assert fault_missing("snapshot-interrupted", steady) == "there is no second snapshot"
+
+    lifecycle = repetitions(recorded("lifecycle-reemitted"))
+    assert lifecycle["copies"]["d"] and fault_missing("lifecycle-reemitted", lifecycle) is None
+    only_updates = {"copies": {"u": 63}, "snapshots": 0}
+    assert fault_missing("lifecycle-reemitted", only_updates) == "no delete was sent again"
+    assert fault_missing("reemitted", only_updates) is None
+
+    for kind in ("snapshot-interrupted", "snapshot-repeated"):
+        assert fault_missing(kind, repetitions(recorded(kind))) is None
+        assert fault_missing(kind, {"copies": {}, "snapshots": 1})
 
 
 def test_without_the_extra_the_command_says_what_to_install(monkeypatch, capsys):

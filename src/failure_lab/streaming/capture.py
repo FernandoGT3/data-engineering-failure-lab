@@ -30,6 +30,7 @@ from psycopg import sql
 
 from failure_lab.streaming import services
 from failure_lab.streaming.consumer import as_rows
+from failure_lab.streaming.identities import fault_missing, repetitions
 from failure_lab.streaming.reconciliation import signatures
 from failure_lab.streaming.records import (
     CONTROL_TOPICS,
@@ -38,10 +39,10 @@ from failure_lab.streaming.records import (
     change_identity,
     decode,
 )
-from failure_lab.streaming.reference import RELATIONS, expected_state
+from failure_lab.streaming.reference import expected_state
 from failure_lab.streaming.services import ServicesError, connect_api, wait_until
+from failure_lab.streaming.tables import KEYS, RELATIONS
 from failure_lab.streaming.workload import (
-    KEYS,
     Change,
     Transaction,
     plan_lifecycle,
@@ -138,6 +139,10 @@ def capture(
         records = [r for r in log if r.table in KEYS]
         changes = source.changes
         _require_complete(changes, required, records, rows)
+        repeated = repetitions(records)
+        if missing := fault_missing(kind, repeated):
+            # Not a refuted hypothesis. Nothing was tested.
+            raise ServicesError(f"the fault did not take place: {missing}")
         facts = {
             "name": name,
             "kind": kind,
@@ -149,6 +154,7 @@ def capture(
             "records": len(records),
             "control_records": len(log) - len(records),
             "fence": fence,
+            "repeated": repeated,
             "target": as_rows(target),
             "versions": _versions(records),
         }
