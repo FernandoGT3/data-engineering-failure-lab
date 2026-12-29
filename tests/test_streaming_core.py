@@ -347,6 +347,26 @@ def test_the_services_are_pinned_private_and_isolated():
     assert "STREAMING_PASSWORD:-" not in text  # no password by default
 
 
+@pytest.mark.parametrize(("broken", "pulls", "ups"), [(2, 3, 1), (3, 3, 0)])
+def test_only_the_download_of_images_is_tried_again(monkeypatch, broken, pulls, ups):
+    services = pytest.importorskip("failure_lab.streaming.services")
+    calls = []
+
+    def compose(command, *arguments, **options):
+        calls.append(command)
+        if command == "pull" and calls.count("pull") <= broken:
+            raise services.ServicesError("the registry does not answer")
+        if command == "up":
+            raise services.ServicesError("unhealthy")
+        return ""
+
+    monkeypatch.setattr(services, "compose", compose)
+    monkeypatch.setattr(services.time, "sleep", lambda seconds: None)
+    with pytest.raises(services.ServicesError, match="unhealthy" if ups else "registry"):
+        services.up()
+    assert (calls.count("pull"), calls.count("up")) == (pulls, ups)
+
+
 def test_only_a_whole_and_documented_matrix_is_published(tmp_path):
     """Neither what else somebody ran, nor a matrix with holes."""
     recorded_runs = FIXTURES_DIR / "streaming-evidence"

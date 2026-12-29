@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -67,7 +68,22 @@ def up() -> None:
                 "services with another password are running, probably started from another "
                 "checkout. Remove them first with: failure-lab streaming down"
             ) from None
+    _download()
     compose("up", "--detach", "--wait", "--wait-timeout", "240")
+
+
+def _download(attempts: int = 3, pause: float = 15) -> None:
+    """Get the images that are missing. Only this is tried again, because a registry that does not
+    answer says nothing about the lab. Services that do not become healthy are a failure at once."""
+    for left in reversed(range(attempts)):
+        try:
+            compose("pull", "--policy", "missing")
+            return
+        except ServicesError as error:
+            if not left:
+                raise
+            print(f"{error} Trying again.", file=sys.stderr)
+            time.sleep(pause)
 
 
 def down() -> None:

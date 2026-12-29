@@ -44,8 +44,8 @@ git push origin <branch>:main    # the very commits that were checked. GitHub th
 All six are required, and run for every pull request and every push to `main`, without filters by path. A filter would
 leave a required check waiting for ever. None needs a secret, so they also run for forks and for Dependabot.
 
-The last two download images from public registries. If a registry does not answer, `gh run rerun <id> --failed` is the
-way out, and not a weaker rule.
+The last two download images from public registries, and try that three times. If a registry stays away for longer,
+`gh run rerun <id> --failed` is the way out, and not a weaker rule.
 
 Only a commit for which all of them are green is released. The site as it would be published is kept for 7 days as the
 artifact `public-demo`.
