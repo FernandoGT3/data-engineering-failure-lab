@@ -15,7 +15,7 @@ uv run failure-lab report --run-id <run_id> --run-id <run_id> --output reports/s
 uv run failure-lab demo
 ```
 
-`report` covers every run in `artifacts/`, or the ones you name. `demo` first runs every incident with every
+`report` covers every run in `artifacts/`, or the ones you name, and the streaming runs in `artifacts/streaming`. `demo` first runs every incident with every
 strategy, which takes a few minutes, and reports only those runs. Both print the address of a page. Open it
 in a browser: it needs no server and no network.
 
@@ -30,6 +30,18 @@ in a browser: it needs no server and no network.
 | Data state | Which rows are missing, unexpected, repeated or wrong? |
 | Detection | Which check would have noticed, and when? |
 | Runs | Everything, with filters by incident, strategy, status, date, volume and more |
+
+The runs of the optional [streaming lab](streaming.md) have two views of their own:
+
+| View | Question |
+|---|---|
+| Outcomes | Which strategies were right, which said that they were not, and who noticed the others? |
+| One run | How far did each attempt read, write and confirm, what did readers see, and what differs from PostgreSQL? |
+
+![Outcomes of the streaming runs](images/explorer-streaming.png)
+
+`One run` begins with three questions that are easily taken for one: is anything left to read, does the consumer report
+success, and is the data right? A report without streaming runs says how to make some.
 
 Filters are part of the address, so any selection can be bookmarked.
 
@@ -76,7 +88,7 @@ flowchart LR
     R[result.json<br/>progress.json<br/>journal.jsonl] --> P[report.py] --> D[data/*.js<br/>data/*.json] --> V[HTML, CSS and JavaScript]
 ```
 
-`report.py` is the only place that interprets evidence. It repeats no verdict of the oracle and no rule of the
+`report.py` is the only place that interprets evidence, together with `streaming/evidence.py` for streaming runs. It repeats no verdict of the oracle and no rule of the
 recovery: it copies and classifies what the runs recorded. It never opens a run's database, because another
 process may be writing to it. The pages only draw.
 
@@ -87,7 +99,7 @@ The Explorer is not a source of truth. It is a copy, made at the time shown on e
 
 ## Why there is no framework
 
-There are seven pages of tables and bars, and no state beyond the address. Plain HTML, CSS and JavaScript
+There are nine pages of tables and bars, and no state beyond the address. Plain HTML, CSS and JavaScript
 need no build step and no dependency to keep up to date. The data is loaded as scripts because browsers do
 not let a page opened from disk fetch files.
 
@@ -111,7 +123,8 @@ Publish the output of `demo`, not of `report`: the demo contains a fixed selecti
 
 `tests/test_report.py` compares the report with the raw artifacts. `tests/test_explorer.py` opens the pages in
 headless Chrome and compares what they show with the same artifacts. It is skipped if Chrome is not
-installed, except on CI, where that is an error.
+installed, except on CI, where that is an error. The streaming views are tested with evidence of real runs that is part
+of the repository.
 
 ## Limitations
 

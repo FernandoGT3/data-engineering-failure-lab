@@ -92,6 +92,7 @@ copies that it takes for news.
 | **Topic, key, LSN** | **0** | **0** | |
 | Highest LSN per partition | 26 | 0 | Overlapping transactions make it go back |
 | **Highest LSN per topic and key** | **0** | **0** | What `resilient` uses: one number per entity |
+| **`txId`, table, position in the transaction** | **0** | **0** | Needs [transaction metadata](F09-source-transactions.md#what-debezium-offers) |
 
 154 changes, 56 of them captured twice.
 
@@ -121,17 +122,51 @@ of the log, and with that line it never did.
 
 ## Limits of this identity
 
-- **One cluster.** LSNs mean nothing in another one. After a restore, a failover to a replica that was behind, or a
-  major upgrade by dump and load, they can be lower than those in the sink. `resilient` would then ignore real changes,
-  without a sign. This was not tested.
+- **One cluster.** LSNs and transaction numbers mean nothing in another one. After a restore, a failover to a replica
+  that was behind, or a major upgrade by dump and load, both begin again somewhere else. [See below](#a-source-that-was-made-again).
 - **One name for the source.** The topic is part of the identity, so a connector with another prefix repeats everything.
-- **Keys that change.** Debezium writes a delete and an insert, with different keys and the same LSN. The trial showed
-  this, and the workload does not include it.
+- **Keys that change.** Debezium writes a delete and an insert, with different keys and the same LSN. The key is part of
+  the identity, so this works. [F10](F10-deletes.md) includes it.
+- **Rows of a snapshot.** They have no identity of this kind. See
+  [F11](F11-snapshot.md#do-the-identities-of-a-change-also-work-for-a-row).
+- **Tombstones.** They have none at all.
+- **Numbers that are used again.** `txId` has 32 bits, and PostgreSQL starts again after about 4 billion transactions.
+  This was not tested.
 - **Intended reprocessing.** After a bug fix, a replay into the same sink has no effect. The sink has to be started
   empty.
 - **Growth.** One entry per entity, for ever.
 
+## A source that was made again
+
+Two PostgreSQL clusters were created from the same image, and each ran the workload with a seed of its own. Of 126
+changes in the second one, this many had an identity that the first one had already given to *another* change:
+
+| Identifier | Claimed twice, of 126 |
+|---|---:|
+| `txId` | 126 |
+| `txId`, table, position | 113 |
+| LSN | 62 |
+| Topic, key, LSN | 30 |
+
+Then the second log was appended to the first, as if somebody had restored the source and kept the topics. **This is a
+simulation**: the records are real, their sequence is not.
+
+- `resilient` ignored **97 of 126 real changes** as old, and reported success. In the other order it was 109.
+- `complete` and `ordered` stopped with 153 conflicts, and left the sink as it was.
+
+No identifier from inside a database can cover this. What the lab does is refuse to continue when it can see the
+contradiction. After a restore, the sink has to be built again from a new snapshot, under a new topic prefix.
+
+## When two records claim one identity
+
+If a record has the identity of a known one and says something else, one of them is wrong, and no rule can tell which.
+The sink then keeps both in a table of conflicts, writes neither over the other, and exits with code 4. The strategies
+of [F09](F09-source-transactions.md) publish nothing more after that.
+
+`resilient` can do this only for the last change of each entity, because it remembers no other. If the position is lower
+than the last one, it takes the record for an old one, whatever it says. That is how the 97 changes were lost.
+
 ## Not covered
 
-Snapshots that overlap with changes (F11), compacted topics, retention that has removed the records, and the exactly-once
-mode of Kafka Connect.
+Compacted topics, and the exactly-once mode of Kafka Connect. Records that were removed before they were read are part
+of [F09](F09-source-transactions.md).

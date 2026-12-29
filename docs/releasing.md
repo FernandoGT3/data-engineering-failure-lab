@@ -19,7 +19,7 @@ with `git config --local user.email`. A new clone needs that setting again.
 
 ## 2. Open a pull request, and wait for CI
 
-`main` is protected: it only takes commits for which the four jobs passed, and nobody can rewrite or delete it. This
+`main` is protected: it only takes commits for which the required jobs passed, and nobody can rewrite or delete it. This
 holds for the owner, too. No review is required, so one person can still maintain the project.
 
 | Job | Proves |
@@ -28,6 +28,8 @@ holds for the owner, too. No review is required, so one person can still maintai
 | `core` | The whole suite without Dagster, with the Explorer in the runner's Chrome |
 | `dagster` | The orchestration tests |
 | `demo` | All experiments end as documented, and the site contains nothing private |
+| `streaming` | The live tests of the streaming lab, on real PostgreSQL, Debezium and Kafka |
+| `streaming-experiments` | All streaming experiments end as documented |
 
 ```bash
 git push -u origin <branch>

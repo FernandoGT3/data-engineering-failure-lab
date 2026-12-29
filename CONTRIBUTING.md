@@ -15,7 +15,7 @@ The suite takes a few minutes, because many tests kill and restart real processe
 and most of the others run in seconds on their own.
 
 The [streaming lab](docs/streaming.md#tests) is optional. Its live tests need Docker and are skipped by default. Run them
-if you change anything in `src/failure_lab/streaming/`.
+if you change anything in `src/failure_lab/streaming/`. CI always does.
 
 - A change of behaviour comes with a test that fails without it.
 - A new incident follows [the method](docs/experiments.md): hypothesis first, a healthy case, and a document

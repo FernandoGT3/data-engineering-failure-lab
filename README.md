@@ -71,6 +71,9 @@ not part of version 0.1.1 or of the demo. [Its documentation](docs/streaming.md)
 |---|---|---|
 | [F07](docs/incidents/F07-offset-commit.md) Consumer crash | `consumer-crash` | Zero lag, and records that were lost or counted twice |
 | [F08](docs/incidents/F08-cdc-replay.md) CDC replay | `cdc-replay` | A repeated change at a new offset looks like news |
+| [F09](docs/incidents/F09-source-transactions.md) Source transactions | `source-transactions` | Readers see states that the source never had |
+| [F10](docs/incidents/F10-deletes.md) Deletes and tombstones | `deletes` | An old tombstone deletes a living row |
+| [F11](docs/incidents/F11-snapshot.md) Snapshot | `snapshot` | A second snapshot does not say which rows are gone |
 
 ## Architecture
 
@@ -206,8 +209,7 @@ The [full list](docs/limitations.md) is longer.
 
 [The details](docs/roadmap.md) say what each part should answer.
 
-- **Streaming and CDC lab:** started, with F07 and F08. Next are partial order, snapshots, schema evolution,
-  rebalancing and lag
+- **Streaming and CDC lab:** started, with F07 to F11. Next are schema evolution, rebalancing and lag
 - **Lakehouse Reliability Lab:** not started. Apache Iceberg, snapshots, schema and partition evolution, failed writes
 
 ## Documentation

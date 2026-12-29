@@ -8,14 +8,31 @@ PostgreSQL → Debezium → Kafka → consumer → DuckDB → validation
 
 The batch lab delivers files. Some failures do not exist there: an offset that is confirmed at the wrong moment, a log
 that is read again, a change that arrives twice at different positions. Kafka, Kafka Connect, Debezium and PostgreSQL
-are therefore real here. The faults are a `SIGKILL` to the consumer, a `SIGKILL` to Kafka Connect, and offsets that
-are really moved in Kafka.
+are therefore real here. The faults are a `SIGKILL` to the consumer, a `SIGKILL` to Kafka Connect, offsets that are
+really moved in Kafka, and records that Kafka really deletes.
 
 | Incident | Scenario | Question |
 |---|---|---|
 | – | `healthy` | Does the sink end up equal to the source, with nothing broken? |
 | [F07](incidents/F07-offset-commit.md) | `consumer-crash` | What does a crash between the sink and the offset cost? |
 | [F08](incidents/F08-cdc-replay.md) | `cdc-replay` | How can a repeated change be recognized? |
+| [F09](incidents/F09-source-transactions.md) | `source-transactions` | What may readers see while a transaction is spread over partitions? |
+| [F10](incidents/F10-deletes.md) | `deletes` | Can a deleted row come back, or a living one disappear? |
+| [F11](incidents/F11-snapshot.md) | `snapshot` | Where do a snapshot and the changes around it overlap, or leave a gap? |
+
+## The short answer
+
+92 runs, of 16 cases with up to 8 strategies. In all of them the lag was 0 at the end. **26 reported success and left
+wrong data.** 89 hypotheses held, and 3 were [refuted](incidents/F11-snapshot.md#results).
+
+| Strategy | What it adds | Where it was wrong or incomplete |
+|---|---|---|
+| `commit-first` | – | Crashes, replays, repeated snapshots, lost records |
+| `persist-first` | – | The same, after other crashes |
+| `checkpoint` | The offset is part of the sink's transaction | Changes that Debezium sends again, repeated snapshots, lost records |
+| `resilient` | Changes are recognized by their position in the source | Repeated snapshots, lost records |
+| `complete` | Source transactions appear as a whole | Snapshots and lost records, **and it said so** |
+| `ordered` | In the order of their commits | Lost records, **and it said so** |
 
 ## Run it
 
@@ -26,14 +43,18 @@ uv sync --locked --extra streaming
 uv run --extra streaming failure-lab streaming up         # under a minute, once the images are there
 uv run --extra streaming failure-lab streaming compare healthy
 uv run --extra streaming failure-lab streaming compare consumer-crash
-uv run --extra streaming failure-lab streaming compare cdc-replay
-uv run --extra streaming failure-lab streaming evaluate   # everything: 28 runs, one or two minutes
+uv run --extra streaming failure-lab streaming compare source-transactions
+uv run --extra streaming failure-lab streaming compare deletes
+uv run --extra streaming failure-lab streaming compare snapshot
+uv run --extra streaming failure-lab streaming evaluate   # everything: 92 runs, two or three minutes
+uv run failure-lab report                                 # and look at them in the Explorer
 uv run --extra streaming failure-lab streaming down
 ```
 
 `--seed`, `--orders`, `--group-size` and `--kill-group` change an experiment, and `--case` selects one. Exit codes are
-[those of the other commands](cli.md): 0 if every hypothesis held, 3 if one was refuted. `evaluate` writes
-`reports/streaming/results.md` and `results.json`.
+[those of the other commands](cli.md): 0 if every result is the documented one, 3 if one is not. A hypothesis that was
+refuted stays refuted in the output, "as documented". `evaluate` writes `reports/streaming/results.md` and
+`results.json`.
 
 The evidence is under `artifacts/streaming/<capture>/`:
 
@@ -41,13 +62,14 @@ The evidence is under `artifacts/streaming/<capture>/`:
 |---|---|
 | `workload.jsonl` | What the application meant to change, in the order of the commits |
 | `log.jsonl` | Every record of the topics, complete, as Debezium wrote it |
+| `point-*.json` | A position in the log, and what PostgreSQL contained exactly there |
 | `capture.json` | Versions, image digests, end offsets, and the proof that the capture is complete |
 | `identities.json` | [Which identifiers work](incidents/F08-cdc-replay.md#which-identifier) on this log |
 | `runs/<case>--<strategy>/journal.jsonl` | Each step of the consumer, with offsets received and confirmed |
 | `runs/<case>--<strategy>/result.json` | Attempts, exit codes, lag, progress, divergences, verdict |
 | `runs/<case>--<strategy>/sink.duckdb` | The sink itself |
 
-Most of its size is DuckDB files. Nothing deletes them by itself.
+Nothing deletes it by itself. See [resources](#resources-and-retention).
 
 ## Technologies
 
@@ -71,10 +93,6 @@ Python packages are an extra, so the batch lab does not install them, and it nev
 last committed state, and one consumer needs only one writer. It would not be for several consumers writing at once
 (F13).
 
-**Resources**, measured during `evaluate` on a machine with 22 threads: at most 1.3 GB of memory in total (Kafka
-Connect 0.8, Kafka 0.4, PostgreSQL 0.1), and 100 MB of evidence per evaluation. The limits in the Compose file add up
-to 2.3 GB. Smaller machines were not tried.
-
 ## Architecture
 
 | Part | Module |
@@ -85,18 +103,24 @@ to 2.3 GB. Smaller machines were not tried.
 | One capture, until it is provably complete | `streaming/capture.py` |
 | The consumer, a process of its own | `streaming/consumer.py` |
 | Effects, progress and checks in DuckDB | `streaming/sink.py` |
+| Whole transactions and snapshots, on top of it | `streaming/transactions.py` |
+| Comparison with PostgreSQL | `streaming/reconciliation.py` |
+| Which loss or repetition is noticed by whom | `streaming/detection.py` |
+| What the Explorer shows | `streaming/evidence.py` |
+| Old sinks | `streaming/retention.py` |
 | Faults, observation from outside, verdict | `streaming/experiment.py` |
 
 From the batch lab it uses the generator of orders, the comparison of states and the journal. It does not use the
 oracle, the runner or the history of runs, because deliveries and logs are different things. A shared abstraction
-would have to pretend that they are not. The Explorer does not know these runs yet.
+would have to pretend that they are not. The Explorer shows both, in separate parts of its navigation.
 
 ### Workload
 
 The generated orders become transactions on `orders` and `order_items`: inserts, updates, successive updates of one
 row in one transaction, a value changed and changed back, a request that the client repeats, items added and removed,
 and one transaction that erases several orders. The items of a new order are written with one `COPY`. Some
-transactions stay open while the next one starts and commits, as concurrent sessions do.
+transactions stay open while the next one starts and commits, as concurrent sessions do. F10 adds deletes, keys that are
+used again and keys that change. F11 adds data from before the connector.
 
 ### Ground truth
 
@@ -112,8 +136,8 @@ disagree.
 | `order_changes` | Appended | One more row |
 | `daily_revenue` | Added to, from `before` and `after` | Counted again |
 
-All strategies use the same code for these effects. They differ only in when they confirm, and in what they
-recognize.
+All strategies use the same code for these effects. They differ only in when they confirm, in what they recognize, and
+in how long they wait.
 
 ### When is it finished?
 
@@ -138,8 +162,15 @@ The other cases read a finished log, so that all strategies get the same records
 | Row version | `version`, written by the application | For the lab. Most tables do not have one |
 | Record | Topic, partition, offset | Says where it is, not what it is. The same change can have two |
 | Change in the source | Topic, key, LSN | Valid for one PostgreSQL cluster. See [F08](incidents/F08-cdc-replay.md#which-identifier) |
-| Transaction | `txId` | Covers several changes, and PostgreSQL uses the numbers again |
-| Tombstone | None | Carries the key only: no LSN, no transaction |
+| The same, with transaction metadata | `txId`, table, position in the transaction | The same limit |
+| Transaction | `txId`, and the LSN of its commit for the order | PostgreSQL uses the numbers again |
+| Row of a snapshot | Snapshot LSN, table, key | Means something only within that snapshot. See [F11](incidents/F11-snapshot.md) |
+| Tombstone | None | Carries the key only: no LSN, no transaction. See [F10](incidents/F10-deletes.md) |
+
+**No identity here is universal.** A source that is restored or created again gives the same identities to other
+changes. That was [measured](incidents/F08-cdc-replay.md#a-source-that-was-made-again): `resilient` then ignored 97 of
+126 real changes without a sign. Contradictions that a sink can see are kept as evidence, and are never resolved by a
+guess.
 
 ## Order
 
@@ -157,21 +188,69 @@ The other cases read a finished log, so that all strategies get the same records
 |---|---|
 | Source | Changes of several rows and tables |
 | Kafka, as configured here | None. Each record is on its own |
-| Sink | The effects of one group of records, with the position in `checkpoint` and `resilient` |
+| Sink | The effects of one group of records, with the position in all strategies except the first two |
 | Offset of the group | Only itself |
 
-**The offset in Kafka and the transaction in DuckDB are two commits.** No strategy joins them. `checkpoint` and
-`resilient` keep their position in the sink instead, where it is part of the transaction. The offset in Kafka is then
-information for monitoring, which may be old without doing harm.
+**The offset in Kafka and the transaction in DuckDB are two commits.** No strategy joins them. From `checkpoint` on, the
+position is kept in the sink instead, where it is part of the transaction. The offset in Kafka is then information for
+monitoring, which may be old without doing harm.
 
-This gives each record one *effect* in this sink. It is not exactly-once delivery: records do arrive more than once,
-and an effect outside of the DuckDB transaction, such as an e-mail, would be repeated.
+### Four words that are not synonyms
 
-**The transactions of the source do not survive.** Their changes are spread over partitions, and the consumer puts
-them together as they come. In a healthy run of the resilient strategy, 54 of 56 states that a reader could see were
-states that the source never had, such as an order without its items. The exact figures vary with the timing. Each of
-them was the correct effect of the records so far, and the last one was right. The batch lab publishes complete
-states; this one does not, yet.
+| | Means | Here |
+|---|---|---|
+| At-least-once delivery | Every record arrives, some more than once | What Kafka and Debezium give, as long as records are not deleted first |
+| Idempotent processing | A record that arrives again has no second effect | `resilient`, `complete` and `ordered`, within the limits of the identities |
+| Transactional checkpoint | Effects and position are committed together | From `checkpoint` on. It does **not** make processing idempotent: a copy at a new offset is news |
+| Exactly-once | Each change has one effect, from end to end | **Not claimed.** It is an effect in one DuckDB file, for the faults that were injected. An e-mail sent by a consumer would be repeated |
+
+### What readers see
+
+The transactions of the source do not survive the way through Kafka. In a healthy run of the record strategies, nearly
+all states that a reader could see were ones that the source never had, such as an order without its items: 74 of 76 for
+`resilient`. Each was the correct effect of the records so far, and the last one was right. `complete` and `ordered`
+publish whole transactions, and only `ordered` always shows a state of the source.
+[F09](incidents/F09-source-transactions.md) has the price and the conditions.
+
+## Reconciliation
+
+Four parties can notice that something is wrong, and it matters which of them exist outside of a laboratory:
+
+| Who | Knows | In production? |
+|---|---|---|
+| The consumer | What it received, and what was announced | Yes |
+| Checks of the sink | Whether the sink agrees with itself | Yes |
+| **Reconciliation** | What PostgreSQL contains at one position of its log | Yes, for a price |
+| The reference of the lab | What the application meant to do | **No.** It judges, and no strategy or check can see it |
+
+A comparison needs both sides at the same moment. The lab creates a temporary replication slot, which gives a position
+in the log together with a snapshot of the tables exactly there. PostgreSQL then calculates signatures, and the sink
+calculates the same ones when it is at that position: `ordered` can do that while it reads, right before it publishes
+the first later transaction. The others never stand at such a position. In no run did one of them show the state that
+PostgreSQL had in the middle, so a comparison during the stream would only have given false alarms. They can be
+compared when nothing is written any more.
+
+How far each method reaches was measured with `failure-lab streaming detection`, a **simulation** on a real log: each
+of 154 changes lost once, and written twice once.
+
+| Noticed by | Bytes from the source | Of 130 harmful losses | Of 62 harmful repetitions | Of the 27 losses that the sink's checks miss |
+|---|---:|---:|---:|---:|
+| Checks of the sink | 0 | 103 | 62 | – |
+| Counts of rows | 37 | 70 | 0 | 12 |
+| Totals of amounts | 127 | 15 | 15 | 9 |
+| Checksum of each table | 72 | 88 | 0 | 25 |
+| Keys | 2,175 | 70 | 0 | 12 |
+| Content, a hash of each row | 4,543 | 88 | 0 | 25 |
+| Highest version of each order | 306 | 48 | 45 | 15 |
+| Nobody | | 2 | 0 | |
+
+- **No method is enough alone.** A comparison of rows sees nothing of a history or a total that was counted twice.
+- **A checksum notices as much as all rows, for 72 bytes.** It says that something is wrong, and not where.
+- **Counts miss many losses:** all updates.
+- Two losses were noticed by nobody. They were changes in a history that the source does not keep.
+
+The limits: it reads the whole table, which costs more the larger it is. It needs a role that may use replication. It
+compares the present, so an error that a later change repaired is not found. And it does not repair anything.
 
 ## Observability
 
@@ -185,7 +264,21 @@ process asks Kafka for the offsets of the group and looks at the sink. The resul
 | `fewer effects than progress` | Something is lost, and will not be read again |
 | `more effects than progress` | Something is repeated, or will be |
 
-Lag was 0 at the end of all 28 runs. In 8 of them the data was wrong.
+A result keeps these apart, because each can be good while another is bad:
+
+| | Where |
+|---|---|
+| The process ended well | `exit_code`, `reported_success` |
+| Everything was read | `lag` |
+| Nothing is known to be missing or contradictory | `unproven` |
+| The final data is right | `integrity_status` |
+| Effects lost or repeated | `lost`, `repeated` |
+| Records read twice, or sent twice | `received_again`, `known offset`, `known change` |
+| What readers saw on the way | `views`: wrong, torn, never in the source |
+| Who would have noticed | `failed_checks`, `reconciliation` |
+| What it cost to wait | `held_back` |
+
+Exit code 4 of a consumer means: everything was read, and it is not complete.
 
 ## Safety
 
@@ -198,16 +291,46 @@ Lag was 0 at the end of all 28 runs. In 8 of them the data was wrong.
 - Every capture has a database, topics, a replication slot and consumer groups of its own, and removes them. An
   abandoned slot would make PostgreSQL keep its log for ever, so there is also a limit of 1 GB.
 
+## Resources and retention
+
+Measured during `evaluate` in Phase 6A, on a machine with 22 threads: at most 1.3 GB of memory in total (Kafka Connect
+0.8, Kafka 0.4, PostgreSQL 0.1). The limits in the Compose file add up to 2.3 GB. Smaller machines were not tried,
+except for the runners of GitHub.
+
+| | Size | Can be made again? |
+|---|---:|---|
+| Images | 2.4 GB | Yes, they are pinned by digest |
+| Containers and their data | – | `down` removes them. Nothing in them is evidence |
+| One evaluation, sinks | 30 MB | The state yes, from the log |
+| One evaluation, everything else | 10 MB | **No.** Logs, journals and results are the evidence |
+
+A sink used to take 4 MB, almost all of it empty blocks. With smaller blocks it takes 0.3 MB. For older runs there is a
+command, which only says what it would do unless it is told to do it:
+
+```bash
+uv run --extra streaming failure-lab streaming prune
+uv run --extra streaming failure-lab streaming prune --keep 10 --apply
+```
+
+It removes `sink.duckdb` and nothing else, and leaves a note. It never touches the newest captures (5, or `--keep`), a
+run without a result, a run whose result is not the documented one, or anything outside of the evidence directory.
+Logs, journals and results stay, so every statement can still be checked. It does nothing in Docker. To free the
+images, name them: `docker image rm` with the names in `infra/streaming/compose.yaml`. Commands such as
+`docker system prune` would also remove what belongs to others.
+
 ## Tests
 
 ```bash
-uv run pytest tests/test_streaming_core.py                                      # no Docker, no extra
+uv run pytest tests/test_streaming_core.py tests/test_streaming_transactions.py    # no Docker, no extra
 FAILURE_LAB_STREAMING=1 uv run --extra streaming pytest tests/test_streaming_live.py   # services running
 ```
 
-The first group works on a real log that was recorded once, with changes that Debezium sent twice. It tests what a sink
-does with these records, and does not show how Kafka behaves. The second group does. CI runs only the first one for
-now.
+The first group works on real logs that were recorded once, with changes that were sent twice, snapshots that were
+interrupted, and two clusters. It delivers them in orders that Kafka allows, and tests what a sink does. It does not
+show how Kafka behaves. The second group does.
+
+CI runs both, and the whole evaluation, in jobs of their own. They start the services from pinned images, wait for
+their health checks, and remove them at the end. The other jobs have neither the services nor the clients.
 
 ## Limitations
 
@@ -218,9 +341,12 @@ now.
 - Automatic offset commits, the default of many clients, were not tested. Their damage depends on timing.
 - Kafka Connect saves positions every hour here, instead of every minute. The mechanism of F08 is the same, but how
   much is sent again does not say anything about a real installation.
-- Two transactions overlap at most, and the source is one session at a time otherwise.
-- Tables are empty when the capture begins. Snapshots are F11.
-- Around 170 records per capture. Nothing here says anything about throughput.
+- Two transactions overlap at most, and the source is one session at a time otherwise. Commits at almost the same time,
+  whose order PostgreSQL does not promise to readers, were not tested.
+- A few hundred records per capture. Nothing here says anything about throughput, or about transactions and snapshots
+  that are large.
+- What `ordered` promises has [conditions](incidents/F09-source-transactions.md#what-is-guaranteed-and-by-what).
+- What a sink remembers to recognize copies grows for ever. Nothing here says when it may forget.
 - Durations include the start of Python, and are not recovery objectives.
 
 ## Decisions
@@ -233,6 +359,18 @@ the sink solves F07 completely and does nothing for changes that Debezium repeat
 
 **One capture for all strategies of a scenario.** They read the same records at the same offsets, so a difference
 between them cannot come from the source.
+
+**Transactions are put together in the sink, and not in memory.** What waits must survive a crash together with the
+offsets that say it was read. The alternative, not to confirm offsets until a transaction is complete, does not work:
+transactions overlap, so there may never be a position where none is open.
+
+**`complete` and `ordered` are separate strategies.** With one alone it would not be visible that whole transactions and
+states of the source are different things.
+
+**Refuted hypotheses are not rewritten.** The code has what was expected and, next to it, what happened instead.
+
+**Reconciliation is not a strategy.** It would be easy to repair a sink from the source whenever they differ. That would
+hide which strategy is right, and in production it would hide the cause.
 
 **Incident numbers stay in one sequence.** F07 follows F06, although the domain is another one. Numbers are used in
 links, tests and results, and a second sequence would make "F01" ambiguous. The domain is a property of the incident:

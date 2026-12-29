@@ -41,7 +41,9 @@ infrastructure.
 ## Streaming
 
 The optional streaming lab has [limitations of its own](streaming.md#limitations). In short: one broker, one consumer per
-group, a small log with a known end, and readers of its sink can see transactions of the source half applied.
+group, and a small log with a known end. Its identities are valid for one PostgreSQL cluster. Only one of its strategies
+always shows states that the source had, and that one stops for good if a record is missing. Nothing in it is
+exactly-once from end to end.
 
 More in each incident's document, and in [concurrency](concurrency.md#limitations),
 [orchestration](orchestration.md#limitations) and [the Explorer](explorer.md#limitations).

@@ -97,9 +97,9 @@ effect. Writing by key hides the error, and here it did not remove it for the hi
 ### What the checks cannot see
 
 Four checks look at the sink alone: gaps and repetitions in the versions of an order, orders against their items, and
-revenue against paid orders. To see how far they reach, each of the 154 changes in the recorded log was left out once,
-and then written twice once. **This was a simulation** on the real records, without Kafka. It was
-done once and is not a command of the lab; `tests/test_streaming_core.py` keeps one example of each kind:
+revenue against paid orders. To see how far they reach, `failure-lab streaming detection` leaves out each of the 154
+changes in a recorded log once, and then writes each twice once. **This is a simulation** on real records, without
+Kafka:
 
 | | Harmless | Wrong and noticed | Wrong and unnoticed |
 |---|---:|---:|---:|
@@ -108,7 +108,7 @@ done once and is not a command of the lab; `tests/test_streaming_core.py` keeps 
 
 The 27 are mostly the last change of an order, since nothing in the sink says that there should be one more, and items
 that stay behind when their order is deleted. One of them was confirmed with a real crash: wrong, successful, no lag, and
-no check failed. Finding such losses takes a comparison with the source.
+no check failed. A [reconciliation with the source](../streaming.md#reconciliation) finds this one, and 25 of the 27.
 
 ```bash
 uv run --extra streaming failure-lab streaming compare consumer-crash --case crash-applied --group-size 1 --kill-group 81

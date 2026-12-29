@@ -70,6 +70,9 @@ repetitions of the same experiment share it.
 
 ## Streaming
 
-`failure-lab streaming` has commands of its own: `up`, `status`, `down`, `compare` and `evaluate`. They need the
-`streaming` extra and Docker, and are described in [the streaming lab](streaming.md#run-it). Its runs are not part of
-`history` or of the Explorer.
+`failure-lab streaming` has commands of its own. They need the `streaming` extra, and are described in
+[the streaming lab](streaming.md#run-it). `up`, `status`, `down`, `compare` and `evaluate` also need Docker.
+[`prune`](streaming.md#resources-and-retention) and [`detection`](streaming.md#reconciliation) do not.
+
+Streaming runs are not part of `history`. `report` includes them, from `artifacts/streaming` or `--streaming-dir`, and
+needs neither the extra nor Docker for that. `demo` does not include them.
