@@ -208,7 +208,7 @@ Measured on a machine with 22 threads, as single measurements and not as benchma
 | `evaluate` | 155 s, 98 runs | 83 s, 92 runs |
 | Memory of all processes, at most | 782 MB | 711 MB |
 | Memory of the container, limited to 128 MB | 49 MB | – |
-| Evidence on disk | 27 MB | 27 MB |
+| Evidence on disk | 27 MB | 26 MB |
 
 The packages take about 250 MB, most of it PyArrow. The image of PostgreSQL is the one of the streaming lab. Without `--extra lakehouse`,
 none of this is installed, and no other command loads it.

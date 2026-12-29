@@ -239,7 +239,7 @@ The services listen on `127.0.0.1` only, with a generated password. `down` remov
 
 ## Reproducing experiments
 
-The same method applies to both: a hypothesis is committed before the first run, the fault is injected and shown to have
+The same method applies to all labs: a hypothesis is committed before the first run, the fault is injected and shown to have
 taken place, and the result is compared with a reference that the pipeline never sees. A refuted hypothesis
 [stays in the report](docs/experiments.md).
 
