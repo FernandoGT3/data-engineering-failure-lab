@@ -81,7 +81,7 @@ demo, and refuses if it is not complete.
 ## Lakehouse
 
 `failure-lab lakehouse` needs the `lakehouse` extra, and is described in [the lakehouse lab](lakehouse.md#run-it). `up`,
-`status` and `down` need Docker. `compare`, `evaluate` and `storm` need it too, unless they are told to use
-`--catalog sqlite`. `snapshots` never does.
+`status` and `down` need Docker. `compare`, `evaluate`, `storm`, `trial` and `races` need it too, unless they are told to
+use `--catalog sqlite`. `snapshots` never does. `trial contention` needs PostgreSQL in any case.
 
 Lakehouse runs are not part of `history`, `report` or `demo` yet.

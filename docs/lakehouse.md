@@ -14,9 +14,13 @@ Iceberg tables, written by real processes that are killed, stopped, and set agai
 |---|---|---|
 | – | `healthy` | Is every snapshot what the business meant, also after newer ones? |
 | [F15](incidents/F15-interrupted-commit.md) | `interrupted-commit` | A writer died. Did its operation take place? |
-| [F16](incidents/F16-concurrent-writers.md) | `concurrent-writers` | Two writers met. Is the result still what both of them decided? |
+| [F16](incidents/F16-concurrent-writers.md) | `concurrent-writers`, `trial contention` | Two writers met. Is the result still what both of them decided? When should one give up? |
+| [F17](incidents/F17-rollback-time-travel.md) | `trial F17` | The table went back. What may be done again, and what did readers see before? |
+| [F19](incidents/F19-orphan-files-expiration.md) | `trial F19` | Which files may be deleted, and what is forgotten with a snapshot? |
 
 ## The short answer
+
+### Writing
 
 98 runs, of 19 cases with up to 9 strategies. **No confirmed commit was lost, and no reader saw half a commit. 28 runs
 reported success and left a wrong table all the same.** In 6 others, a writer said that it could not do its work.
@@ -37,6 +41,28 @@ All hypotheses held. They were written after reading the source of the library, 
 about foresight. A prediction for the [race without an order](incidents/F16-concurrent-writers.md#without-a-fixed-order)
 was too strong.
 
+### Going back, cleaning up, giving up
+
+The table above is true for a table that nobody maintains. 148 more trials ask what happens to it afterwards. **`conditional`, which
+was never wrong above, was wrong after a rollback and after an expiry**, without a single error:
+
+| What was done to the table | What went wrong | What contained it |
+|---|---|---|
+| [It went back](incidents/F17-rollback-time-travel.md) to before a wrong operation | The wrong operation was published again, or the good ones after it never were | A decision about each operation, in the same commit as the rollback |
+| [Its snapshots were expired](incidents/F19-orphan-files-expiration.md#what-is-forgotten) | 22 orders twice, because the names of the operations went with the snapshots | A memory in the table, or in each new snapshot |
+| [Its orphans were deleted](incidents/F19-orphan-files-expiration.md#which-files-may-go) while a writer hung | The writer was told that it had succeeded, and the table could not be opened any more | An empty snapshot as a fence, or not deleting |
+| [Its catalog was away, or locked](incidents/F16-concurrent-writers.md#with-an-end) | Writers waited without an end, or gave up too soon | Limits for conflicts and for time, and the answer "I do not know" |
+
+This time, not all hypotheses held. Of 148 expected results, 5 were refuted, and so was one of six guesses about quantities. All were
+committed before the code, and stay in the source next to what happened instead. One of the
+strategies also [failed in its first run](incidents/F19-orphan-files-expiration.md#the-first-run-was-wrong) and was repaired.
+
+| Hypothesis | What happened |
+|---|---|
+| After a rollback, an old attempt is accepted, because the current snapshot is again the one that it knows. Four strategies | PyIceberg refuses it, [by the number of its snapshot](incidents/F17-rollback-time-travel.md#the-hypothesis-that-was-wrong) |
+| `bounded` outlives an outage of two seconds | [Its attempts are over before that](incidents/F16-concurrent-writers.md#with-an-end) |
+| `operation-id` rejects more operations than `bounded` | [About as many](incidents/F16-concurrent-writers.md#with-an-end) |
+
 ## Run it
 
 ```bash
@@ -53,12 +79,15 @@ uv run --extra lakehouse failure-lab lakehouse compare interrupted-commit
 uv run --extra lakehouse failure-lab lakehouse compare concurrent-writers
 uv run --extra lakehouse failure-lab lakehouse evaluate    # everything: 98 runs, about three minutes
 uv run --extra lakehouse failure-lab lakehouse storm       # many writers at once
+uv run --extra lakehouse failure-lab lakehouse trial all   # F17, F19 and contention: 148 trials, about four minutes
+uv run --extra lakehouse failure-lab lakehouse races       # what giving up costs: 27 races, about four minutes
 uv run --extra lakehouse failure-lab lakehouse down
 ```
 
 `--case` selects one case, and `--seed` and `--orders` change the data. `--jobs` says how many experiments run at the same
 time. Exit codes are [those of the other commands](cli.md): 0 if every result is the documented one, 3 if one is not.
-`evaluate` writes `reports/lakehouse/results-<catalog>.md` and `.json`.
+`evaluate` writes `reports/lakehouse/results-<catalog>.md` and `.json`, `trial all` writes `trials-<catalog>`, and `races` writes
+`races-<catalog>`. `trial` also takes an incident (`F17`, `F19`, `contention`) or one family of trials, such as `cleaned`.
 
 Look at the history of a table, or read it as it was. This needs no catalog:
 
@@ -92,7 +121,8 @@ Not used, because no question of this phase needs it:
 | DuckDB's `iceberg` extension | A reader of the metadata that is not PyIceberg | It is downloaded at run time, outside of `uv.lock` |
 
 What PyIceberg 0.12 does not do matters as well: it writes no delete files. An update or a delete rewrites the data
-files that it touches (copy-on-write).
+files that it touches (copy-on-write). It expires snapshots, but [deletes no file](incidents/F19-orphan-files-expiration.md#what-pyiceberg-012-does-and-what-this-lab-does)
+when it does so, and has no procedure for orphans.
 
 ## Architecture
 
@@ -129,7 +159,15 @@ Until step 5, nothing has happened, for any reader. The words are easily mixed u
 | `connection.py` | A connection that breaks between a commit and its answer |
 | `inspection.py` | Looks at the storage and at the metadata from outside |
 | `experiment.py` | Runs a case, checks that the fault took place, and judges |
+| `precedence.py` | What was over before something else began, so that no accepted order contradicts it |
 | `storm.py` | Many writers without a fixed order |
+| `history.py`, `cleaning.py`, `contention.py` | The hypotheses of F17, F19 and of giving up |
+| `history_experiment.py`, `cleaning_experiment.py`, `contention_experiment.py` | Their experiments, and their judges |
+| `memory.py` | Five ways in which a table remembers what is done |
+| `recovery.py` | Going back and expiring, with and without a note for those who come later |
+| `past.py`, `follower.py` | Asking for a moment in the past. A consumer that keeps a copy |
+| `maintenance.py`, `registry.py` | Expiring and deleting, in a process of its own. Who is at work |
+| `campaign.py` | Runs all of these, and keeps the evidence |
 
 From the other labs, it takes the journal, the comparison of states, and the record of code and versions. The strategies
 and the format of the results are its own, because an operation that was rejected has no counterpart there.
@@ -174,11 +212,31 @@ Eight operations gave 10 snapshots and 9 versions of the metadata. In the end:
 | The operation is recognized when it is done again | The strategy, with a name in the snapshot | F15 |
 | What was read is still true when it is committed | The strategy, `conditional` | `same-orders`, `stale-premise`, `zombie-writer` |
 | A key exists once | **Nobody** | `same-new-order` |
+| A snapshot in the metadata was current once | **Nobody.** The history lists others as well | [F17](incidents/F17-rollback-time-travel.md#asked-about-the-past) |
+| A withdrawn operation does not come back | The strategy, if the rollback has said so | [F17](incidents/F17-rollback-time-travel.md#everything-is-sent-again) |
+| An attempt from before a rollback is refused | The library, for version 2 of the format | [F17](incidents/F17-rollback-time-travel.md#the-hypothesis-that-was-wrong) |
+| The files of a commit exist | **Nobody.** Neither the library nor the catalog looks | [F19](incidents/F19-orphan-files-expiration.md#which-files-may-go) |
+| An operation is recognized after its snapshot is gone | The strategy, with a memory outside of the snapshot of the operation | [F19](incidents/F19-orphan-files-expiration.md#what-is-forgotten) |
+| No commit from before the cleaning succeeds after it | An agreement between all writers, and a fence | [F19](incidents/F19-orphan-files-expiration.md#why-the-fence-holds-and-when-it-does-not) |
 | Files of failed attempts are removed | **Nobody.** After a refusal, the library removes manifests, but no data files and no version of the metadata | F15, F16 |
 
 **Exactly-once is not claimed.** What `conditional` achieved is that the effect of an operation appears once, in one table,
 under these conditions: its name stays the same, its rows and its name are in one commit, every writer of the table does
-the same, and the snapshot is kept. Two tables are two commits, and nothing here connects them.
+the same, the snapshot is kept, and the table does not go back. `decided` does without the last two, if everybody who rolls back or
+expires does so with its tools. Two tables are two commits, and nothing here connects them.
+
+These words are kept apart, because each can be true without the others:
+
+| | Says that |
+|---|---|
+| Atomicity of a commit | All of its changes become visible, or none |
+| Visibility of a snapshot | Readers could see it. Being in the history does not show that |
+| Correctness of the table | It has what the business meant |
+| Correctness of the answer | The writer was told what really happened, or that nobody knows |
+| Correctness of a recovery | Afterwards, what was decided is done, and nothing else |
+| Integrity of the history | What the table says about its past is what readers saw |
+| Safety of a maintenance | Nothing is gone that somebody still needs, or will commit |
+| Idempotency | Doing it again changes nothing, for as long as the table remembers |
 
 ## Evidence
 
@@ -189,6 +247,7 @@ Under `artifacts/lakehouse/<evaluation>/<case>--<strategy>/`:
 | `warehouse/` | The table itself |
 | `journal.jsonl` | Each step of each writer: files created, commits asked for, refused by whom, and confirmed |
 | `<writer>-<attempt>.json`, `.log` | What a process was told to do, and what it printed |
+| `cleaner-<attempt>-inventory.json` | F19: what the maintenance found, who needs it, and what it decided, before it deleted anything |
 | `result.json` | Attempts, conflicts, verdict, divergences, and for each snapshot: parent, operation, files added and no longer referred to, state, and whether it was ever current |
 
 `result.json` also has one look at the storage for each phase, with the files that are current, needed for the past,
@@ -219,16 +278,35 @@ works, but nobody can write to them any more. `down` names only the project of t
 PostgreSQL listens on `127.0.0.1:35433`, or on `LAKEHOUSE_POSTGRES_PORT`, with a generated password in
 `artifacts/lakehouse/services.password`.
 
+## Maintenance, step by step
+
+For a table whose writers all have `commit.retry.num-retries` = 0 and load the table before they write. This is what
+`fenced` and `decided` do, and not a recipe for a table that this lab has never seen.
+
+1. **To go back:** stop the producer. Write down for each operation after the target whether it is to be repeated. Take the
+   target from the log of versions, not from the list of snapshots. Go back, note the decisions and add a mark, in one commit.
+2. **To expire:** note in the same commit which operations of the expired snapshots are in effect.
+3. **To delete:** make a dry run first, and read the inventory. List the files, publish a fence, ask who reads, read what is needed, and
+   delete what is on the list and not needed.
+4. **If one of these cannot be shown, do not delete.** Files that are left behind cost space. The others cost the table.
+
+The lab itself deletes files only in a warehouse that one of its experiments has made and marked with a file named `DISPOSABLE`.
+Tables of F15 and F16, and of anybody else, do not have it, and the lab [refuses](../tests/test_lakehouse_recovery.py) to touch them.
+
 ## Tests
 
 ```bash
 uv run --extra lakehouse pytest tests/test_lakehouse_core.py tests/test_lakehouse_tables.py     # no service
 uv run --extra lakehouse failure-lab lakehouse up
 FAILURE_LAB_LAKEHOUSE=1 uv run --extra lakehouse pytest tests/test_lakehouse_live.py            # both matrices
+FAILURE_LAB_LAKEHOUSE=1 uv run --extra lakehouse pytest tests/test_lakehouse_trials_live.py     # F17, F19 and contention
 ```
 
+`test_lakehouse_recovery.py` and `test_lakehouse_limits.py` need no service either.
+
 Some tests break the lab on purpose: a catalog that does not compare versions, a fault that never happens, one at another
-point than the case says, a table where the library repeats commits behind the back of `conditional`. Each must be noticed.
+point than the case says, a table where the library repeats commits behind the back of `conditional`, a fence that is no snapshot, a
+list of files that is made too late. Each must be noticed.
 
 ## Limitations
 
@@ -236,5 +314,6 @@ point than the case says, a table where the library repeats commits behind the b
 - One machine, one local directory, small files, one table without partitions. Nothing here is about throughput.
 - Object storage, REST catalogs, delete files, branches, and commits to several tables were not tested.
 - Killing a process is not a loss of power. PyIceberg does not force its files to the disk before it commits.
-- Rollback, expiration of snapshots and deletion of orphan files are [not part of this phase](roadmap.md). Two tests only
-  show what a rollback and an expiration mean for the names of operations.
+- Rollback, expiry and cleaning were tested with [one producer and one table](incidents/F17-rollback-time-travel.md#limitations), and
+  the deletion of files is [code of this lab](incidents/F19-orphan-files-expiration.md#limitations), not of Iceberg.
+- What remains to be done is in the [backlog](backlog.md).

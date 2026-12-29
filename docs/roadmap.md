@@ -34,19 +34,19 @@ compacted topics, commits at almost the same time, and how long a sink has to re
 [The first part](lakehouse.md) has real Apache Iceberg tables, on one machine:
 
 - [F15](incidents/F15-interrupted-commit.md): a writer that dies during a commit
-- [F16](incidents/F16-concurrent-writers.md): writers that meet
+- [F16](incidents/F16-concurrent-writers.md): writers that meet, and [when they give up](incidents/F16-concurrent-writers.md#with-an-end)
+- [F17](incidents/F17-rollback-time-travel.md): a table that goes back, and is asked for its past
+- [F19](incidents/F19-orphan-files-expiration.md): snapshots that are expired, and files that are deleted
 
 Still open:
 
 | | Question |
 |---|---|
-| F17 Snapshot rollback and time travel | What else is undone when a table goes back, and who has to know? |
 | F18 Schema and partition evolution | What do old files mean after a change, compared with the versioned contract of [F05](incidents/F05-schema-drift.md)? |
-| F19 Orphan files and snapshot expiration | When is a file that nobody refers to safe to delete, and what is forgotten with a snapshot? |
 
-Questions that F15 and F16 left open: commits to several tables, a loss of power, object storage, catalogs that are servers,
-engines other than PyIceberg, writers that produce delete files, and how a writer should wait before it tries again. The
-Explorer does not show this lab yet.
+Questions that these incidents left open: commits to several tables, a loss of power, object storage, catalogs that are
+servers, engines other than PyIceberg, and writers that produce delete files. The [backlog](backlog.md) has them with
+smaller ones. The Explorer does not show this lab yet.
 
 ## Smaller ideas
 

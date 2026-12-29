@@ -17,7 +17,7 @@ repeatable, so that prevention, detection and recovery can be tested instead of 
 |---|---|---|---:|
 | **Batch** | DuckDB and dbt, on Parquet files | F01 to F06 | 60 experiments |
 | **Streaming**, optional and experimental | PostgreSQL, Debezium, Kafka and DuckDB | F07 to F11 | 92 experiments |
-| **[Lakehouse](docs/lakehouse.md)**, optional and in development, not part of the demo | Apache Iceberg with PyIceberg, PostgreSQL and DuckDB | F15 and F16 | 98 experiments |
+| **[Lakehouse](docs/lakehouse.md)**, optional and in development, not part of the demo | Apache Iceberg with PyIceberg, PostgreSQL and DuckDB | F15 to F17, F19 | 98 experiments, and [148 trials](docs/lakehouse.md#going-back-cleaning-up-giving-up) |
 
 It is an experiment, not a product or a reliability platform: it has never processed production data, and does not claim
 to make a pipeline reliable.
@@ -121,6 +121,8 @@ Lakehouse, [in development](docs/lakehouse.md):
 |---|---|---|
 | [F15](docs/incidents/F15-interrupted-commit.md) Interrupted commit | `interrupted-commit` | All files are written, and the operation never took place |
 | [F16](docs/incidents/F16-concurrent-writers.md) Concurrent writers | `concurrent-writers` | No commit is lost, and a decision is wrong all the same |
+| [F17](docs/incidents/F17-rollback-time-travel.md) Rollback and time travel | `trial F17` | The table goes back, and the wrong operation is published again |
+| [F19](docs/incidents/F19-orphan-files-expiration.md) Orphan files and expiration | `trial F19` | A cleaning deletes files that nobody refers to, and a later commit breaks the table |
 
 ## Architecture
 
@@ -318,8 +320,8 @@ The [full list](docs/limitations.md) is longer.
 
 - **Streaming and CDC lab:** the first part, F07 to F11, is complete. Open are schema evolution (F12), rebalancing (F13), and
   lag and backpressure (F14)
-- **Lakehouse Reliability Lab:** [the first part](docs/lakehouse.md), F15 and F16, is in development. Open are rollback and time travel
-  (F17), schema and partition evolution (F18), and orphan files and expiration (F19)
+- **Lakehouse Reliability Lab:** [the first part](docs/lakehouse.md), F15 to F17 and F19, is in development. Open is schema and
+  partition evolution (F18). Smaller pieces are in the [backlog](docs/backlog.md)
 
 ## Documentation
 

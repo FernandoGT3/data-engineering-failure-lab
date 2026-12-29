@@ -54,6 +54,8 @@ So each race happens each time, in the same way.
 
 A result is right if some order of the operations, one after the other, gives the same table **and the same reports**. An
 order that is cancelled in the table, while a writer has reported its payment, is not right, even if the table could be.
+The order also has to respect the clock: an operation that was reported as done before another one began comes before it.
+This was added later, and changed no result.
 
 ## Strategies
 
@@ -74,6 +76,8 @@ All of them name their operation in the snapshot, as in [F15](F15-interrupted-co
 uv run --extra lakehouse failure-lab lakehouse compare concurrent-writers
 uv run --extra lakehouse failure-lab lakehouse compare concurrent-writers --case zombie-writer --catalog sqlite
 uv run --extra lakehouse failure-lab lakehouse storm          # many writers, and nobody decides the order
+uv run --extra lakehouse failure-lab lakehouse trial contention   # outages, and neighbours that hang
+uv run --extra lakehouse failure-lab lakehouse races          # 27 races, about four minutes
 ```
 
 ## Results
@@ -114,7 +118,7 @@ locked, and the first writer **waits**. When the process dies, PostgreSQL notice
 `UPDATE` back, and the first writer goes on. Nothing is lost.
 
 But a process that hangs does not close its connection. Until somebody ends it, nobody can commit to this table. Readers are
-not affected. The lab sets no time limit for that. PostgreSQL has some, such as `idle_in_transaction_session_timeout`.
+not affected. `conditional` sets no time limit for that. The strategies [with an end](#with-an-end) do.
 
 ### Without a fixed order
 
@@ -138,6 +142,71 @@ not affected. The lab sets no time limit for that. PostgreSQL has some, such as 
 - **`conditional` pays for its certainty.** It writes its data files again each time: four to eight times as many as
   the table keeps. PyIceberg keeps the data files and only writes new metadata.
 
+### With an end
+
+`conditional` repeats until it succeeds. That is right, and nobody can say when it is over. So there are two strategies
+that do the same and give up. Their hypotheses are in [`contention.py`](../../src/failure_lab/lakehouse/contention.py),
+committed before their code (`68aa4b5`), except for `patient`, which is an answer to a result.
+
+| | `bounded` | `patient` |
+|---|---|---|
+| Gives up after | 8 attempts, or 10 seconds | 8 refusals, or 10 seconds |
+| Before each new attempt | A random pause, of up to 0.02 seconds, and twice as much each time, up to 1 second | The same |
+| Timeouts of PostgreSQL | For a lock, for a statement, and for a transaction that does nothing | The same |
+
+What an error means decides what the writer may say:
+
+| | For example | Then |
+|---|---|---|
+| **Refused** | Another version is current. A lock was not free in time. PostgreSQL has undone the transaction | It did not take place. Plan again |
+| **Permanent** | A mistake in the program | It did not take place. Stop, and report a rejection |
+| **Unknown** | The connection broke during the commit | Never report a rejection. Look for the operation in the table |
+
+If the operation is not in the table after an unknown result, the old attempt may still be under way. It can only replace the version
+that it knew. A new attempt that is planned on the same version excludes it, because only one of the two can succeed. As soon as
+the table has moved on, the old one has failed for good. If the limits are reached before that is clear, the writer
+says that it does not know, with exit code 6.
+
+| | `conditional` | `bounded` | `patient` |
+|---|---|---|---|
+| The catalog commits, and the answer is lost | error, unknown | right | right |
+| The same, and the catalog stays away | error, unknown | unknown, after 1.5 s | unknown, after 9.7 s |
+| No catalog for two seconds | error, unknown | **unknown**, not right as predicted | right |
+| Another writer hangs in the transaction of its commit | **waits without an end** | right, after 1.8 s | right |
+| Somebody without timeouts holds the row of the table | **waits without an end** | rejected, after 7.6 s | rejected |
+
+- **One limit for two dangers was one too few.** Eight attempts are meant for conflicts, and are used up in an outage of two seconds. `bounded` never
+  said anything wrong, but it stopped working for no good reason. In `patient`, what does not reach the catalog only costs time.
+- **A timeout protects the others, not the one who has it.** `idle_in_transaction_session_timeout` ends the transaction of the
+  writer that hangs. If only the waiting writer has limits, it can give up, but nobody can commit.
+- "Without an end" was observed for 14 seconds, which is longer than any limit of the others.
+- In all 19 cases of F15 and F16, `bounded` was right, as `conditional` was.
+
+`races` compares them. Each writer has 10 operations, and stops at its first rejection. Three races each, one after the other:
+
+| Writers | | Done | Rejected | Refused commits | Data files written for each one kept | Seconds | Longest wait of an operation |
+|---|---|---|---:|---:|---:|---:|---:|
+| 2 | `operation-id` | 60 of 60 | 0 | 2 to 5 | 1.0 | 0.8 to 0.9 | 0.4 s |
+| | `conditional` | 60 of 60 | 0 | 16 to 18 | 1.8 to 1.9 | 0.8 to 0.9 | 0.2 s |
+| | `bounded` | 60 of 60 | 0 | 5 to 9 | 1.3 to 1.5 | 0.8 to 0.9 | 0.5 s |
+| 4 | `operation-id` | 120 of 120 | 0 | 17 to 21 | 1.0 | 1.9 to 2.1 | 1.7 s |
+| | `conditional` | 120 of 120 | 0 | 90 to 110 | 3.3 to 3.8 | 2.0 to 2.1 | 0.7 s |
+| | `bounded` | 120 of 120 | 0 | 26 to 37 | 1.7 to 1.9 | 2.2 to 2.4 | 1.7 s |
+| 8 | `operation-id` | 155 of 240 | 9 | 31 to 43 | 1.1 | 3.0 to 3.2 | 1.8 s |
+| | `conditional` | 240 of 240 | 0 | 430 to 442 | 6.4 to 6.5 | 5.5 to 6.6 | 3.5 s |
+| | `bounded` | 158 of 240 | 10 | 88 to 97 | 2.6 to 3.1 | 3.4 to 3.7 | 2.2 s |
+
+- **Every report was true, in all 27 races.** Nothing that was reported as done is missing or there twice. Nothing that was
+  rejected is there. The order in the table never contradicts the clock: what was over before something else began comes first.
+- **No strategy is the best one.** With 8 writers, `conditional` did everything, and threw away 1312 data files for 240 that it kept.
+  `bounded` threw away 280 for 158, and left 82 operations to somebody else. Which is better depends on what a late
+  operation costs, and what a missing one does.
+- **Of six guesses, one was wrong.** `operation-id` was expected to reject more operations than `bounded`, and rejected 9 against 10. That
+  `bounded` is slower with 2 writers was counted as right, but the difference is smaller than the one between two races.
+- The seconds with 8 writers cannot be compared directly, because `bounded` did less work in them.
+- `operation-id` is cheap because PyIceberg uses the same data files again. That is right for rows that do not depend on the
+  work of others. It also means that [no fence can protect the table](F19-orphan-files-expiration.md#why-the-fence-holds-and-when-it-does-not).
+
 ## Learnings
 
 - **Read, decide and commit against one version**, and start with the reading if it is refused.
@@ -145,10 +214,14 @@ not affected. The lab sets no time limit for that. PostgreSQL has some, such as 
   With an update of a dependency, "the commit fails" became "the commit succeeds later".
 - **A constraint needs somebody who enforces it.** In a database, a unique key would have refused `same-new-order`.
 - **Compare reports as well as tables.** `stale-premise` cannot be seen in the table at all.
+- **"I do not know" has to be a possible answer** of a writer, and different from "no".
+- **Limit conflicts by their number, and outages by time.**
 
 ## Limitations
 
 - Two writers and one meeting in each case. `storm` has up to twelve, but only adds orders.
-- `conditional` never gives up and does not wait between attempts. With many writers, a real one has to do both.
+- `conditional` never gives up and does not wait between attempts. `bounded` and `patient` do, with limits that were
+  chosen for this lab and not measured for any other.
+- The races only add orders, on a table with one row for each file, on one machine.
 - One machine, small files, copy-on-write. Writers that produce delete files can have conflicts of other kinds.
 - Other libraries and engines decide differently what to repeat. These results are about PyIceberg 0.12.0.

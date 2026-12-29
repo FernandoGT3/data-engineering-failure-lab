@@ -49,7 +49,8 @@ exactly-once from end to end.
 
 The optional lakehouse lab has [limitations of its own](lakehouse.md#limitations) as well. In short: one library, one
 machine, one table and a local directory. The effect of an operation appears once in that table under
-[conditions](lakehouse.md#guarantees-and-who-gives-them), and not from end to end.
+[conditions](lakehouse.md#guarantees-and-who-gives-them), and not from end to end. A rollback, an expiry or a cleaning can end
+that, if whoever does it [does not know about it](incidents/F19-orphan-files-expiration.md#what-is-forgotten).
 
 More in each incident's document, and in [concurrency](concurrency.md#limitations),
 [orchestration](orchestration.md#limitations) and [the Explorer](explorer.md#limitations).
