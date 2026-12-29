@@ -264,6 +264,16 @@ def test_the_batch_lab_does_not_load_the_streaming_lab():
     assert subprocess.run([sys.executable, "-c", code], capture_output=True).returncode == 0
 
 
+def test_sinks_and_evidence_need_no_client_of_the_services():
+    """Where both are installed, nothing else notices an import too many."""
+    code = (
+        "import sys; sys.modules['psycopg'] = sys.modules['confluent_kafka'] = None;"
+        "from failure_lab.streaming import detection, evidence, identities, retention, transactions"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 def test_without_the_extra_the_command_says_what_to_install(monkeypatch, capsys):
     for name in [m for m in sys.modules if m.startswith("failure_lab.streaming.")]:
         monkeypatch.delitem(sys.modules, name)

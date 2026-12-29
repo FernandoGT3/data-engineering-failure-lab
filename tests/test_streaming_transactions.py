@@ -17,7 +17,6 @@ import pytest
 from failure_lab.cli import main
 from failure_lab.paths import FIXTURES_DIR, REPO_ROOT
 from failure_lab.streaming import detection
-from failure_lab.streaming.consumer import open_sink
 from failure_lab.streaming.detection import read_records
 from failure_lab.streaming.evidence import collect
 from failure_lab.streaming.identities import CANDIDATES, study
@@ -26,6 +25,7 @@ from failure_lab.streaming.records import BOUNDARIES, CONTROL_TOPICS, NOTIFICATI
 from failure_lab.streaming.reference import CURRENT, RELATIONS, digest, expected_state
 from failure_lab.streaming.retention import prunable, prune
 from failure_lab.streaming.scenarios import CASES, STRATEGIES, TRANSACTIONS
+from failure_lab.streaming.transactions import open_sink
 from failure_lab.streaming.workload import (
     KEYS,
     Transaction,

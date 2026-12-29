@@ -30,18 +30,10 @@ from failure_lab.streaming.scenarios import (
     WRITING,
     start_positions,
 )
-from failure_lab.streaming.sink import Sink
-from failure_lab.streaming.transactions import TransactionSink
+from failure_lab.streaming.transactions import open_sink
 
 SILENCE_SECONDS = 60  # without any record, while some are known to exist
 EXIT_UNPROVEN = 4  # the log ended, and the sink knows that it does not have everything
-
-
-def open_sink(path: Path, strategy_name: str, points: Path | None = None) -> Sink:
-    strategy = STRATEGIES[strategy_name]
-    if strategy.whole_transactions:
-        return TransactionSink(path, strategy, points)
-    return Sink(path, strategy)
 
 
 class Reader:

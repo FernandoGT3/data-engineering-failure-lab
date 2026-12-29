@@ -22,7 +22,7 @@ from pathlib import Path
 
 from failure_lab.streaming.reconciliation import signatures
 from failure_lab.streaming.records import BOUNDARIES, NOTIFICATIONS, Record
-from failure_lab.streaming.scenarios import Strategy
+from failure_lab.streaming.scenarios import STRATEGIES, Strategy
 from failure_lab.streaming.sink import Sink
 from failure_lab.streaming.workload import KEYS
 
@@ -433,3 +433,10 @@ class TransactionSink(Sink):
     def reconciled(self) -> dict[str, dict]:
         rows = self._db.execute("select label, signatures from reconciled").fetchall()
         return {label: json.loads(found) for label, found in rows}
+
+
+def open_sink(path: Path, strategy_name: str, points: Path | None = None) -> Sink:
+    strategy = STRATEGIES[strategy_name]
+    if strategy.whole_transactions:
+        return TransactionSink(path, strategy, points)
+    return Sink(path, strategy)

@@ -108,7 +108,7 @@ Seed 42, 20 orders: 59 transactions, 154 changes. The states were looked at afte
   ends would hold everything after it for ever.
 - **Retention:** the identity of every published change is kept, to recognize copies: one row for each change, for
   ever. It could be shortened to what Debezium may send again, which this lab does not calculate.
-- **Complexity:** 435 lines, in addition to the 234 of the sink of the other strategies.
+- **Complexity:** 442 lines, in addition to the 234 of the sink of the other strategies.
 
 ## What is guaranteed, and by what
 

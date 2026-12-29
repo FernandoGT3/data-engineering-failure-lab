@@ -28,8 +28,9 @@ from confluent_kafka import Consumer, TopicPartition
 from confluent_kafka.admin import NewTopic
 from psycopg import sql
 
-from failure_lab.streaming import reconciliation, services
+from failure_lab.streaming import services
 from failure_lab.streaming.consumer import as_rows
+from failure_lab.streaming.reconciliation import signatures
 from failure_lab.streaming.records import (
     CONTROL_TOPICS,
     Partition,
@@ -178,7 +179,7 @@ class _Source:
 
     def sign(self, label: str) -> None:
         """Note what the source contains now, before anything else is written to it."""
-        point = reconciliation.source_point(self.name, label)
+        point = source_point(self.name, label)
         unfinished = self.directory / f"{label}.unfinished"
         unfinished.write_text(json.dumps(point | {"transactions": len(self.committed)}) + "\n")
         unfinished.rename(self.directory / f"point-{label}.json")
@@ -610,3 +611,25 @@ def release(name: str) -> None:
     ):
         for future in futures.values():
             future.result(30)
+
+
+def source_point(name: str, label: str) -> dict:
+    """A position in the log of PostgreSQL, and what the tables contained exactly there."""
+    slot = f"{name}_{label}"
+    with (
+        services.database(name, replication=True) as replication,
+        services.database(name) as db,
+    ):
+        # The snapshot is valid while this connection does nothing else.
+        created = replication.pgconn.exec_(
+            f"CREATE_REPLICATION_SLOT {slot} TEMPORARY LOGICAL pgoutput EXPORT_SNAPSHOT".encode()
+        )
+        if created.ntuples != 1:
+            raise services.ServicesError(created.error_message.decode())
+        position, snapshot = (created.get_value(0, column).decode() for column in (1, 2))
+        with db.transaction():
+            db.execute("set transaction isolation level repeatable read, read only")
+            db.execute(f"set transaction snapshot '{snapshot}'")
+            lsn = db.execute("select %s::pg_lsn - '0/0'::pg_lsn", [position]).fetchone()[0]
+            found = signatures(lambda query: db.execute(query).fetchall(), "postgres")
+    return {"label": label, "lsn": int(lsn), "signatures": found}

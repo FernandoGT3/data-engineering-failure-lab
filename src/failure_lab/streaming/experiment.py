@@ -23,12 +23,13 @@ from failure_lab.streaming.capture import (
     places,
     release,
 )
-from failure_lab.streaming.consumer import EXIT_UNPROVEN, as_positions, as_rows, open_sink
+from failure_lab.streaming.consumer import EXIT_UNPROVEN, as_positions, as_rows
 from failure_lab.streaming.identities import study
 from failure_lab.streaming.reconciliation import differences
 from failure_lab.streaming.records import Partition, change_identity
 from failure_lab.streaming.reference import CURRENT, RELATIONS, digest, expected_state
 from failure_lab.streaming.scenarios import CASES, STRATEGIES, Strategy
+from failure_lab.streaming.transactions import open_sink
 from failure_lab.streaming.workload import KEYS, Change
 from failure_lab.validation import State, compare_states
 

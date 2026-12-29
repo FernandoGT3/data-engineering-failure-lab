@@ -10,8 +10,6 @@ Nothing here knows the reference of the lab, and nothing here repairs the sink.
 import json
 from collections.abc import Callable
 
-from failure_lab.streaming import services
-
 _TEXT = {
     "orders": "concat_ws('|', order_id, status, amount_cents, order_date, version)",
     "order_items": "concat_ws('|', order_id, line, sku, quantity, unit_price_cents, version)",
@@ -72,25 +70,3 @@ def differences(source: dict, sink: dict) -> dict[str, int]:
 def size(signature: dict[str, str]) -> int:
     """Bytes that a method moves from the source."""
     return len(json.dumps(signature))
-
-
-def source_point(name: str, label: str) -> dict:
-    """A position in the log of PostgreSQL, and what the tables contained exactly there."""
-    slot = f"{name}_{label}"
-    with (
-        services.database(name, replication=True) as replication,
-        services.database(name) as db,
-    ):
-        # The snapshot is valid while this connection does nothing else.
-        created = replication.pgconn.exec_(
-            f"CREATE_REPLICATION_SLOT {slot} TEMPORARY LOGICAL pgoutput EXPORT_SNAPSHOT".encode()
-        )
-        if created.ntuples != 1:
-            raise services.ServicesError(created.error_message.decode())
-        position, snapshot = (created.get_value(0, column).decode() for column in (1, 2))
-        with db.transaction():
-            db.execute("set transaction isolation level repeatable read, read only")
-            db.execute(f"set transaction snapshot '{snapshot}'")
-            lsn = db.execute("select %s::pg_lsn - '0/0'::pg_lsn", [position]).fetchone()[0]
-            found = signatures(lambda query: db.execute(query).fetchall(), "postgres")
-    return {"label": label, "lsn": int(lsn), "signatures": found}

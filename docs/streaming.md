@@ -293,8 +293,8 @@ Exit code 4 of a consumer means: everything was read, and it is not complete.
 
 ## Resources and retention
 
-Measured during `evaluate` in Phase 6A, on a machine with 22 threads: at most 1.3 GB of memory in total (Kafka Connect
-0.8, Kafka 0.4, PostgreSQL 0.1). The limits in the Compose file add up to 2.3 GB. Smaller machines were not tried,
+Measured during `evaluate`, on a machine with 22 threads: at most 1.4 GB of memory in total (Kafka Connect 0.9, Kafka
+0.5, PostgreSQL 0.1). The limits in the Compose file add up to 2.3 GB. Smaller machines were not tried,
 except for the runners of GitHub.
 
 | | Size | Can be made again? |
