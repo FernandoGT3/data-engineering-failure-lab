@@ -67,3 +67,9 @@ private.
 
 `run_id` identifies an execution. `experiment_id` identifies its configuration and inputs, so
 repetitions of the same experiment share it.
+
+## Streaming
+
+`failure-lab streaming` has commands of its own: `up`, `status`, `down`, `compare` and `evaluate`. They need the
+`streaming` extra and Docker, and are described in [the streaming lab](streaming.md#run-it). Its runs are not part of
+`history` or of the Explorer.

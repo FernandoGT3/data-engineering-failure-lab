@@ -38,5 +38,10 @@ infrastructure.
 - If an attempt dies unobserved, the moment of its death is unknown, and is shown as unknown.
 - A run records the first 50 divergences in full, and only counts the others.
 
+## Streaming
+
+The optional streaming lab has [limitations of its own](streaming.md#limitations). In short: one broker, one consumer per
+group, a small log with a known end, and readers of its sink can see transactions of the source half applied.
+
 More in each incident's document, and in [concurrency](concurrency.md#limitations),
 [orchestration](orchestration.md#limitations) and [the Explorer](explorer.md#limitations).

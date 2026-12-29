@@ -62,6 +62,16 @@ A confirmed hypothesis is not correct data: many of them predict that a strategy
 | [F05](docs/incidents/F05-schema-drift.md) Schema drift | `schema-drift` | A field changes, and becomes a wrong number |
 | [F06](docs/incidents/F06-wrong-update-key.md) Wrong update key | `wrong-update-key` | Correct rows are merged into the wrong place |
 
+### In development: streaming and CDC
+
+An optional second lab studies failures that do not exist with files, on real PostgreSQL, Debezium and Kafka. It is
+not part of version 0.1.1 or of the demo. [Its documentation](docs/streaming.md) has the design and the instructions.
+
+| Incident | Scenario | What it shows |
+|---|---|---|
+| [F07](docs/incidents/F07-offset-commit.md) Consumer crash | `consumer-crash` | Zero lag, and records that were lost or counted twice |
+| [F08](docs/incidents/F08-cdc-replay.md) CDC replay | `cdc-replay` | A repeated change at a new offset looks like news |
+
 ## Architecture
 
 ```mermaid
@@ -194,10 +204,11 @@ The [full list](docs/limitations.md) is longer.
 
 ## Roadmap
 
-Nothing in this section is implemented. [The details](docs/roadmap.md) say what each part should answer.
+[The details](docs/roadmap.md) say what each part should answer.
 
-- **Streaming and CDC Failure Lab:** Kafka and Debezium, offsets, replay, ordering, consumer recovery
-- **Lakehouse Reliability Lab:** Apache Iceberg, snapshots, schema and partition evolution, failed writes
+- **Streaming and CDC lab:** started, with F07 and F08. Next are partial order, snapshots, schema evolution,
+  rebalancing and lag
+- **Lakehouse Reliability Lab:** not started. Apache Iceberg, snapshots, schema and partition evolution, failed writes
 
 ## Documentation
 

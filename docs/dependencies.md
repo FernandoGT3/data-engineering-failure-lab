@@ -9,15 +9,24 @@ Dependencies are not part of this repository. `uv` downloads them from PyPI, and
 | dbt Core, dbt-duckdb | Transformations and their tests | Apache-2.0 |
 | DuckDB | Storage and queries | MIT |
 | Dagster, Dagster webserver (optional) | Orchestration | Apache-2.0 |
+| confluent-kafka (optional) | [Streaming lab](streaming.md): Kafka client | Apache-2.0 |
+| psycopg, with its binary package (optional) | Streaming lab: PostgreSQL client | LGPL-3.0 |
 | pytest, pytest-xdist, Ruff (development) | Tests and style | MIT |
 | opentelemetry-proto (development) | Checks the format of traces | Apache-2.0 |
 
-`uv.lock` also pins what these need: 117 packages in total. Their metadata was reviewed for version 0.1.0:
+`uv.lock` also pins what these need: 120 packages in total. Their metadata was reviewed for version 0.1.0, and again when the
+streaming lab was added:
 
 - Almost all are under MIT, BSD, Apache-2.0 or PSF licenses.
 - `certifi`, `pathspec` and parts of `tqdm` are under MPL-2.0. It applies to changed copies of their files, and
   there are none here.
 - `text-unidecode`, needed by dbt, offers the Artistic License or the GPL.
+
+- `psycopg` is under the LGPL. It is installed from PyPI, used through its interface and not changed.
+
+The streaming lab also downloads three container images: PostgreSQL (PostgreSQL License), Apache Kafka and Debezium
+(both Apache-2.0). They contain other software under other licenses, such as an operating system and Java. The project
+refers to them by digest, and does not redistribute them.
 
 This matters to anyone who redistributes an environment with these packages in it, such as a container image. The
 project does not do that. This is a review of metadata, not legal advice.
