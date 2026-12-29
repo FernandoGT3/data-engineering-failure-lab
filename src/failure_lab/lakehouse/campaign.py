@@ -60,10 +60,9 @@ def run_trials(
 
     def run(task: tuple[str, tuple]) -> list[dict]:
         family, cell = task
-        # Two families have the same way to run, and may have a case of the same name.
-        place = directory / family
         try:
-            return _keep(FAMILIES[family][1](*cell, options, kind, place))
+            # The name of the directory becomes a part of the name in the catalog, so it is unique.
+            return _keep(FAMILIES[family][1](*cell, options, kind, directory))
         except Exception as error:
             raise ExperimentError(f"{family}: {' with '.join(cell)}: {error}") from error
 

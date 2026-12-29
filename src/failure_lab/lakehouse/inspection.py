@@ -164,12 +164,17 @@ class Inspection:
         }
 
     def damage(self) -> dict[str, list[str]]:
-        """By snapshot that the metadata still has, what is missing to read it. Finds nothing twice:
-        without a manifest list, nobody can say which data files are missing as well."""
+        """What the metadata offers, and the storage does not have: by snapshot, and older versions.
+
+        Finds nothing twice: without a manifest list, nobody can say which data files are missing.
+        """
         found = {}
         for snapshot in self.table.snapshots():
             if missing := self._missing(snapshot):
                 found[str(snapshot.snapshot_id)] = sorted(missing)
+        log = [entry.metadata_file for entry in self.table.metadata.metadata_log]
+        if missing := [_name(version) for version in log if not _path(version).exists()]:
+            found["log of versions"] = missing
         return found
 
     def _missing(self, snapshot: Snapshot) -> set[str]:
