@@ -1,7 +1,7 @@
 # Roadmap
 
-Version 0.2.0 completes the first part of the streaming lab. Nothing else on this page exists yet. It says which questions
-come next, not when they will be answered. The method stays the same: a hypothesis first, an injected fault, a ground truth that the system never sees, and a report that also says
+Version 0.2.0 completes the first part of the streaming lab, and the first part of the lakehouse lab is in development for
+0.3.0. Nothing else on this page exists yet. It says which questions come next, not when they will be answered. The method stays the same: a hypothesis first, an injected fault, a ground truth that the system never sees, and a report that also says
 what did not work.
 
 ## Phase 6: Streaming and CDC Failure Lab
@@ -31,12 +31,22 @@ compacted topics, commits at almost the same time, and how long a sink has to re
 
 *Which of these guarantees does a table format give, and which does it only seem to give?*
 
-- Apache Iceberg tables
-- Snapshots and time travel as tools of recovery
-- Schema evolution, compared with the versioned contract of [F05](incidents/F05-schema-drift.md)
-- Partition evolution
-- Failures during a write, and during a commit
-- Recovery and consistency of tables, also across several of them
+[The first part](lakehouse.md) has real Apache Iceberg tables, on one machine:
+
+- [F15](incidents/F15-interrupted-commit.md): a writer that dies during a commit
+- [F16](incidents/F16-concurrent-writers.md): writers that meet
+
+Still open:
+
+| | Question |
+|---|---|
+| F17 Snapshot rollback and time travel | What else is undone when a table goes back, and who has to know? |
+| F18 Schema and partition evolution | What do old files mean after a change, compared with the versioned contract of [F05](incidents/F05-schema-drift.md)? |
+| F19 Orphan files and snapshot expiration | When is a file that nobody refers to safe to delete, and what is forgotten with a snapshot? |
+
+Questions that F15 and F16 left open: commits to several tables, a loss of power, object storage, catalogs that are servers,
+engines other than PyIceberg, writers that produce delete files, and how a writer should wait before it tries again. The
+Explorer does not show this lab yet.
 
 ## Smaller ideas
 

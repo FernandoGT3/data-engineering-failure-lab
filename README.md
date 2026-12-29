@@ -17,6 +17,7 @@ repeatable, so that prevention, detection and recovery can be tested instead of 
 |---|---|---|---:|
 | **Batch** | DuckDB and dbt, on Parquet files | F01 to F06 | 60 experiments |
 | **Streaming**, optional and experimental | PostgreSQL, Debezium, Kafka and DuckDB | F07 to F11 | 92 experiments |
+| **[Lakehouse](docs/lakehouse.md)**, optional and in development, not part of the demo | Apache Iceberg with PyIceberg, PostgreSQL and DuckDB | F15 and F16 | 98 experiments |
 
 It is an experiment, not a product or a reliability platform: it has never processed production data, and does not claim
 to make a pipeline reliable.
@@ -113,6 +114,13 @@ Streaming and change data capture, [optional and experimental](docs/streaming.md
 | [F09](docs/incidents/F09-source-transactions.md) Source transactions | `source-transactions` | Readers see states that the source never had |
 | [F10](docs/incidents/F10-deletes.md) Deletes and tombstones | `deletes` | An old tombstone deletes a living row |
 | [F11](docs/incidents/F11-snapshot.md) Snapshot | `snapshot` | A second snapshot does not say which rows are gone |
+
+Lakehouse, [in development](docs/lakehouse.md):
+
+| Incident | Scenario | What it shows |
+|---|---|---|
+| [F15](docs/incidents/F15-interrupted-commit.md) Interrupted commit | `interrupted-commit` | All files are written, and the operation never took place |
+| [F16](docs/incidents/F16-concurrent-writers.md) Concurrent writers | `concurrent-writers` | No commit is lost, and a decision is wrong all the same |
 
 ## Architecture
 
@@ -284,8 +292,8 @@ uv run ruff check .
 ```
 
 Tests that exercise a strategy run the real pipeline, dbt included. Many kill and restart real processes, so the
-suite takes a few minutes. The live tests of the streaming lab need its services and are
-[skipped without them](docs/streaming.md#tests). CI runs everything, the streaming matrix included. The tests of the Explorer open its pages in headless Chrome and compare them with the
+suite takes a few minutes. The live tests of the streaming and lakehouse labs need their services and are
+[skipped](docs/streaming.md#tests) [without them](docs/lakehouse.md#tests). CI runs everything, both matrices included. The tests of the Explorer open its pages in headless Chrome and compare them with the
 raw artifacts. Without Chrome they are skipped, and without `--extra dagster` so are the orchestration tests.
 
 ## Limitations
@@ -310,13 +318,15 @@ The [full list](docs/limitations.md) is longer.
 
 - **Streaming and CDC lab:** the first part, F07 to F11, is complete. Open are schema evolution (F12), rebalancing (F13), and
   lag and backpressure (F14)
-- **Lakehouse Reliability Lab:** not started. Apache Iceberg, snapshots, schema and partition evolution, failed writes
+- **Lakehouse Reliability Lab:** [the first part](docs/lakehouse.md), F15 and F16, is in development. Open are rollback and time travel
+  (F17), schema and partition evolution (F18), and orphan files and expiration (F19)
 
 ## Documentation
 
 [Incidents](docs/incidents/README.md) ·
 [Evaluation](docs/evaluation.md) ·
 [Streaming](docs/streaming.md) ·
+[Lakehouse](docs/lakehouse.md) ·
 [Method, and how to add an incident](docs/experiments.md) ·
 [Command line](docs/cli.md) ·
 [Explorer](docs/explorer.md) ·

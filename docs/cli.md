@@ -77,3 +77,11 @@ repetitions of the same experiment share it.
 Streaming runs are not part of `history`. `report` includes them, from `artifacts/streaming` or `--streaming-dir`, and
 needs neither the extra nor Docker for that. `demo --streaming-dir artifacts/streaming` adds the documented matrix to the
 demo, and refuses if it is not complete.
+
+## Lakehouse
+
+`failure-lab lakehouse` needs the `lakehouse` extra, and is described in [the lakehouse lab](lakehouse.md#run-it). `up`,
+`status` and `down` need Docker. `compare`, `evaluate` and `storm` need it too, unless they are told to use
+`--catalog sqlite`. `snapshots` never does.
+
+Lakehouse runs are not part of `history`, `report` or `demo` yet.

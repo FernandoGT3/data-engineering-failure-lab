@@ -1,10 +1,70 @@
 # Lakehouse reliability lab
 
-Optional and experimental, in development for version 0.3.0. The question is the one of the
-[roadmap](roadmap.md): which guarantees does a table format give, and which does it only seem to give?
+Optional and experimental, in development for version 0.3.0. Neither the Explorer nor the public demo shows it yet.
 
 ```
 Workload → writer → data files → Iceberg metadata → catalog → snapshot → reader → validation
+```
+
+A table format promises atomic commits, snapshots and safe concurrency. The question is the one of the
+[roadmap](roadmap.md): which guarantees does it give, and which does it only seem to give? The tables are real Apache
+Iceberg tables, written by real processes that are killed, stopped, and set against each other.
+
+| Incident | Scenario | Question |
+|---|---|---|
+| – | `healthy` | Is every snapshot what the business meant, also after newer ones? |
+| [F15](incidents/F15-interrupted-commit.md) | `interrupted-commit` | A writer died. Did its operation take place? |
+| [F16](incidents/F16-concurrent-writers.md) | `concurrent-writers` | Two writers met. Is the result still what both of them decided? |
+
+## The short answer
+
+98 runs, of 19 cases with up to 9 strategies. **No confirmed commit was lost, and no reader saw half a commit. 28 runs
+reported success and left a wrong table all the same.** In 6 others, a writer said that it could not do its work.
+
+| Strategy | What it relies on | Where it was wrong or gave up |
+|---|---|---|
+| `mark-first` | A note before the commit | Each crash before the confirmation: the operation is lost |
+| `mark-after` | A note after the commit | Each crash after it: the operation is done twice |
+| `inspect-files` | The files in the storage | Files that were never published, and repeated changes |
+| `inspect-table` | The rows in the table | Repeated changes |
+| `split-commit` | Its name in the snapshot, but two commits | A crash between them |
+| `operation-id` | Its name in the snapshot | New orders with the same key, a second process with the same work. Gives up if files have changed |
+| `fresh-handle` | The same, with the newest version of the table | The same, and everything that it had read before |
+| `resubmit` | The same, and persistence | The same, and it overwrites the work of others |
+| `conditional` | Name, reading and commit, all against one version | Nowhere in this matrix. It costs [more work](incidents/F16-concurrent-writers.md#without-a-fixed-order) |
+
+All hypotheses held. They were written after reading the source of the library, so this says more about reading than
+about foresight. A prediction for the [race without an order](incidents/F16-concurrent-writers.md#without-a-fixed-order)
+was too strong.
+
+## Run it
+
+```bash
+uv sync --locked --extra lakehouse
+uv run --extra lakehouse failure-lab lakehouse compare healthy --catalog sqlite    # without Docker
+```
+
+With PostgreSQL as the catalog, which is the documented setup, you need Docker Engine 25 and Compose 2.20.2 or later:
+
+```bash
+uv run --extra lakehouse failure-lab lakehouse up
+uv run --extra lakehouse failure-lab lakehouse compare healthy
+uv run --extra lakehouse failure-lab lakehouse compare interrupted-commit
+uv run --extra lakehouse failure-lab lakehouse compare concurrent-writers
+uv run --extra lakehouse failure-lab lakehouse evaluate    # everything: 98 runs, about three minutes
+uv run --extra lakehouse failure-lab lakehouse storm       # many writers at once
+uv run --extra lakehouse failure-lab lakehouse down
+```
+
+`--case` selects one case, and `--seed` and `--orders` change the data. `--jobs` says how many experiments run at the same
+time. Exit codes are [those of the other commands](cli.md): 0 if every result is the documented one, 3 if one is not.
+`evaluate` writes `reports/lakehouse/results-<catalog>.md` and `.json`.
+
+Look at the history of a table, or read it as it was. This needs no catalog:
+
+```bash
+uv run --extra lakehouse failure-lab lakehouse snapshots artifacts/lakehouse/<evaluation>/healthy--conditional
+uv run --extra lakehouse failure-lab lakehouse snapshots artifacts/lakehouse/<evaluation>/healthy--conditional --at <snapshot>
 ```
 
 ## Technologies
@@ -33,3 +93,148 @@ Not used, because no question of this phase needs it:
 
 What PyIceberg 0.12 does not do matters as well: it writes no delete files. An update or a delete rewrites the data
 files that it touches (copy-on-write).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    W[Commands of the business] --> P[Writer<br/>a process of its own]
+    P -->|1| D[Data files] --> M[2 Manifest] --> L[3 Manifest list] --> V[4 New metadata version]
+    V -->|5 replace this version by that one| C[(Catalog)]
+    C -->|points to| S[Current snapshot]
+    S --> R[Readers<br/>PyIceberg and DuckDB]
+    W --> O[Reference<br/>plain Python]
+    R --> J{Compare}
+    O --> J
+```
+
+Until step 5, nothing has happened, for any reader. The words are easily mixed up:
+
+| | Is | Can exist without the next one |
+|---|---|---|
+| Data file | Rows, in Parquet. Never changed | Yes, and then it is no part of the table |
+| Manifest | A list of data files, and which were added or removed | Yes |
+| Manifest list | One snapshot: a list of manifests | Yes |
+| Metadata file | One version of the table: its snapshots, its history, which one is current | Yes |
+| Pointer in the catalog | **The table.** One line in PostgreSQL or SQLite | |
+| Snapshot | The state after an operation. Identified by a number, with a parent | |
+
+| Module | |
+|---|---|
+| `workload.py` | Commands of the business: place, register, pay, cancel, reprice, remove |
+| `reference.py` | What they should lead to. Knows nothing of files, snapshots or attempts |
+| `scenarios.py` | Strategies, faults and hypotheses |
+| `writer.py` | The writer and its strategies. Does not import the reference |
+| `observed.py` | The FileIO and the catalog of PyIceberg, with notes, and with a place to stop |
+| `connection.py` | A connection that breaks between a commit and its answer |
+| `inspection.py` | Looks at the storage and at the metadata from outside |
+| `experiment.py` | Runs a case, checks that the fault took place, and judges |
+| `storm.py` | Many writers without a fixed order |
+
+From the other labs, it takes the journal, the comparison of states, and the record of code and versions. The strategies
+and the format of the results are its own, because an operation that was rejected has no counterpart there.
+
+### Ground truth
+
+The reference applies the commands to a dictionary. For two writers, every order of their operations is a possible truth,
+as long as it also explains what the writers have reported. The rules of the business exist twice, in the reference and in the writer, and a
+test compares them with 400 random histories.
+
+States are read twice: PyIceberg scans the snapshot, and DuckDB reads the files that the snapshot refers to. Both have to
+agree. The list of files itself comes from PyIceberg in both cases. That is a limit of this check.
+
+### A healthy table
+
+Eight operations gave 10 snapshots and 9 versions of the metadata. In the end:
+
+| | Current | Only needed for the past | Referred to by nothing |
+|---|---:|---:|---:|
+| Data files | 6 | 5 | 0 |
+| Manifests | 5 | 8 | 0 |
+| Manifest lists | 1 | 9 | 0 |
+| Metadata files | 1 | 8 | 0 |
+
+- **The table has 34 rows, and the directory has 70.** `select * from 'data/*.parquet'` gives all versions of an order at once.
+- Each older snapshot still gave the state that it had when it was current, although later operations had replaced its files.
+- **Two of the 10 snapshots were never current.** To change rows, PyIceberg makes a delete and an append, and publishes both
+  in one commit. No reader could see the first one. But the history of the table lists it with a time of its own, so
+  **time travel to that moment gives a state that nobody has ever seen**: 12 rows, where there had been 18 before and
+  after. Time travel to a snapshot that is known to have been current does not have this problem.
+
+## Guarantees, and who gives them
+
+| Guarantee | Given by | Shown by |
+|---|---|---|
+| Files and snapshots do not change after they were written | The format | Older snapshots keep their state |
+| A reader sees one whole snapshot | The format | A reader that asks all the time in `healthy`, and each state that was ever current |
+| Files that are not published are invisible | The format | The storage after each crash of F15 |
+| A commit replaces exactly the version that it knew | **The catalog.** The format demands it, and cannot do it | A test with a catalog that does not compare: a confirmed commit disappears |
+| A refused commit is repeated on the new version | The library, since PyIceberg 0.12 | `independent-appends` |
+| A change is refused if its files have changed | The library, by file and not by row | `neighbours`, `same-orders` |
+| The operation is recognized when it is done again | The strategy, with a name in the snapshot | F15 |
+| What was read is still true when it is committed | The strategy, `conditional` | `same-orders`, `stale-premise`, `zombie-writer` |
+| A key exists once | **Nobody** | `same-new-order` |
+| Files of failed attempts are removed | **Nobody.** After a refusal, the library removes manifests, but no data files and no version of the metadata | F15, F16 |
+
+**Exactly-once is not claimed.** What `conditional` achieved is that the effect of an operation appears once, in one table,
+under these conditions: its name stays the same, its rows and its name are in one commit, every writer of the table does
+the same, and the snapshot is kept. Two tables are two commits, and nothing here connects them.
+
+## Evidence
+
+Under `artifacts/lakehouse/<evaluation>/<case>--<strategy>/`:
+
+| File | Content |
+|---|---|
+| `warehouse/` | The table itself |
+| `journal.jsonl` | Each step of each writer: files created, commits asked for, refused by whom, and confirmed |
+| `<writer>-<attempt>.json`, `.log` | What a process was told to do, and what it printed |
+| `result.json` | Attempts, conflicts, verdict, divergences, and for each snapshot: parent, operation, files added and no longer referred to, state, and whether it was ever current |
+
+`result.json` also has one look at the storage for each phase, with the files that are current, needed for the past,
+referred to by nothing, or missing. A list of potential orphans is not a list of files to delete: a writer that is about
+to commit has some too, and in `zombie-writer` they are published later.
+
+For a later part of the Explorer, `result.json` is enough. It contains no path of the machine and no password. **The tables do**:
+Iceberg writes absolute paths into its metadata, and so the name of a home directory. For the same reason, a table cannot
+be moved to another place. Do not publish `warehouse/`.
+
+## Resources
+
+Measured on a machine with 22 threads, as single measurements and not as benchmarks:
+
+| | PostgreSQL | SQLite |
+|---|---:|---:|
+| `evaluate` | 155 s, 98 runs | 83 s, 92 runs |
+| Memory of all processes, at most | 782 MB | 711 MB |
+| Memory of the container, limited to 128 MB | 49 MB | – |
+| Evidence on disk | 27 MB | 27 MB |
+
+The packages take about 250 MB, most of it PyArrow. The image of PostgreSQL is the one of the streaming lab. Without `--extra lakehouse`,
+none of this is installed, and no other command loads it.
+
+Nothing deletes evidence by itself. `down` removes the container and the catalog, and leaves the tables: `snapshots` still
+works, but nobody can write to them any more. `down` names only the project of this lab.
+
+PostgreSQL listens on `127.0.0.1:35433`, or on `LAKEHOUSE_POSTGRES_PORT`, with a generated password in
+`artifacts/lakehouse/services.password`.
+
+## Tests
+
+```bash
+uv run --extra lakehouse pytest tests/test_lakehouse_core.py tests/test_lakehouse_tables.py     # no service
+uv run --extra lakehouse failure-lab lakehouse up
+FAILURE_LAB_LAKEHOUSE=1 uv run --extra lakehouse pytest tests/test_lakehouse_live.py            # both matrices
+```
+
+Some tests break the lab on purpose: a catalog that does not compare versions, a fault that never happens, one at another
+point than the case says, a table where the library repeats commits behind the back of `conditional`. Each must be noticed.
+
+## Limitations
+
+- PyIceberg 0.12.0 only. Other engines repeat, check and clean up in other ways.
+- One machine, one local directory, small files, one table without partitions. Nothing here is about throughput.
+- Object storage, REST catalogs, delete files, branches, and commits to several tables were not tested.
+- Killing a process is not a loss of power. PyIceberg does not force its files to the disk before it commits.
+- Rollback, expiration of snapshots and deletion of orphan files are [not part of this phase](roadmap.md). Two tests only
+  show what a rollback and an expiration mean for the names of operations.

@@ -27,6 +27,8 @@ streaming and the lakehouse lab were added:
 
 - `psycopg` is under the LGPL. It is installed from PyPI, used through its interface and not changed.
 
+The lakehouse lab uses the image of PostgreSQL that the streaming lab uses.
+
 The streaming lab also downloads three container images: PostgreSQL (PostgreSQL License), Apache Kafka and Debezium
 (both Apache-2.0). They contain other software under other licenses, such as an operating system and Java. The project
 refers to them by digest, and does not redistribute them.

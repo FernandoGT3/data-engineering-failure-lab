@@ -45,5 +45,11 @@ group, and a small log with a known end. Its identities are valid for one Postgr
 always shows states that the source had, and that one stops for good if a record is missing. Nothing in it is
 exactly-once from end to end.
 
+## Lakehouse
+
+The optional lakehouse lab has [limitations of its own](lakehouse.md#limitations) as well. In short: one library, one
+machine, one table and a local directory. The effect of an operation appears once in that table under
+[conditions](lakehouse.md#guarantees-and-who-gives-them), and not from end to end.
+
 More in each incident's document, and in [concurrency](concurrency.md#limitations),
 [orchestration](orchestration.md#limitations) and [the Explorer](explorer.md#limitations).

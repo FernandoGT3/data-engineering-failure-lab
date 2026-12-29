@@ -339,6 +339,9 @@ def test_a_few_experiments_end_as_documented(cell, tmp_path, capsys):
     assert result["problems"] == []
     assert result["outcome"] == CASES[cell[0]].documented(cell[1])
     assert result["hypothesis"]["as_documented"]
+    # What a page could show later says nothing about the machine. The tables do.
+    evidence = Path(result["evidence"])
+    assert str(tmp_path) not in (evidence / "result.json").read_text()
     if cell[0] == "healthy":
         run = result["evidence"]
         assert cli(["snapshots", run]) == 0
