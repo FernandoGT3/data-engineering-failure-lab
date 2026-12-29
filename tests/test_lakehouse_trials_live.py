@@ -2,15 +2,20 @@
 
 import json
 import os
+import secrets
 import signal
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
-from threading import Timer
+from threading import Barrier, Timer
+from types import SimpleNamespace
 
 import pytest
 
 if not os.environ.get("FAILURE_LAB_LAKEHOUSE"):
     pytest.skip("needs FAILURE_LAB_LAKEHOUSE=1 and PostgreSQL", allow_module_level=True)
+
+from sqlalchemy import create_engine, text
 
 from failure_lab.journal import read_journal
 from failure_lab.lakehouse import catalogs, contention_experiment
@@ -26,6 +31,7 @@ from failure_lab.lakehouse.contention_experiment import (
 )
 from failure_lab.lakehouse.experiment import new_directory
 from failure_lab.lakehouse.maintenance import MARKER
+from failure_lab.lakehouse.registry import Registry
 from failure_lab.lakehouse.scenarios import CASES, Options
 from failure_lab.lakehouse.stage import Stage
 from failure_lab.lakehouse.trials import cells
@@ -160,6 +166,34 @@ def test_who_gives_up_does_so_in_time_and_who_does_not_waits_for_ever(kind, eval
         # An unknown result is never called a rejection.
         steps = {x["step"] for x in result["said"]}
         assert not ("rejected" in steps and result["outcome"] != "rejected")
+
+
+def test_experiments_that_begin_together_can_all_create_the_registry():
+    """In a new catalog, `create table if not exists` fails for one of two that run it at once."""
+    schema = f"registry_{secrets.token_hex(4)}"
+    engine = create_engine(
+        catalogs.uri("postgres", catalogs.STATE_DIR),
+        connect_args={"options": f"-c search_path={schema}"},
+        pool_size=8,
+    )
+    try:
+        for _ in range(10):
+            with engine.begin() as db:
+                db.execute(text(f"drop schema if exists {schema} cascade"))
+                db.execute(text(f"create schema {schema}"))
+            together = Barrier(8)
+
+            def create(number: int, together: Barrier = together) -> None:
+                registry = Registry(SimpleNamespace(engine=engine, name=f"table-{number}"))
+                together.wait(10)
+                registry.create()
+
+            with ThreadPoolExecutor(8) as pool:
+                list(pool.map(create, range(8)))
+    finally:
+        with engine.begin() as db:
+            db.execute(text(f"drop schema if exists {schema} cascade"))
+        engine.dispose()
 
 
 def test_a_slow_start_of_a_process_is_not_taken_for_waiting(tmp_path, monkeypatch):

@@ -17,7 +17,11 @@ class Registry:
         self._engine, self._name = catalog.engine, catalog.name
 
     def create(self) -> None:
-        self._do(_CREATE)
+        with self._engine.begin() as db:
+            if db.dialect.name == "postgresql":
+                # "if not exists" does not help two that create the table at the same time.
+                db.execute(text("select pg_advisory_xact_lock(hashtext('lab_activity'))"))
+            db.execute(text(_CREATE))
 
     def enter(self, who: str, kind: str, detail: str) -> None:
         self.leave(who)
