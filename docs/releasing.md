@@ -38,7 +38,7 @@ gh pr checks --watch
 git push origin <branch>:main    # the very commits that were checked. GitHub then closes the pull request as merged
 ```
 
-Only a commit for which all four are green is released. The site is kept for 7 days as the artifact
+Only a commit for which all of them are green is released. The site is kept for 7 days as the artifact
 `failure-lab-explorer`.
 
 ## 3. Publish the demo
