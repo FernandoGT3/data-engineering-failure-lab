@@ -8,6 +8,7 @@ from pathlib import Path
 from failure_lab.paths import DEFAULT_REPORTS_DIR
 from failure_lab.streaming import services
 from failure_lab.streaming.experiment import GROUP_SIZE, Options, run_cases
+from failure_lab.streaming.retention import prunable, prune
 from failure_lab.streaming.scenarios import CASES, SCENARIOS, STRATEGIES
 
 EXIT_OK, EXIT_FAILED, EXIT_REFUTED = 0, 1, 3
@@ -22,6 +23,10 @@ def main(argv: list[str]) -> int:
     commands.add_parser("up", help="start the services, and wait until they are healthy")
     commands.add_parser("status", help="show the services")
     commands.add_parser("down", help="remove the services and their data, but no evidence")
+    prune_ = commands.add_parser("prune", help="free the space of old sinks; dry run by default")
+    prune_.add_argument("--keep", type=int, default=5, help="newest captures to leave alone")
+    prune_.add_argument("--apply", action="store_true", help="really remove them")
+    prune_.add_argument("--evidence-dir", type=Path, default=services.STATE_DIR)
     compare = commands.add_parser("compare", help="run one scenario with every strategy")
     compare.add_argument("scenario", choices=SCENARIOS)
     compare.add_argument("--case", choices=list(CASES))
@@ -40,6 +45,8 @@ def main(argv: list[str]) -> int:
             services.up()
         elif args.command == "down":
             services.down()
+        elif args.command == "prune":
+            _prune(args)
         elif args.command == "status":
             for service in services.status():
                 health = service["Health"] or "-"
@@ -50,6 +57,16 @@ def main(argv: list[str]) -> int:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
     return EXIT_OK
+
+
+def _prune(args: argparse.Namespace) -> None:
+    found = prunable(args.evidence_dir, args.keep)
+    for run, size in found:
+        if args.apply:
+            prune(run)
+        print(f"{run.parents[1].name}/{run.name:<40} {size / 1e6:>6.1f} MB")
+    done = "freed" if args.apply else "would be freed; nothing was removed, use --apply to do it"
+    print(f"{len(found)} sinks, {sum(size for _, size in found) / 1e6:.1f} MB {done}")
 
 
 def _experiments(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:

@@ -10,6 +10,8 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
+import duckdb
+
 from failure_lab.database import connect
 from failure_lab.streaming.records import Partition, Record, to_date
 from failure_lab.streaming.reference import RELATIONS
@@ -44,8 +46,16 @@ create table if not exists entity_positions (
 """
 
 
+def _create(path: Path) -> None:
+    """With small blocks. The default ones would make each of these tiny files 4 MB."""
+    with duckdb.connect() as db:
+        db.execute(f"attach '{path}' as sink (block_size 16384)")
+
+
 class Sink:
     def __init__(self, path: Path, strategy: Strategy) -> None:
+        if not path.exists():
+            _create(path)
         self._db = connect(path)
         self._db.execute(_SCHEMA)
         self._strategy = strategy
