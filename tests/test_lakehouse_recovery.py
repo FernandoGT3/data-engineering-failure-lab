@@ -7,6 +7,7 @@ remove one safeguard at a time to see that it was needed.
 import json
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -129,6 +130,19 @@ def test_a_rollback_needs_a_decision_about_each_operation_that_it_takes_back(lab
         operation: entry["state"] for operation, entry in entries(lab.load().metadata).items()
     }
     assert states == {"op-1": DONE, "op-2": DROPPED, "op-3": DONE}
+
+
+def test_the_mark_of_a_rollback_makes_an_old_attempt_look_again(lab):
+    """Without the mark it ends with an error, see above. With it, it reads what was decided."""
+    good = do(lab, "decided", A)
+
+    def published_and_withdrawn() -> None:
+        do(lab, "decided", B)
+        recovery.rollback(lab.load(), good, {"op-2": DROPPED})
+
+    lab.writer("decided", "late", at=(PLANNED, published_and_withdrawn)).perform(B)
+    assert lab.ids() == ["a"]
+    assert read_journal(lab.journal)[-1]["how"] == "not repeated, as decided"
 
 
 def test_without_a_decision_the_writer_says_so_and_changes_nothing(lab):
@@ -326,6 +340,57 @@ def test_the_files_have_to_be_listed_before_the_fence_is_built(lab):
     assert lab.inspect().damage()
 
 
+@pytest.mark.parametrize("strategy", ["fenced", "leases"])
+def test_a_file_that_appears_after_the_list_was_made_is_not_deleted(lab, monkeypatch, strategy):
+    """The right order, in the strategies themselves: list, then the fence or the registry."""
+    do(lab, "lineage", A)
+    young = next(iter(stored(lab.load()).values())).parent.parent / "data" / "young.parquet"
+    where, what = {"fenced": (Cleaner, "_build_fence"), "leases": (Registry, "active")}[strategy]
+    really = getattr(where, what)
+
+    def and_somebody_begins(*arguments):
+        result = really(*arguments)
+        young.write_text("of a writer that has just begun")
+        return result
+
+    monkeypatch.setattr(where, what, and_somebody_begins)
+    clean(lab, strategy)
+    assert young.exists()
+
+
+def test_who_commits_between_the_list_and_the_fence_keeps_its_files(lab, monkeypatch):
+    """So what is needed has to be read after the fence, and not together with the list."""
+    do(lab, "lineage", A)
+    transaction = lab.load().transaction()
+    row = {"order_id": "b", "status": "placed", "amount_cents": 1, "version": 1}
+    row["order_date"] = date(2026, 1, 5)
+    transaction.append(SCHEMA.as_arrow().empty_table().from_pylist([row], SCHEMA.as_arrow()))
+    build = Cleaner._build_fence
+
+    def a_little_later(cleaner: Cleaner) -> None:
+        if transaction.table_metadata.current_snapshot_id not in known():
+            transaction.commit_transaction()
+        build(cleaner)
+
+    def known() -> list[int]:
+        return [snapshot.snapshot_id for snapshot in lab.load().snapshots()]
+
+    monkeypatch.setattr(Cleaner, "_build_fence", a_little_later)
+    clean(lab, "fenced")
+    assert lab.ids() == ["a", "b"]
+    assert not lab.inspect().damage()
+
+
+def test_maintenance_twice_does_not_make_the_table_forget(lab):
+    """The first version of the fence did. See F19, "The first run was wrong"."""
+    do(lab, "carried", A)
+    for _ in range(2):
+        clean(lab, "fenced", expire=True)
+    assert len(lab.load().snapshots()) == 2  # the fence, and what was current before it
+    do(lab, "carried", A)
+    assert lab.ids() == ["a"]
+
+
 def test_after_going_back_behind_the_fence_the_old_attempt_is_still_refused(lab):
     """Another hypothesis that was wrong, for the same reason: the numbers do not go back."""
     good = do(lab, "lineage", A)
@@ -371,6 +436,51 @@ def test_a_dry_run_changes_nothing_and_announces_what_the_real_one_does(lab):
     announced = sorted(entry["file"] for entry in plan if entry["decision"] == "delete")
     assert clean(lab, "unreferenced") == announced != []
     assert lab.ids() == ["a", "c"]
+    assert not lab.inspect().damage()
+
+
+def test_the_judge_misses_no_kind_of_file(lab):
+    do(lab, "lineage", A, C)
+    found, needed = lab.inspect(), references(lab.load())
+    for name, path in stored(lab.load()).items():
+        if name == Path(found.location).name:
+            continue  # without this one, there is nothing to look at
+        content = path.read_bytes()
+        path.unlink()
+        assert name in needed
+        assert any(name in missing for missing in found.damage().values()), name
+        path.write_bytes(content)
+    assert not found.damage()
+
+
+def test_older_versions_of_the_metadata_are_a_part_of_the_table(lab):
+    """No snapshot refers to them, but they say what was current when."""
+    do(lab, "lineage", A, C)
+    clean(lab, "unreferenced")
+    assert not lab.inspect().damage()
+    clean(lab, "current-only")
+    assert "log of versions" in lab.inspect().damage()
+
+
+def test_reports_of_failure_do_not_cover_a_commit_that_nobody_heard_of(lab):
+    """The log of a writer that died after its commit, and that of one that was refused."""
+    log = Journal(lab.directory / "log.jsonl", 1, {"writer": "one"})
+    for step, details in (
+        ("creates", {"file": "published.parquet"}),
+        ("confirmed", {}),  # seen by the lab, inside of the library. The writer has not said it
+    ):
+        log.append({"step": step, **details})
+    other = Journal(lab.directory / "log.jsonl", 1, {"writer": "two"})
+    for step, details in (
+        ("creates", {"file": "refused.parquet"}),
+        ("conflict", {}),
+        ("creates", {"file": "good.parquet"}),
+        ("done", {}),
+    ):
+        other.append({"step": step, **details})
+    found = maintenance.reported_as_failed(lab.directory / "log.jsonl", 0.0)
+    assert found == {"published.parquet", "refused.parquet"}
+    assert maintenance.reported_as_failed(lab.directory / "log.jsonl", 60.0) == {"refused.parquet"}
 
 
 def test_a_cleaning_that_stops_after_the_first_file_can_be_done_again(lab):
@@ -405,9 +515,11 @@ def test_nothing_is_deleted_outside_of_a_warehouse_that_is_marked_for_it(lab, tm
     link = file.parent.parent / "data" / "link.parquet"
     link.parent.mkdir(exist_ok=True)
     link.symlink_to(precious)
+    inner = link.with_name("inner.parquet")
+    inner.symlink_to(file)
     unknown = file.parent.parent / "data" / "notes.txt"
     unknown.write_text("notes")
-    for bad in (precious, link, unknown, Path(warehouse[7:]) / maintenance.MARKER):
+    for bad in (precious, link, inner, unknown, Path(warehouse[7:]) / maintenance.MARKER):
         with pytest.raises(NotDisposable, match="not a file of a table"):
             remove(warehouse, "test", [file, bad])
         assert file.exists()  # one that is wrong stops all

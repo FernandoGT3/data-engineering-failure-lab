@@ -251,7 +251,11 @@ def test_the_table_of_races_shows_every_strategy(tmp_path):
 
 @pytest.mark.parametrize(
     ("what", "case", "held"),
-    [("asked", "after-a-rollback", 3), ("followed", "taken-back", 3), ("forgotten", "expired", 5)],
+    [
+        ("asked", "inside-an-operation", 3),
+        ("followed", "taken-back", 3),
+        ("forgotten", "expired", 5),
+    ],
 )
 def test_a_few_trials_end_as_documented(what, case, held, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("failure_lab.lakehouse.catalogs.STATE_DIR", tmp_path)
