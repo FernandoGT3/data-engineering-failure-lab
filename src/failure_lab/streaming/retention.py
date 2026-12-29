@@ -33,7 +33,9 @@ def _superfluous(run: Path) -> bool:
     sink = run / SINK
     if sink.is_symlink() or not sink.is_file() or not all((run / name).is_file() for name in KEPT):
         return False
-    return json.loads((run / "result.json").read_text())["hypothesis"].get("as_documented", False)
+    hypothesis = json.loads((run / "result.json").read_text())["hypothesis"]
+    # Older results do not have it. There, what was documented was that the hypothesis held.
+    return hypothesis.get("as_documented", hypothesis["held"])
 
 
 def prune(run: Path) -> None:

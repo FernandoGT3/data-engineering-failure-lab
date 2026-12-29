@@ -95,6 +95,17 @@ def shuffled(records: list[Record], seed: int, size: int = 9) -> list[list[Recor
     return [order[n : n + size] for n in range(0, len(order), size)]
 
 
+def written_as(*groups: list[Record]) -> list[list[Record]]:
+    """Offsets as if the partitions had been written in this order."""
+    counts, found = Counter(), []
+    for group in groups:
+        found.append([])
+        for r in group:
+            found[-1].append(replace(r, offset=counts[r.place]))
+            counts[r.place] += 1
+    return found
+
+
 def for_strategy(records: list[Record], strategy: str) -> list[Record]:
     if STRATEGIES[strategy].whole_transactions:
         return records
@@ -254,6 +265,19 @@ def test_whole_transactions_are_not_enough(lifecycle, lifecycle_states, consume)
     assert impossible > 0
 
 
+def test_an_older_transaction_that_becomes_complete_later_does_not_undo_a_newer_one(
+    steady, consume
+):
+    """Orders are paid while the transactions that placed them still wait for their items."""
+    log, _ = steady
+    items = [r for r in log if r.table == "order_items"]
+    others = [r for r in log if r.table != "order_items"]
+    consumed = consume("complete", [others, items])
+    truth = states(committed(plan_transactions(detection.SEED, detection.ORDERS)))[-1]
+    assert consumed.seen[0]["orders"]
+    assert equal(consumed.seen[1], truth)
+
+
 @pytest.mark.parametrize("first", ["boundaries", "changes"])
 def test_metadata_may_come_before_or_after_the_changes(first, lifecycle, lifecycle_states, consume):
     control = [r for r in lifecycle if r.table in CONTROL_TOPICS]
@@ -392,6 +416,53 @@ def test_a_snapshot_replaces_the_state_and_is_a_state_of_the_source(
     assert consumed.sink.unproven() == {}
 
 
+@pytest.mark.parametrize("seed", range(5))
+def test_a_second_snapshot_replaces_the_first_and_what_came_after_it(
+    seed, snapshot_states, consume
+):
+    records = read_records(LOGS / "snapshot-repeated.jsonl")
+    consumed = consume("ordered", shuffled(records, seed, 5))
+    for state in consumed.seen:
+        assert any(equal(state, known, CURRENT) for known in snapshot_states)
+    assert equal(consumed.seen[-1], snapshot_states[-1], CURRENT)
+    assert consumed.sink.unproven() == {}
+
+
+def test_changes_that_a_snapshot_contains_already_are_not_counted_again(snapshot_states, consume):
+    """The rows of both snapshots arrive first. The changes between them are news to nobody."""
+    records = read_records(LOGS / "snapshot-repeated.jsonl")
+    rows = [
+        r
+        for r in records
+        if r.table == NOTIFICATIONS or (r.table in KEYS and r.value and r.value["op"] == "r")
+    ]
+    others = [r for r in records if r not in rows]
+    consumed = consume("ordered", written_as(rows, others))
+    assert any(equal(consumed.seen[0], known, CURRENT) for known in snapshot_states)
+    assert equal(consumed.seen[1], snapshot_states[-1], CURRENT)
+    how = consumed.sink._db.execute("select distinct how from published").fetchall()
+    assert set(how) == {("in a snapshot",), ("published",)}
+
+
+def test_a_snapshot_that_never_ended_is_not_published_although_its_size_is_right(snapshot, consume):
+    """Altered: an earlier snapshot with as many rows as the finished one, but without its last."""
+    ends = [
+        r.lsn
+        for r in snapshot
+        if r.table in KEYS and r.value and r.value["source"]["snapshot"] == "last"
+    ]
+    rows = [r for r in snapshot if r.table in KEYS and r.value and r.lsn == ends[-1]]
+    earlier = []
+    for r in rows:
+        value = json.loads(json.dumps(r.value))
+        value["source"] |= {"lsn": r.lsn - 1, "snapshot": "true"}
+        earlier.append(replace(r, value=value))
+    notices = [r for r in snapshot if r.table == NOTIFICATIONS]
+    consumed = consume("ordered", written_as(notices, earlier))
+    assert not any(consumed.sink.state().values())
+    assert consumed.sink.held()["rows"] == len(earlier)
+
+
 def test_rows_that_vanish_between_two_snapshots_are_in_no_record(
     snapshot, snapshot_states, consume
 ):
@@ -402,6 +473,15 @@ def test_rows_that_vanish_between_two_snapshots_are_in_no_record(
     ghosts = kept - real
     assert ghosts and not real - kept
     assert ghosts.isdisjoint(r.key["order_id"] for r in changes if r.value["op"] == "d")
+
+
+def test_a_snapshot_after_later_transactions_is_a_conflict(snapshot, consume):
+    """Without an order, transactions do not wait for it. Replacing the state would undo them."""
+    rows = [r for r in snapshot if r.table in KEYS and r.value and r.value["op"] == "r"]
+    consumed = consume("complete", written_as([r for r in snapshot if r not in rows], rows))
+    assert consumed.seen[0]["orders"]
+    assert "arrived too late" in str(consumed.sink.unproven()["conflicts"])
+    assert equal(consumed.seen[0], consumed.seen[1])
 
 
 def test_a_snapshot_without_its_last_rows_is_not_published(snapshot, consume):
@@ -441,6 +521,12 @@ def test_a_right_sink_has_the_signatures_that_postgresql_computed(steady, consum
     truth = states(committed(plan_transactions(detection.SEED, detection.ORDERS)))[-1]
     assert equal(consumed.seen[-1], truth)
     assert not any(differences(source, consumed.sink.signatures()).values())
+
+
+def test_a_difference_counts_on_either_side():
+    assert differences({"keys": {"a": ""}}, {"keys": {}}) == {"keys": 1}
+    assert differences({"keys": {}}, {"keys": {"a": ""}}) == {"keys": 1}
+    assert differences({"keys": {"a": 1}}, {"keys": {"a": 2}}) == {"keys": 1}
 
 
 def test_reading_later_or_earlier_than_the_source_is_not_corruption(steady, consume, tmp_path):
@@ -509,6 +595,8 @@ def test_only_superfluous_sinks_are_removed_and_only_on_request(tmp_path, capsys
         return directory
 
     done = run("1-old", "done", True)
+    of_6a = run("1-old", "older", True)  # before results said what was documented
+    (of_6a / "result.json").write_text('{"hypothesis": {"held": true}}')
     surprising = run("1-old", "surprising", False)
     unfinished = run("1-old", "unfinished", True, "result.json")
     recent = run("2-new", "done", True)
@@ -518,7 +606,7 @@ def test_only_superfluous_sinks_are_removed_and_only_on_request(tmp_path, capsys
     assert "nothing was removed" in capsys.readouterr().out
     assert (done / "sink.duckdb").exists()
     assert main([*command, "--apply"]) == 0
-    assert not (done / "sink.duckdb").exists()
+    assert not (done / "sink.duckdb").exists() and not (of_6a / "sink.duckdb").exists()
     assert json.loads((done / "pruned.json").read_text())["removed"] == ["sink.duckdb"]
     assert (done / "result.json").exists() and (done / "journal.jsonl").exists()
     for kept in (surprising, unfinished, recent):
