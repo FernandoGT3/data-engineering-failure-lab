@@ -79,6 +79,9 @@ services:
       # The default is one minute. With an hour, the position in the source is saved only when a
       # connector is stopped, so what a crash of Connect repeats does not depend on the clock (F08).
       CONNECT_OFFSET_FLUSH_INTERVAL_MS: 3600000
+      # Without it, every start searches all classes for plugins. That took 26 to 84 seconds instead
+      # of 4 on a busy machine, and several experiments kill and start Kafka Connect.
+      CONNECT_PLUGIN_DISCOVERY: service_load
       # Connectors refer to the password by name, so the REST API and the evidence never show it.
       CONNECT_CONFIG_PROVIDERS: env
       CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider

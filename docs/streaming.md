@@ -302,9 +302,11 @@ rows. One lost change can make three rows wrong, and a change that is applied tw
 |---|---|
 | Changes, transactions and their content | Offsets between topics, positions in the log of PostgreSQL |
 | Outcome, exit code and lag of every documented case | Durations |
-| Lost and repeated changes, and revenue | Number of states that readers saw, how many were torn, and how much was held back, whenever the source still writes or partitions race |
+| Lost and repeated changes, revenue, and every difference with the reference | In `healthy`, whose consumers read while the source writes: how many states were seen or torn, and how many changes waited |
+| What was held back, in changes and transactions, except in `healthy` | The same in bytes, by about 1%, because internal numbers have other digits |
 
-Tests and hypotheses only use the left side, and bounds such as "none" or "at least one" for the right side.
+Three evaluations of the 92 experiments, one of them in another checkout, agreed on the left side field by field. Tests
+and hypotheses only use the left side, and bounds such as "none" or "at least one" for the right side.
 
 ## Safety
 
