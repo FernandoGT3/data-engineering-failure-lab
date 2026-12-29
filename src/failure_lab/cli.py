@@ -180,6 +180,12 @@ def _add_history_commands(commands) -> None:
         "--run-id", action="append", help="only this run, by a unique part of its id; repeatable"
     )
     report.add_argument("--output", type=Path, default=DEFAULT_REPORTS_DIR / "explorer")
+    report.add_argument(
+        "--streaming-dir",
+        type=Path,
+        default=DEFAULT_ARTIFACTS_DIR / "streaming",
+        help="evidence of the streaming lab; what is not there is not shown",
+    )
     demo = commands.add_parser("demo", help="run every incident and build the Explorer from it")
     demo.add_argument("--output", type=Path, default=DEFAULT_REPORTS_DIR / "demo")
     demo.add_argument("--jobs", type=int, default=4, help="experiments at a time (default: 4)")
@@ -462,7 +468,11 @@ def _prune(args: argparse.Namespace) -> int:
 
 
 def _report(args: argparse.Namespace) -> int:
-    _announce(*build_report(args.artifacts_dir, args.output, args.run_id))
+    _announce(
+        *build_report(
+            args.artifacts_dir, args.output, args.run_id, streaming_dir=args.streaming_dir
+        )
+    )
     return EXIT_OK
 
 

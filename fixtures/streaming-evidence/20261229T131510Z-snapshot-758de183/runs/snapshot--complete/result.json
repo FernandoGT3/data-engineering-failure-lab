@@ -1,0 +1,2067 @@
+{
+  "case": "snapshot",
+  "strategy": "complete",
+  "incident": "F11",
+  "options": {
+    "seed": 42,
+    "orders": 20,
+    "group_size": 10,
+    "kill_group": null
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "exit_code": 4,
+      "seconds": 4.61,
+      "confirmed": [
+        [
+          "lab_758de183.notifications",
+          0,
+          9
+        ],
+        [
+          "lab_758de183.public.order_items",
+          0,
+          33
+        ],
+        [
+          "lab_758de183.public.order_items",
+          1,
+          57
+        ],
+        [
+          "lab_758de183.public.order_items",
+          2,
+          25
+        ],
+        [
+          "lab_758de183.public.orders",
+          0,
+          20
+        ],
+        [
+          "lab_758de183.public.orders",
+          1,
+          18
+        ],
+        [
+          "lab_758de183.public.orders",
+          2,
+          23
+        ],
+        [
+          "lab_758de183.transaction",
+          0,
+          72
+        ]
+      ],
+      "stored": [
+        [
+          "lab_758de183.notifications",
+          0,
+          9
+        ],
+        [
+          "lab_758de183.public.order_items",
+          0,
+          33
+        ],
+        [
+          "lab_758de183.public.order_items",
+          1,
+          57
+        ],
+        [
+          "lab_758de183.public.order_items",
+          2,
+          25
+        ],
+        [
+          "lab_758de183.public.orders",
+          0,
+          20
+        ],
+        [
+          "lab_758de183.public.orders",
+          1,
+          18
+        ],
+        [
+          "lab_758de183.public.orders",
+          2,
+          23
+        ],
+        [
+          "lab_758de183.transaction",
+          0,
+          72
+        ]
+      ],
+      "lag": 0,
+      "progress": null,
+      "failed_checks": {
+        "a change of an order is missing": 5,
+        "an order does not add up to its items": 5,
+        "revenue does not match the paid orders": 3
+      }
+    }
+  ],
+  "reported_success": false,
+  "outcome": "unproven",
+  "integrity_status": "violated",
+  "hypothesis": {
+    "outcome": "right",
+    "held": false,
+    "as_documented": true,
+    "kept_whole_transactions": true
+  },
+  "order_changes_lost": null,
+  "order_changes_repeated": null,
+  "revenue_cents": {
+    "expected": 873717,
+    "observed": 77503
+  },
+  "records": {
+    "in_log": 257,
+    "skipped": 0,
+    "received": 257,
+    "received_again": 0,
+    "outcomes": {
+      "notice": 9,
+      "held": 162,
+      "boundary": 72,
+      "tombstone": 14,
+      "published transactions": 5
+    }
+  },
+  "views": {
+    "wrong": null,
+    "torn": null,
+    "observed": 27,
+    "never_in_source": 16,
+    "same_as_middle": 0,
+    "each": [
+      {
+        "attempt": 1,
+        "group": 1,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 2,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 3,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 4,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 5,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 6,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 7,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 8,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 9,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 10,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 11,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 12,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 13,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 14,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 15,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 16,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 17,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 18,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 19,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 20,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 21,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 22,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 23,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 24,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 25,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 26,
+        "found": [
+          "never_in_source"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": null,
+        "found": [
+          "never_in_source"
+        ]
+      }
+    ]
+  },
+  "held_back": {
+    "changes": 72,
+    "transactions": 31,
+    "rows": 76,
+    "bytes": 120487
+  },
+  "unproven": {
+    "conflicts": [
+      [
+        "snapshot 164030120",
+        "\"arrived too late\"",
+        "[\"3131\", \"3132\", \"3139\", \"3140\"]"
+      ]
+    ],
+    "transactions": [
+      {
+        "tx": "3130",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3133",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3134",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3135",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3136",
+        "expected": {
+          "order_items": 4,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 4
+        },
+        "whole": true
+      },
+      {
+        "tx": "3137",
+        "expected": {
+          "order_items": 3,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 3
+        },
+        "whole": true
+      },
+      {
+        "tx": "3138",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3141",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3142",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3144",
+        "expected": {
+          "order_items": 2,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 2
+        },
+        "whole": true
+      },
+      {
+        "tx": "3145",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3146",
+        "expected": {
+          "order_items": 2,
+          "orders": 2
+        },
+        "received": {
+          "orders": 2,
+          "order_items": 2
+        },
+        "whole": true
+      },
+      {
+        "tx": "3147",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3148",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3149",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3150",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3151",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3152",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3153",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3154",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3155",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3156",
+        "expected": {
+          "order_items": 2,
+          "orders": 2
+        },
+        "received": {
+          "orders": 2,
+          "order_items": 2
+        },
+        "whole": true
+      },
+      {
+        "tx": "3157",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3158",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3159",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3160",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3161",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3162",
+        "expected": {
+          "order_items": 2,
+          "orders": 2
+        },
+        "received": {
+          "orders": 2,
+          "order_items": 2
+        },
+        "whole": true
+      },
+      {
+        "tx": "3163",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3164",
+        "expected": {
+          "order_items": 1,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1,
+          "order_items": 1
+        },
+        "whole": true
+      },
+      {
+        "tx": "3165",
+        "expected": {},
+        "received": {},
+        "whole": true
+      }
+    ],
+    "snapshots": [
+      [
+        164030120,
+        76
+      ]
+    ]
+  },
+  "reconciliation": {
+    "end": {
+      "counts": 2,
+      "totals": 3,
+      "checksum": 2,
+      "keys": 61,
+      "content": 67
+    }
+  },
+  "failed_checks": {
+    "a change of an order is missing": 5,
+    "an order does not add up to its items": 5,
+    "revenue does not match the paid orders": 3
+  },
+  "divergences": [
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00001"
+      ],
+      "expected": [
+        [
+          "ord-00001",
+          "paid",
+          80410,
+          "2025-01-04",
+          3
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00003"
+      ],
+      "expected": [
+        [
+          "ord-00003",
+          "paid",
+          8798,
+          "2025-01-03",
+          6
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00004"
+      ],
+      "expected": [
+        [
+          "ord-00004",
+          "paid",
+          29810,
+          "2025-01-04",
+          3
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "wrong_content",
+      "key": [
+        "ord-00005"
+      ],
+      "expected": [
+        [
+          "ord-00005",
+          "paid",
+          19474,
+          "2025-01-02",
+          4
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00005",
+          "paid",
+          20689,
+          "2025-01-02",
+          3
+        ]
+      ]
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00006"
+      ],
+      "expected": [
+        [
+          "ord-00006",
+          "paid",
+          72589,
+          "2025-01-02",
+          3
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "wrong_content",
+      "key": [
+        "ord-00007"
+      ],
+      "expected": [
+        [
+          "ord-00007",
+          "paid",
+          55968,
+          "2025-01-03",
+          5
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00007",
+          "paid",
+          60669,
+          "2025-01-03",
+          4
+        ]
+      ]
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00008"
+      ],
+      "expected": [
+        [
+          "ord-00008",
+          "paid",
+          29385,
+          "2025-01-04",
+          5
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00009"
+      ],
+      "expected": [
+        [
+          "ord-00009",
+          "paid",
+          18541,
+          "2025-01-04",
+          5
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "wrong_content",
+      "key": [
+        "ord-00010"
+      ],
+      "expected": [
+        [
+          "ord-00010",
+          "paid",
+          37102,
+          "2025-01-02",
+          7
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00010",
+          "paid",
+          37102,
+          "2025-01-02",
+          5
+        ]
+      ]
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00011"
+      ],
+      "expected": [
+        [
+          "ord-00011",
+          "paid",
+          64514,
+          "2025-01-02",
+          5
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "wrong_content",
+      "key": [
+        "ord-00012"
+      ],
+      "expected": [
+        [
+          "ord-00012",
+          "paid",
+          88118,
+          "2025-01-04",
+          4
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00012",
+          "paid",
+          61328,
+          "2025-01-04",
+          3
+        ]
+      ]
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00014"
+      ],
+      "expected": [
+        [
+          "ord-00014",
+          "paid",
+          73742,
+          "2025-01-03",
+          5
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00015"
+      ],
+      "expected": [
+        [
+          "ord-00015",
+          "paid",
+          25203,
+          "2025-01-04",
+          3
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00016"
+      ],
+      "expected": [
+        [
+          "ord-00016",
+          "paid",
+          66440,
+          "2025-01-03",
+          5
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00017"
+      ],
+      "expected": [
+        [
+          "ord-00017",
+          "paid",
+          52165,
+          "2025-01-04",
+          3
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "wrong_content",
+      "key": [
+        "ord-00018"
+      ],
+      "expected": [
+        [
+          "ord-00018",
+          "paid",
+          79720,
+          "2025-01-03",
+          5
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00018",
+          "paid",
+          68508,
+          "2025-01-03",
+          4
+        ]
+      ]
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00019"
+      ],
+      "expected": [
+        [
+          "ord-00019",
+          "paid",
+          71738,
+          "2025-01-03",
+          6
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "orders",
+      "kind": "missing",
+      "key": [
+        "ord-00020"
+      ],
+      "expected": [
+        [
+          "ord-00020",
+          "placed",
+          77038,
+          "2025-01-05",
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00001",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00001",
+          1,
+          "sku-033",
+          2,
+          936,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00001",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00001",
+          2,
+          "sku-006",
+          8,
+          8654,
+          2
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00001",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00001",
+          3,
+          "sku-028",
+          1,
+          7015,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00001",
+        4
+      ],
+      "expected": [
+        [
+          "ord-00001",
+          4,
+          "sku-021",
+          1,
+          2291,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00003",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00003",
+          1,
+          "sku-011",
+          2,
+          2871,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00003",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00003",
+          3,
+          "sku-014",
+          1,
+          3056,
+          3
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00004",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00004",
+          1,
+          "sku-015",
+          5,
+          5962,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00005",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00005",
+          1,
+          "sku-037",
+          2,
+          1226,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00005",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00005",
+          2,
+          "sku-026",
+          4,
+          1286,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00006",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00006",
+          1,
+          "sku-009",
+          5,
+          1476,
+          2
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00006",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00006",
+          2,
+          "sku-007",
+          5,
+          7377,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00006",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00006",
+          3,
+          "sku-039",
+          2,
+          2494,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00006",
+        4
+      ],
+      "expected": [
+        [
+          "ord-00006",
+          4,
+          "sku-025",
+          4,
+          5834,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00007",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00007",
+          2,
+          "sku-001",
+          5,
+          3864,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00008",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00008",
+          1,
+          "sku-038",
+          4,
+          1002,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00008",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00008",
+          2,
+          "sku-037",
+          3,
+          5114,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00008",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00008",
+          3,
+          "sku-018",
+          9,
+          1115,
+          3
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00009",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00009",
+          1,
+          "sku-027",
+          2,
+          6517,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00009",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00009",
+          2,
+          "sku-002",
+          1,
+          5507,
+          3
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00010",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00010",
+          1,
+          "sku-024",
+          1,
+          3105,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "wrong_content",
+      "key": [
+        "ord-00010",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00010",
+          2,
+          "sku-026",
+          6,
+          5455,
+          5
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00010",
+          2,
+          "sku-026",
+          6,
+          5455,
+          3
+        ]
+      ]
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00010",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00010",
+          3,
+          "sku-024",
+          1,
+          1267,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00011",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00011",
+          1,
+          "sku-027",
+          4,
+          299,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00011",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00011",
+          3,
+          "sku-010",
+          2,
+          2798,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00011",
+        4
+      ],
+      "expected": [
+        [
+          "ord-00011",
+          4,
+          "sku-007",
+          7,
+          8246,
+          3
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00012",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00012",
+          1,
+          "sku-019",
+          3,
+          5670,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00012",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00012",
+          2,
+          "sku-027",
+          5,
+          5415,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00012",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00012",
+          3,
+          "sku-005",
+          1,
+          8373,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00012",
+        5
+      ],
+      "expected": [
+        [
+          "ord-00012",
+          5,
+          "sku-028",
+          5,
+          5358,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00014",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00014",
+          1,
+          "sku-033",
+          4,
+          3276,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00014",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00014",
+          2,
+          "sku-037",
+          4,
+          8294,
+          2
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00014",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00014",
+          3,
+          "sku-003",
+          4,
+          6362,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00014",
+        4
+      ],
+      "expected": [
+        [
+          "ord-00014",
+          4,
+          "sku-011",
+          2,
+          1007,
+          3
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00015",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00015",
+          2,
+          "sku-002",
+          5,
+          2310,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00015",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00015",
+          3,
+          "sku-010",
+          3,
+          4551,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00016",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00016",
+          1,
+          "sku-022",
+          3,
+          3827,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00016",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00016",
+          2,
+          "sku-020",
+          7,
+          4314,
+          2
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00016",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00016",
+          3,
+          "sku-038",
+          5,
+          1345,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00016",
+        4
+      ],
+      "expected": [
+        [
+          "ord-00016",
+          4,
+          "sku-031",
+          4,
+          4509,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00017",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00017",
+          1,
+          "sku-008",
+          5,
+          8265,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00017",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00017",
+          2,
+          "sku-031",
+          1,
+          7332,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00017",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00017",
+          3,
+          "sku-024",
+          2,
+          1754,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00018",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00018",
+          2,
+          "sku-039",
+          4,
+          4946,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00018",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00018",
+          3,
+          "sku-007",
+          6,
+          5606,
+          2
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00019",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00019",
+          1,
+          "sku-031",
+          3,
+          8893,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00019",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00019",
+          2,
+          "sku-004",
+          7,
+          6437,
+          5
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00020",
+        1
+      ],
+      "expected": [
+        [
+          "ord-00020",
+          1,
+          "sku-005",
+          3,
+          4423,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00020",
+        2
+      ],
+      "expected": [
+        [
+          "ord-00020",
+          2,
+          "sku-022",
+          4,
+          7846,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_items",
+      "kind": "missing",
+      "key": [
+        "ord-00020",
+        3
+      ],
+      "expected": [
+        [
+          "ord-00020",
+          3,
+          "sku-027",
+          5,
+          6477,
+          1
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "daily_revenue",
+      "kind": "wrong_content",
+      "key": [
+        "2025-01-02"
+      ],
+      "expected": [
+        [
+          "2025-01-02",
+          4,
+          193679
+        ]
+      ],
+      "observed": [
+        [
+          "2025-01-02",
+          0,
+          39153
+        ]
+      ]
+    },
+    {
+      "relation": "daily_revenue",
+      "kind": "wrong_content",
+      "key": [
+        "2025-01-03"
+      ],
+      "expected": [
+        [
+          "2025-01-03",
+          6,
+          356406
+        ]
+      ],
+      "observed": [
+        [
+          "2025-01-03",
+          0,
+          29480
+        ]
+      ]
+    },
+    {
+      "relation": "daily_revenue",
+      "kind": "wrong_content",
+      "key": [
+        "2025-01-04"
+      ],
+      "expected": [
+        [
+          "2025-01-04",
+          7,
+          323632
+        ]
+      ],
+      "observed": [
+        [
+          "2025-01-04",
+          0,
+          8870
+        ]
+      ]
+    }
+  ]
+}

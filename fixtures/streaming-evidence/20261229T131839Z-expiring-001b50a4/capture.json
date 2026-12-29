@@ -1,0 +1,68 @@
+{
+  "name": "lab_001b50a4",
+  "kind": "expiring",
+  "seed": 1,
+  "orders": 6,
+  "captured_at": "20261229T131839Z",
+  "transactions": 16,
+  "changes": 43,
+  "records": 53,
+  "control_records": 35,
+  "fence": {
+    "lsn": 200588400,
+    "txId": 3742,
+    "saved_position": 200588576
+  },
+  "target": [
+    [
+      "lab_001b50a4.notifications",
+      0,
+      1
+    ],
+    [
+      "lab_001b50a4.public.order_items",
+      0,
+      12
+    ],
+    [
+      "lab_001b50a4.public.order_items",
+      1,
+      17
+    ],
+    [
+      "lab_001b50a4.public.order_items",
+      2,
+      4
+    ],
+    [
+      "lab_001b50a4.public.orders",
+      0,
+      16
+    ],
+    [
+      "lab_001b50a4.public.orders",
+      1,
+      0
+    ],
+    [
+      "lab_001b50a4.public.orders",
+      2,
+      4
+    ],
+    [
+      "lab_001b50a4.transaction",
+      0,
+      34
+    ]
+  ],
+  "versions": {
+    "postgres": "17.12",
+    "kafka_connect": "4.4.0",
+    "debezium": "3.8.0.Final",
+    "images": [
+      "quay.io/debezium/connect:3.8.0.Final@sha256:269e1be6a99f5a76a9e9d8519334c16c3ef03d54128a2ba01f3b65f6d7a280b0",
+      "postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+      "apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f"
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "changes": 43,
+  "records": 59,
+  "tombstones": 10,
+  "repeated_records": 16,
+  "candidates": {
+    "offset": {
+      "hidden": 28,
+      "repeated": 5
+    },
+    "topic, partition, offset": {
+      "hidden": 0,
+      "repeated": 16
+    },
+    "key": {
+      "hidden": 18,
+      "repeated": 0
+    },
+    "key and values": {
+      "hidden": 2,
+      "repeated": 0
+    },
+    "txId": {
+      "hidden": 27,
+      "repeated": 0
+    },
+    "LSN": {
+      "hidden": 12,
+      "repeated": 0
+    },
+    "topic, key, LSN": {
+      "hidden": 0,
+      "repeated": 0
+    },
+    "txId, table, position": {
+      "hidden": 0,
+      "repeated": 0
+    },
+    "highest LSN per partition": {
+      "hidden": 6,
+      "repeated": 0
+    },
+    "highest LSN per topic and key": {
+      "hidden": 0,
+      "repeated": 0
+    }
+  },
+  "observed": {
+    "operations": {
+      "c": 38,
+      "d": 10,
+      "u": 11
+    },
+    "changes_sharing_an_lsn": 18,
+    "most_changes_in_a_transaction": 7,
+    "lsn_goes_back_within_a_partition": 4,
+    "changes_with_copies": 16,
+    "copies_in_another_partition": 0,
+    "fields_that_differ_between_copies": {
+      "ts_ms": 16
+    }
+  }
+}

@@ -16,6 +16,7 @@ import pytest
 
 from failure_lab.faults import DAMAGES
 from failure_lab.journal import read_journal
+from failure_lab.paths import FIXTURES_DIR
 from failure_lab.report import build_report
 
 CHROME = next(
@@ -28,6 +29,8 @@ pytestmark = [
     pytest.mark.skipif(CHROME is None and "CI" not in os.environ, reason="needs Chrome"),
 ]
 VIEWS = ("overview", "incidents", "compare", "timeline", "data", "detection", "runs")
+STREAMING_VIEWS = ("streaming", "stream-run")
+EVIDENCE = FIXTURES_DIR / "streaming-evidence"  # of real runs; see test_streaming_transactions.py
 VOID = {"meta", "link", "br", "input", "hr", "img"}
 
 
@@ -83,6 +86,13 @@ class Document(HTMLParser):
 @pytest.fixture(scope="module")
 def site(varied_history, tmp_path_factory):
     output = tmp_path_factory.mktemp("explorer")
+    build_report(varied_history[0], output, streaming_dir=EVIDENCE)
+    return output
+
+
+@pytest.fixture(scope="module")
+def without_streaming(varied_history, tmp_path_factory):
+    output = tmp_path_factory.mktemp("batch-only")
     build_report(varied_history[0], output)
     return output
 
@@ -116,7 +126,7 @@ def _money(cents: int) -> str:
     return f"{cents / 100:,.2f}"
 
 
-@pytest.mark.parametrize("view", VIEWS)
+@pytest.mark.parametrize("view", VIEWS + STREAMING_VIEWS)
 def test_every_view_opens_without_errors(visit, view):
     main = visit(view)
     assert main.attributes["data-view"] == view
@@ -439,3 +449,56 @@ def test_unknown_runs_and_empty_reports_are_explained(visit, tmp_path):
     for view in VIEWS:
         text = visit(view, output=tmp_path / "empty").text
         assert "no runs" in text
+
+
+# ---------------------------------------------------------------- Streaming
+
+
+def _stream_runs() -> dict[tuple, dict]:
+    results = [json.loads(p.read_text()) for p in EVIDENCE.glob("*/runs/*/result.json")]
+    return {(r["case"], r["strategy"]): r for r in results}
+
+
+def _stream_id(site, case: str, strategy: str) -> str:
+    rows = json.loads((site / "data" / "streaming.json").read_text())["runs"]
+    return next(r["id"] for r in rows if (r["case"], r["strategy"]) == (case, strategy))
+
+
+def test_streaming_outcomes_are_those_of_the_evidence(visit):
+    runs = _stream_runs()
+    main = visit("streaming")
+    silent = [r for r in runs.values() if r["reported_success"] and r["outcome"] == "wrong"]
+    assert main.one(id="stream-silent").text.startswith(f"{len(silent)} of {len(runs)} runs")
+    bad = [r for r in runs.values() if r["integrity_status"] == "violated"]
+    assert len(list(main.all("tr", data_noticed=True))) == len(bad)
+    refuted = [r for r in runs.values() if not r["hypothesis"]["held"]]
+    assert len(refuted) == len(list(main.one(id="stream-refuted").all("li"))) == 1
+
+
+@pytest.mark.parametrize(("case", "strategy"), sorted(_stream_runs()))
+def test_a_streaming_run_shows_its_own_evidence(site, visit, case, strategy):
+    result = _stream_runs()[case, strategy]
+    main = visit("stream-run", run=_stream_id(site, case, strategy))
+    assert "No, the lag is 0" in main.text
+    assert ("Yes, with exit code 0" in main.text) == result["reported_success"]
+    assert len(list(main.all("div", data_attempt=True))) == len(result["attempts"])
+    views = result["views"]
+    assert f"{views['never_in_source']} of {views['observed']} states never existed" in main.text
+    assert len([g for g in main.one(id="looks").children if g != " "]) == views["observed"]
+    revenue = result["revenue_cents"]
+    assert f"Revenue {_money(revenue['observed'])}, and it" in main.text
+    waiting = {t["tx"] for t in result["unproven"].get("transactions", [])}
+    assert {str(t) for t in waiting} == {
+        r.attributes["data-unproven"] for r in main.all("tr", data_unproven=True)
+    }
+    if case == "snapshot":  # there it is not known which transactions a state should contain
+        assert "whole transactions, in a state" not in main.text
+
+
+def test_a_report_without_streaming_says_so(without_streaming, visit):
+    for view in STREAMING_VIEWS:
+        assert "failure-lab streaming" in visit(view, output=without_streaming).text
+
+
+def test_an_unknown_streaming_run_is_an_error_and_not_another_run(visit):
+    assert "no such run" in visit("stream-run", run="nothing").text

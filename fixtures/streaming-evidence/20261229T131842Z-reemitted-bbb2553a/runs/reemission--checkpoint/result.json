@@ -1,0 +1,429 @@
+{
+  "case": "reemission",
+  "strategy": "checkpoint",
+  "incident": "F08",
+  "options": {
+    "seed": 1,
+    "orders": 6,
+    "group_size": 10,
+    "kill_group": null
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "exit_code": 0,
+      "seconds": 1.23,
+      "confirmed": [
+        [
+          "lab_bbb2553a.public.order_items",
+          0,
+          17
+        ],
+        [
+          "lab_bbb2553a.public.order_items",
+          1,
+          20
+        ],
+        [
+          "lab_bbb2553a.public.order_items",
+          2,
+          6
+        ],
+        [
+          "lab_bbb2553a.public.orders",
+          0,
+          21
+        ],
+        [
+          "lab_bbb2553a.public.orders",
+          1,
+          0
+        ],
+        [
+          "lab_bbb2553a.public.orders",
+          2,
+          5
+        ]
+      ],
+      "stored": [
+        [
+          "lab_bbb2553a.public.order_items",
+          0,
+          17
+        ],
+        [
+          "lab_bbb2553a.public.order_items",
+          1,
+          20
+        ],
+        [
+          "lab_bbb2553a.public.order_items",
+          2,
+          6
+        ],
+        [
+          "lab_bbb2553a.public.orders",
+          0,
+          21
+        ],
+        [
+          "lab_bbb2553a.public.orders",
+          2,
+          5
+        ]
+      ],
+      "lag": 0,
+      "progress": "more effects than progress",
+      "failed_checks": {
+        "a change of an order was written more than once": 6,
+        "revenue does not match the paid orders": 1
+      }
+    }
+  ],
+  "reported_success": true,
+  "outcome": "wrong",
+  "integrity_status": "violated",
+  "hypothesis": {
+    "outcome": "wrong",
+    "held": true,
+    "as_documented": true,
+    "kept_whole_transactions": true
+  },
+  "order_changes_lost": 0,
+  "order_changes_repeated": 6,
+  "revenue_cents": {
+    "expected": 102234,
+    "observed": 154814
+  },
+  "records": {
+    "in_log": 69,
+    "skipped": 0,
+    "received": 69,
+    "received_again": 0,
+    "outcomes": {
+      "written": 59,
+      "tombstone": 10
+    }
+  },
+  "views": {
+    "wrong": 7,
+    "torn": 6,
+    "observed": 8,
+    "never_in_source": 8,
+    "same_as_middle": 0,
+    "each": [
+      {
+        "attempt": 1,
+        "group": 1,
+        "found": [
+          "never_in_source",
+          "torn"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 2,
+        "found": [
+          "never_in_source",
+          "torn",
+          "wrong"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 3,
+        "found": [
+          "never_in_source",
+          "torn",
+          "wrong"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 4,
+        "found": [
+          "never_in_source",
+          "torn",
+          "wrong"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 5,
+        "found": [
+          "never_in_source",
+          "torn",
+          "wrong"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 6,
+        "found": [
+          "never_in_source",
+          "torn",
+          "wrong"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 7,
+        "found": [
+          "never_in_source",
+          "wrong"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": null,
+        "found": [
+          "never_in_source",
+          "wrong"
+        ]
+      }
+    ]
+  },
+  "held_back": {},
+  "unproven": {},
+  "reconciliation": {
+    "end": {
+      "counts": 0,
+      "totals": 1,
+      "checksum": 0,
+      "keys": 0,
+      "content": 0,
+      "versions": 2
+    }
+  },
+  "failed_checks": {
+    "a change of an order was written more than once": 6,
+    "revenue does not match the paid orders": 1
+  },
+  "divergences": [
+    {
+      "relation": "order_changes",
+      "kind": "wrong_multiplicity",
+      "key": [
+        "ord-00002",
+        1,
+        "c"
+      ],
+      "expected": [
+        [
+          "ord-00002",
+          1,
+          "c",
+          "placed",
+          32478
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00002",
+          1,
+          "c",
+          "placed",
+          32478
+        ],
+        [
+          "ord-00002",
+          1,
+          "c",
+          "placed",
+          32478
+        ]
+      ]
+    },
+    {
+      "relation": "order_changes",
+      "kind": "wrong_multiplicity",
+      "key": [
+        "ord-00002",
+        2,
+        "u"
+      ],
+      "expected": [
+        [
+          "ord-00002",
+          2,
+          "u",
+          "paid",
+          32478
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00002",
+          2,
+          "u",
+          "paid",
+          32478
+        ],
+        [
+          "ord-00002",
+          2,
+          "u",
+          "paid",
+          32478
+        ]
+      ]
+    },
+    {
+      "relation": "order_changes",
+      "kind": "wrong_multiplicity",
+      "key": [
+        "ord-00002",
+        3,
+        "u"
+      ],
+      "expected": [
+        [
+          "ord-00002",
+          3,
+          "u",
+          "paid",
+          32478
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00002",
+          3,
+          "u",
+          "paid",
+          32478
+        ],
+        [
+          "ord-00002",
+          3,
+          "u",
+          "paid",
+          32478
+        ]
+      ]
+    },
+    {
+      "relation": "order_changes",
+      "kind": "wrong_multiplicity",
+      "key": [
+        "ord-00003",
+        2,
+        "u"
+      ],
+      "expected": [
+        [
+          "ord-00003",
+          2,
+          "u",
+          "paid",
+          20102
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00003",
+          2,
+          "u",
+          "paid",
+          20102
+        ],
+        [
+          "ord-00003",
+          2,
+          "u",
+          "paid",
+          20102
+        ]
+      ]
+    },
+    {
+      "relation": "order_changes",
+      "kind": "wrong_multiplicity",
+      "key": [
+        "ord-00004",
+        1,
+        "c"
+      ],
+      "expected": [
+        [
+          "ord-00004",
+          1,
+          "c",
+          "placed",
+          59448
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00004",
+          1,
+          "c",
+          "placed",
+          59448
+        ],
+        [
+          "ord-00004",
+          1,
+          "c",
+          "placed",
+          59448
+        ]
+      ]
+    },
+    {
+      "relation": "order_changes",
+      "kind": "wrong_multiplicity",
+      "key": [
+        "ord-00006",
+        1,
+        "c"
+      ],
+      "expected": [
+        [
+          "ord-00006",
+          1,
+          "c",
+          "placed",
+          12399
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00006",
+          1,
+          "c",
+          "placed",
+          12399
+        ],
+        [
+          "ord-00006",
+          1,
+          "c",
+          "placed",
+          12399
+        ]
+      ]
+    },
+    {
+      "relation": "daily_revenue",
+      "kind": "wrong_content",
+      "key": [
+        "2025-01-03"
+      ],
+      "expected": [
+        [
+          "2025-01-03",
+          1,
+          32478
+        ]
+      ],
+      "observed": [
+        [
+          "2025-01-03",
+          3,
+          85058
+        ]
+      ]
+    }
+  ]
+}

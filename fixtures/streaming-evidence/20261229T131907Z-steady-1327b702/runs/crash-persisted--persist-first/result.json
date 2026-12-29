@@ -1,0 +1,342 @@
+{
+  "case": "crash-persisted",
+  "strategy": "persist-first",
+  "incident": "F07",
+  "options": {
+    "seed": 1,
+    "orders": 6,
+    "group_size": 10,
+    "kill_group": null
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "exit_code": -9,
+      "seconds": 0.93,
+      "confirmed": [
+        [
+          "lab_1327b702.public.order_items",
+          0,
+          4
+        ],
+        [
+          "lab_1327b702.public.order_items",
+          1,
+          4
+        ],
+        [
+          "lab_1327b702.public.order_items",
+          2,
+          4
+        ],
+        [
+          "lab_1327b702.public.orders",
+          0,
+          4
+        ],
+        [
+          "lab_1327b702.public.orders",
+          1,
+          0
+        ],
+        [
+          "lab_1327b702.public.orders",
+          2,
+          4
+        ]
+      ],
+      "stored": [],
+      "lag": 33,
+      "progress": "more effects than progress",
+      "failed_checks": {
+        "an order does not add up to its items": 2
+      }
+    },
+    {
+      "attempt": 2,
+      "exit_code": 0,
+      "seconds": 1.01,
+      "confirmed": [
+        [
+          "lab_1327b702.public.order_items",
+          0,
+          12
+        ],
+        [
+          "lab_1327b702.public.order_items",
+          1,
+          17
+        ],
+        [
+          "lab_1327b702.public.order_items",
+          2,
+          4
+        ],
+        [
+          "lab_1327b702.public.orders",
+          0,
+          16
+        ],
+        [
+          "lab_1327b702.public.orders",
+          1,
+          0
+        ],
+        [
+          "lab_1327b702.public.orders",
+          2,
+          4
+        ]
+      ],
+      "stored": [],
+      "lag": 0,
+      "progress": "more effects than progress",
+      "failed_checks": {
+        "a change of an order was written more than once": 3,
+        "revenue does not match the paid orders": 1
+      }
+    }
+  ],
+  "reported_success": true,
+  "outcome": "wrong",
+  "integrity_status": "violated",
+  "hypothesis": {
+    "outcome": "wrong",
+    "held": true,
+    "as_documented": true,
+    "kept_whole_transactions": true
+  },
+  "order_changes_lost": 0,
+  "order_changes_repeated": 3,
+  "revenue_cents": {
+    "expected": 102234,
+    "observed": 134712
+  },
+  "records": {
+    "in_log": 53,
+    "skipped": 0,
+    "received": 63,
+    "received_again": 10,
+    "outcomes": {
+      "written": 53,
+      "tombstone": 10
+    }
+  },
+  "views": {
+    "wrong": 5,
+    "torn": 6,
+    "observed": 8,
+    "never_in_source": 8,
+    "same_as_middle": 0,
+    "each": [
+      {
+        "attempt": 1,
+        "group": 1,
+        "found": [
+          "never_in_source",
+          "torn"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 2,
+        "found": [
+          "never_in_source",
+          "torn"
+        ]
+      },
+      {
+        "attempt": 1,
+        "group": 3,
+        "found": [
+          "never_in_source",
+          "torn"
+        ]
+      },
+      {
+        "attempt": 2,
+        "group": 1,
+        "found": [
+          "never_in_source",
+          "torn",
+          "wrong"
+        ]
+      },
+      {
+        "attempt": 2,
+        "group": 2,
+        "found": [
+          "never_in_source",
+          "torn",
+          "wrong"
+        ]
+      },
+      {
+        "attempt": 2,
+        "group": 3,
+        "found": [
+          "never_in_source",
+          "torn",
+          "wrong"
+        ]
+      },
+      {
+        "attempt": 2,
+        "group": 4,
+        "found": [
+          "never_in_source",
+          "wrong"
+        ]
+      },
+      {
+        "attempt": 2,
+        "group": null,
+        "found": [
+          "never_in_source",
+          "wrong"
+        ]
+      }
+    ]
+  },
+  "held_back": {},
+  "unproven": {},
+  "reconciliation": {
+    "end": {
+      "counts": 0,
+      "totals": 1,
+      "checksum": 0,
+      "keys": 0,
+      "content": 0,
+      "versions": 1
+    }
+  },
+  "failed_checks": {
+    "a change of an order was written more than once": 3,
+    "revenue does not match the paid orders": 1
+  },
+  "divergences": [
+    {
+      "relation": "order_changes",
+      "kind": "wrong_multiplicity",
+      "key": [
+        "ord-00002",
+        1,
+        "c"
+      ],
+      "expected": [
+        [
+          "ord-00002",
+          1,
+          "c",
+          "placed",
+          32478
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00002",
+          1,
+          "c",
+          "placed",
+          32478
+        ],
+        [
+          "ord-00002",
+          1,
+          "c",
+          "placed",
+          32478
+        ]
+      ]
+    },
+    {
+      "relation": "order_changes",
+      "kind": "wrong_multiplicity",
+      "key": [
+        "ord-00002",
+        2,
+        "u"
+      ],
+      "expected": [
+        [
+          "ord-00002",
+          2,
+          "u",
+          "paid",
+          32478
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00002",
+          2,
+          "u",
+          "paid",
+          32478
+        ],
+        [
+          "ord-00002",
+          2,
+          "u",
+          "paid",
+          32478
+        ]
+      ]
+    },
+    {
+      "relation": "order_changes",
+      "kind": "wrong_multiplicity",
+      "key": [
+        "ord-00002",
+        3,
+        "u"
+      ],
+      "expected": [
+        [
+          "ord-00002",
+          3,
+          "u",
+          "paid",
+          32478
+        ]
+      ],
+      "observed": [
+        [
+          "ord-00002",
+          3,
+          "u",
+          "paid",
+          32478
+        ],
+        [
+          "ord-00002",
+          3,
+          "u",
+          "paid",
+          32478
+        ]
+      ]
+    },
+    {
+      "relation": "daily_revenue",
+      "kind": "wrong_content",
+      "key": [
+        "2025-01-03"
+      ],
+      "expected": [
+        [
+          "2025-01-03",
+          1,
+          32478
+        ]
+      ],
+      "observed": [
+        [
+          "2025-01-03",
+          2,
+          64956
+        ]
+      ]
+    }
+  ]
+}

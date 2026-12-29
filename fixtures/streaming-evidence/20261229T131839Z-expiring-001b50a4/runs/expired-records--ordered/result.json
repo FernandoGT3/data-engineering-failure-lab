@@ -1,0 +1,684 @@
+{
+  "case": "expired-records",
+  "strategy": "ordered",
+  "incident": "F09",
+  "options": {
+    "seed": 1,
+    "orders": 6,
+    "group_size": 10,
+    "kill_group": null
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "exit_code": -9,
+      "seconds": 0.89,
+      "confirmed": [
+        [
+          "lab_001b50a4.notifications",
+          0,
+          1
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          0,
+          8
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          1,
+          8
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          0,
+          8
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          1,
+          0
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.transaction",
+          0,
+          7
+        ]
+      ],
+      "stored": [
+        [
+          "lab_001b50a4.notifications",
+          0,
+          1
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          0,
+          11
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          1,
+          10
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          0,
+          10
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.transaction",
+          0,
+          10
+        ]
+      ],
+      "lag": 48,
+      "progress": "in step",
+      "failed_checks": {}
+    },
+    {
+      "attempt": 2,
+      "exit_code": 1,
+      "seconds": 0.57,
+      "confirmed": [
+        [
+          "lab_001b50a4.notifications",
+          0,
+          1
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          0,
+          8
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          1,
+          8
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          0,
+          8
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          1,
+          0
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.transaction",
+          0,
+          7
+        ]
+      ],
+      "stored": [
+        [
+          "lab_001b50a4.notifications",
+          0,
+          1
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          0,
+          11
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          1,
+          10
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          0,
+          10
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.transaction",
+          0,
+          10
+        ]
+      ],
+      "lag": 48,
+      "progress": "in step",
+      "failed_checks": {}
+    },
+    {
+      "attempt": 3,
+      "exit_code": 4,
+      "seconds": 0.82,
+      "confirmed": [
+        [
+          "lab_001b50a4.notifications",
+          0,
+          1
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          0,
+          12
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          1,
+          17
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          0,
+          16
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          1,
+          0
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.transaction",
+          0,
+          34
+        ]
+      ],
+      "stored": [
+        [
+          "lab_001b50a4.notifications",
+          0,
+          1
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          0,
+          12
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          1,
+          17
+        ],
+        [
+          "lab_001b50a4.public.order_items",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          0,
+          16
+        ],
+        [
+          "lab_001b50a4.public.orders",
+          2,
+          4
+        ],
+        [
+          "lab_001b50a4.transaction",
+          0,
+          34
+        ]
+      ],
+      "lag": 0,
+      "progress": "in step",
+      "failed_checks": {}
+    }
+  ],
+  "reported_success": false,
+  "outcome": "unproven",
+  "integrity_status": "violated",
+  "hypothesis": {
+    "outcome": "unproven",
+    "held": true,
+    "as_documented": true,
+    "kept_whole_transactions": true
+  },
+  "order_changes_lost": 3,
+  "order_changes_repeated": 0,
+  "revenue_cents": {
+    "expected": 102234,
+    "observed": 122336
+  },
+  "records": {
+    "in_log": 88,
+    "skipped": 8,
+    "received": 90,
+    "received_again": 8,
+    "outcomes": {
+      "notice": 1,
+      "held": 40,
+      "boundary": 34,
+      "published transactions": 14,
+      "tombstone": 7,
+      "known offset": 8
+    }
+  },
+  "views": {
+    "wrong": 0,
+    "torn": 0,
+    "observed": 10,
+    "never_in_source": 0,
+    "same_as_middle": 0,
+    "each": [
+      {
+        "attempt": 1,
+        "group": 1,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 2,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 3,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 4,
+        "found": []
+      },
+      {
+        "attempt": 1,
+        "group": 5,
+        "found": []
+      },
+      {
+        "attempt": 3,
+        "group": 1,
+        "found": []
+      },
+      {
+        "attempt": 3,
+        "group": 2,
+        "found": []
+      },
+      {
+        "attempt": 3,
+        "group": 3,
+        "found": []
+      },
+      {
+        "attempt": 3,
+        "group": 4,
+        "found": []
+      },
+      {
+        "attempt": 3,
+        "group": null,
+        "found": []
+      }
+    ]
+  },
+  "held_back": {
+    "changes": 25,
+    "transactions": 11,
+    "rows": 0,
+    "bytes": 21022
+  },
+  "unproven": {
+    "transactions": [
+      {
+        "tx": "3740",
+        "expected": {
+          "order_items": 5,
+          "orders": 2
+        },
+        "received": {
+          "orders": 2,
+          "order_items": 4
+        },
+        "whole": false
+      },
+      {
+        "tx": "3741",
+        "expected": {
+          "order_items": 2,
+          "orders": 1
+        },
+        "received": {
+          "orders": 1
+        },
+        "whole": false
+      },
+      {
+        "tx": "3742",
+        "expected": {},
+        "received": {},
+        "whole": true
+      }
+    ]
+  },
+  "reconciliation": {
+    "middle": {
+      "counts": 0,
+      "totals": 0,
+      "checksum": 0,
+      "keys": 0,
+      "content": 0,
+      "versions": 0
+    },
+    "end": {
+      "counts": 2,
+      "totals": 1,
+      "checksum": 2,
+      "keys": 10,
+      "content": 10,
+      "versions": 3
+    }
+  },
+  "failed_checks": {},
+  "divergences": [
+    {
+      "relation": "orders",
+      "kind": "unexpected",
+      "key": [
+        "ord-00001"
+      ],
+      "expected": [],
+      "observed": [
+        [
+          "ord-00001",
+          "cancelled",
+          44580,
+          "2025-01-01",
+          3
+        ]
+      ]
+    },
+    {
+      "relation": "orders",
+      "kind": "unexpected",
+      "key": [
+        "ord-00003"
+      ],
+      "expected": [],
+      "observed": [
+        [
+          "ord-00003",
+          "paid",
+          20102,
+          "2025-01-03",
+          2
+        ]
+      ]
+    },
+    {
+      "relation": "orders",
+      "kind": "unexpected",
+      "key": [
+        "ord-00006"
+      ],
+      "expected": [],
+      "observed": [
+        [
+          "ord-00006",
+          "cancelled",
+          12399,
+          "2025-01-04",
+          2
+        ]
+      ]
+    },
+    {
+      "relation": "order_items",
+      "kind": "unexpected",
+      "key": [
+        "ord-00001",
+        1
+      ],
+      "expected": [],
+      "observed": [
+        [
+          "ord-00001",
+          1,
+          "sku-036",
+          4,
+          8447,
+          1
+        ]
+      ]
+    },
+    {
+      "relation": "order_items",
+      "kind": "unexpected",
+      "key": [
+        "ord-00001",
+        2
+      ],
+      "expected": [],
+      "observed": [
+        [
+          "ord-00001",
+          2,
+          "sku-015",
+          5,
+          2027,
+          1
+        ]
+      ]
+    },
+    {
+      "relation": "order_items",
+      "kind": "unexpected",
+      "key": [
+        "ord-00001",
+        3
+      ],
+      "expected": [],
+      "observed": [
+        [
+          "ord-00001",
+          3,
+          "sku-034",
+          1,
+          657,
+          1
+        ]
+      ]
+    },
+    {
+      "relation": "order_items",
+      "kind": "unexpected",
+      "key": [
+        "ord-00003",
+        1
+      ],
+      "expected": [],
+      "observed": [
+        [
+          "ord-00003",
+          1,
+          "sku-032",
+          1,
+          7366,
+          1
+        ]
+      ]
+    },
+    {
+      "relation": "order_items",
+      "kind": "unexpected",
+      "key": [
+        "ord-00003",
+        2
+      ],
+      "expected": [],
+      "observed": [
+        [
+          "ord-00003",
+          2,
+          "sku-025",
+          4,
+          3184,
+          1
+        ]
+      ]
+    },
+    {
+      "relation": "order_items",
+      "kind": "unexpected",
+      "key": [
+        "ord-00006",
+        1
+      ],
+      "expected": [],
+      "observed": [
+        [
+          "ord-00006",
+          1,
+          "sku-032",
+          3,
+          1806,
+          1
+        ]
+      ]
+    },
+    {
+      "relation": "order_items",
+      "kind": "unexpected",
+      "key": [
+        "ord-00006",
+        2
+      ],
+      "expected": [],
+      "observed": [
+        [
+          "ord-00006",
+          2,
+          "sku-004",
+          1,
+          6981,
+          1
+        ]
+      ]
+    },
+    {
+      "relation": "order_changes",
+      "kind": "missing",
+      "key": [
+        "ord-00001",
+        3,
+        "d"
+      ],
+      "expected": [
+        [
+          "ord-00001",
+          3,
+          "d",
+          "cancelled",
+          44580
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_changes",
+      "kind": "missing",
+      "key": [
+        "ord-00003",
+        2,
+        "d"
+      ],
+      "expected": [
+        [
+          "ord-00003",
+          2,
+          "d",
+          "paid",
+          20102
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "order_changes",
+      "kind": "missing",
+      "key": [
+        "ord-00006",
+        2,
+        "d"
+      ],
+      "expected": [
+        [
+          "ord-00006",
+          2,
+          "d",
+          "cancelled",
+          12399
+        ]
+      ],
+      "observed": []
+    },
+    {
+      "relation": "daily_revenue",
+      "kind": "wrong_content",
+      "key": [
+        "2025-01-03"
+      ],
+      "expected": [
+        [
+          "2025-01-03",
+          1,
+          32478
+        ]
+      ],
+      "observed": [
+        [
+          "2025-01-03",
+          2,
+          52580
+        ]
+      ]
+    }
+  ]
+}

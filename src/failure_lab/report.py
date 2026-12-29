@@ -84,8 +84,12 @@ def build_report(
     output: Path,
     run_ids: Sequence[str] | None = None,
     selection: str | None = None,
+    streaming_dir: Path | None = None,
 ) -> tuple[Path, int]:
-    """Write a complete, self-contained site. Returns its first page and the number of runs."""
+    """Write a complete, self-contained site. Returns its first page and the number of runs.
+
+    ``streaming_dir`` is the evidence of the streaming lab. Without it, the site says how to get it.
+    """
     runs_dir = artifacts_dir / "runs"
     if run_ids:
         directories = sorted({find_run(artifacts_dir, reference) for reference in run_ids})
@@ -119,7 +123,19 @@ def build_report(
         "runs": rows,
     }
     _write(output / "data", "report", report, "FAILURE_LAB_REPORT")
+    streaming, details = _streaming(streaming_dir)
+    _write(output / "data", "streaming", streaming, "FAILURE_LAB_STREAMING")
+    for identifier, detail in details.items():
+        _write(output / "data" / "runs", identifier, detail, "FAILURE_LAB_RUN")
     return output / "index.html", len(rows)
+
+
+def _streaming(evidence: Path | None) -> tuple[dict | None, dict[str, dict]]:
+    if evidence is None:
+        return None, {}
+    from failure_lab.streaming.evidence import collect  # not needed by anybody else in batch
+
+    return collect(evidence)
 
 
 def position(row: dict) -> tuple:
@@ -561,7 +577,7 @@ def _is_report(path: Path) -> bool:
         return False
 
 
-def _write(directory: Path, name: str, content: dict, variable: str) -> None:
+def _write(directory: Path, name: str, content: dict | None, variable: str) -> None:
     """The same content twice: as data, and as a script, which a page can load without a server."""
     text = json.dumps(content, default=str, separators=(",", ":"))
     # Error messages may contain paths, and a report is meant to be shared.

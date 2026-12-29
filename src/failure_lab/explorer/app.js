@@ -12,9 +12,9 @@ function render(moveFocus) {
     item.setAttribute("aria-current", "page");
   }
   const [title, draw] = VIEWS[chosen];
-  document.title = `${title} · Failure Lab Explorer`;
+  document.title = `${STREAM_VIEWS.has(chosen) ? "Streaming: " : ""}${title} · Failure Lab Explorer`;
   const content = REPORT
-    ? RUNS.length || chosen === "incidents"
+    ? RUNS.length || chosen === "incidents" || STREAM_VIEWS.has(chosen)
       ? draw(params)
       : [h("h1", null, title), note("none", "There are no runs in this report. Run an experiment, then make the report again:"), h("pre", null, "uv run failure-lab compare partial-write\nuv run failure-lab report")]
     : [h("h1", null, "No data"), note("bad", "data/report.js is missing. Make the report again with: uv run failure-lab report")];
@@ -26,8 +26,10 @@ function render(moveFocus) {
   }
 }
 
+const entries = Object.entries(VIEWS).map(([view, [title]]) => [view, h("a", { href: address(view), "data-view": view }, title)]);
 document.getElementById("nav").append(
-  ...Object.entries(VIEWS).map(([view, [title]]) => h("a", { href: address(view), "data-view": view }, title)),
+  ...[["Batch", false], ["Streaming", true]].map(([domain, streams]) =>
+    h("div", { role: "group", "aria-label": domain }, h("span", { class: "domain", "aria-hidden": "true" }, domain), entries.filter(([view]) => STREAM_VIEWS.has(view) === streams).map(([, item]) => item))),
 );
 
 const theme = document.getElementById("theme");
