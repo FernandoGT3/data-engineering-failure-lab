@@ -39,8 +39,11 @@ SHOWN_DIVERGENCES = 5
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments[:1] == ["streaming"]:
+        return _streaming(arguments[1:])
     parser = _build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
     if args.command == "list":
         return _list()
     try:
@@ -61,6 +64,16 @@ def main(argv: list[str] | None = None) -> int:
     return _report_run(records[0], args) if args.command == "run" else _report_compare(records)
 
 
+def _streaming(argv: list[str]) -> int:
+    """The optional lab has a command line of its own, and is not imported before it is needed."""
+    try:
+        from failure_lab.streaming.cli import main as streaming
+    except ModuleNotFoundError as error:
+        print(f"{error.name} is not installed. Run: uv sync --extra streaming", file=sys.stderr)
+        return 2
+    return streaming(argv)
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="failure-lab",
@@ -68,6 +81,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list the available scenarios")
+    commands.add_parser("streaming", help="the optional streaming and CDC lab, which needs Docker")
     run = commands.add_parser("run", help="run one scenario with one strategy")
     compare = commands.add_parser("compare", help="run one scenario with every relevant strategy")
     start = commands.add_parser(

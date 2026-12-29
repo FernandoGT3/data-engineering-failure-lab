@@ -34,6 +34,10 @@ dagster = [
     "dagster>=1.13,<2",
     "dagster-webserver>=1.13,<2",
 ]
+streaming = [
+    "confluent-kafka>=2.16,<3",
+    "psycopg[binary]>=3.3,<4",
+]
 
 [dependency-groups]
 dev = [

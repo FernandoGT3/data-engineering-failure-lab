@@ -76,10 +76,12 @@ def summarize(state: State) -> dict:
     }
 
 
-def compare_states(expected: State, observed: State) -> list[Divergence]:
+def compare_states(
+    expected: State, observed: State, relations: dict[str, Relation] = RELATIONS
+) -> list[Divergence]:
     return [
         divergence
-        for name, relation in RELATIONS.items()
+        for name, relation in relations.items()
         for divergence in _compare_relation(name, relation, expected[name], observed[name])
     ]
 
