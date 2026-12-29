@@ -370,6 +370,7 @@ summary { cursor: pointer; margin-bottom: 0.6rem; }
   .stacked.outcomes td { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.4rem; font-size: 0.8125rem; }
   .stacked.outcomes td::before { content: attr(data-label); color: var(--ink-2); font-size: 0.75rem; }
   .stacked.outcomes tbody th { width: auto; color: var(--ink); font-size: 0.875rem; }
+  .stacked.streams tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (forced-colors: active) {
   .glyph, .bar, .segment { border: 1px solid CanvasText; }

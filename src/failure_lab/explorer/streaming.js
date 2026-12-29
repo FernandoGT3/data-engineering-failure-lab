@@ -65,8 +65,12 @@ function streaming(params) {
   const calm = STREAM_RUNS.filter((r) => r.reported_success && r.lag === 0);
   const wrong = calm.filter((r) => r.outcome === "wrong");
   const names = Object.keys(STREAMING.strategies).filter((s) => STREAM_RUNS.some((r) => r.strategy === s));
+  // The documented experiments. Runs with other data or settings are shown apart, as in batch.
+  const documented = STREAM_RUNS.filter((r) => isDefault(r.options));
+  const regular = documented.length ? documented : STREAM_RUNS;
+  const others = STREAM_RUNS.filter((r) => !regular.includes(r));
   const main = names.filter((s) => STREAMING.main_strategies.includes(s));
-  const variants = names.filter((s) => !main.includes(s));
+  const variants = names.filter((s) => !main.includes(s) && regular.some((r) => r.strategy === s));
   const refuted = STREAM_RUNS.filter((r) => !r.hypothesis.held);
   const versions = STREAMING.versions;
   return [
@@ -75,9 +79,10 @@ function streaming(params) {
     h("p", { class: "lead", id: "stream-silent" }, h("b", null, `${wrong.length} of ${STREAM_RUNS.length}`), ` runs reported success with no lag, and left wrong data.`),
     section("Outcome of every run",
       h("ul", { class: "legend" }, Object.values(STREAM_OUTCOMES).map(([symbol, tone, text]) => h("li", null, h("span", { class: `glyph ${tone}`, "aria-hidden": "true" }, symbol), text))),
-      outcomeTable("Outcomes by case and strategy", STREAM_RUNS, main),
-      variants.length ? [h("h3", null, "Two variants, where rows are deleted"), outcomeTable("Outcomes of the variants", STREAM_RUNS.filter((r) => variants.includes(r.strategy)), variants)] : null,
+      outcomeTable("Outcomes by case and strategy", regular, main),
+      variants.length ? [h("h3", null, "Two variants, where rows are deleted"), outcomeTable("Outcomes of the variants", regular.filter((r) => variants.includes(r.strategy)), variants)] : null,
       h("dl", { class: "strategies" }, names.map((s) => h("div", null, h("dt", null, streamName(s)), h("dd", null, STREAMING.strategies[s]))))),
+    others.length ? section(`Additional cases, with other data or settings (${others.length} runs)`, outcomeTable("Outcomes of additional cases", others, names.filter((n) => others.some((r) => r.strategy === n)))) : null,
     streamIncidents(params),
     section(`Who noticed the ${STREAM_RUNS.filter((r) => r.integrity === "violated").length} wrong or incomplete results`,
       h("p", null, "The consumer itself, checks that look at the sink alone, or a comparison with PostgreSQL at the same position of its log. The reference of the lab takes no part in any of them."),
@@ -200,7 +205,7 @@ function streamAttempt(attempt, detail) {
         const percent = (n) => `${(100 * n) / Math.max(1, p.end)}%`;
         const part = (kind, from, to, text) => (to > from ? h("span", { class: `segment ${kind}`, style: { left: percent(from), width: percent(to - from) }, title: `${text}: offsets ${from} to ${to - 1}` }) : null);
         return h("tr", { class: p.written !== p.confirmed ? "uneven" : null, "data-partition": `${p.topic} ${p.partition}` }, rowHead(`${p.topic} ${p.partition}`),
-          h("td", null, h("span", { class: "lane", "aria-hidden": "true" }, part("before", 0, p.from, "Not read in this attempt"), part("read", p.from, p.read, "Read"), part("written", p.from, p.written, "Read and written"))),
+          h("td", { class: "wide" }, h("span", { class: "lane", "aria-hidden": "true" }, part("before", 0, p.from, "Not read in this attempt"), part("read", p.from, p.read, "Read"), part("written", p.from, p.written, "Read and written"))),
           number(count(p.from)), number(count(p.read)), number(count(p.written)), number(count(p.confirmed)), number(count(p.end)));
       }), { class: "partitions" }));
 }

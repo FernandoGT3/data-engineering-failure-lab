@@ -469,6 +469,10 @@ def test_streaming_outcomes_are_those_of_the_evidence(visit):
     main = visit("streaming")
     silent = [r for r in runs.values() if r["reported_success"] and r["outcome"] == "wrong"]
     assert main.one(id="stream-silent").text.startswith(f"{len(silent)} of {len(runs)} runs")
+    # Four of the five runs have other data than the documented experiments, and are not mixed.
+    tables = [t.text for t in main.all("table")]
+    assert "The source changes while its first snapshot is read" in tables[0]
+    assert "seed 1" not in tables[0] and "seed 1" in tables[1]
     bad = [r for r in runs.values() if r["integrity_status"] == "violated"]
     assert len(list(main.all("tr", data_noticed=True))) == len(bad)
     refuted = [r for r in runs.values() if not r["hypothesis"]["held"]]
