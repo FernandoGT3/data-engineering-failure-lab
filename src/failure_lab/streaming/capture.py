@@ -185,7 +185,7 @@ class _Source:
 
 
 def _capture_changes(source: _Source, planned: list[Transaction], reemitted: bool) -> None:
-    first, second = _cut(planned, 1 / 3), _cut(planned, 2 / 3)
+    first, second = _window(planned)
     source.run(planned[:first])
     if reemitted:
         _wait_for_records(source.name, source.changes)
@@ -335,9 +335,13 @@ def _wait_for_capture(name: str) -> None:
         wait_until("Debezium reads the log", lambda: db.execute(query, [name]).fetchone())
 
 
-def _cut(planned: list[Transaction], share: float) -> int:
-    n = round(len(planned) * share)
-    return n - 1 if planned[n - 1].commits_after_next else n
+def _window(planned: list[Transaction]) -> tuple[int, int]:
+    """Which transactions Debezium sends twice: a third of them, or those about deleted rows."""
+    n = len(planned)
+    about = [i for i, t in enumerate(planned) if t.kind in ("replace", "rekey", "restore")]
+    first, second = (about[0] - 1, about[-1] + 1) if about else (round(n / 3), round(n * 2 / 3))
+    # Two transactions that overlap stay together.
+    return tuple(cut - planned[cut - 1].commits_after_next for cut in (first, second))
 
 
 def _execute(

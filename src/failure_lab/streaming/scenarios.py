@@ -4,7 +4,8 @@ Those of F09 to F11 were written after looking at what Debezium sends, without a
 before the strategies that they are about.
 """
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 # The steps of a consumer for each group of records. Their order is what a strategy decides.
 RECEIVED, WRITING, APPLIED, PERSISTED, ACKNOWLEDGED = STEPS = (
@@ -93,6 +94,8 @@ class Case:
     # Hypothesis: strategies that stop short, say so, and leave a state that the source once had
     # (ordered) or whole transactions (complete).
     unproven: frozenset[str] = frozenset()
+    # Hypotheses that the experiments refuted, with what happens instead. They stay as they were.
+    refuted: Mapping[str, str] = field(default_factory=dict)
     strategies: tuple[str, ...] = MAIN
     capture: str = "steady"
     kill_after: str | None = None
@@ -100,6 +103,9 @@ class Case:
     expire: bool = False  # Kafka deletes records while the consumer is down
     read_first: str | None = None  # "boundaries" or "changes", to the end, before the others
     history: bool = True  # whether the sink can know every change. After a snapshot it cannot.
+
+    def documented(self, strategy: str) -> str:
+        return self.refuted.get(strategy) or self.expected(strategy)
 
     def expected(self, strategy: str) -> str:
         if strategy in self.unproven:
@@ -110,6 +116,9 @@ class Case:
 _ALL = frozenset(STRATEGIES)
 _WHOLE = frozenset(TRANSACTIONS)
 _POSITION = _ALL - {"commit-first", "persist-first"}
+
+# A snapshot cannot be placed among transactions without their order. "complete" notices, and stops.
+_NO_ORDER = {"complete": "unproven"}
 
 # Unless a case expects "unproven", its runs end with exit code 0 and no lag. That is the point: it
 # proves nothing. For the transactions of the source, every case also has these hypotheses:
@@ -191,6 +200,7 @@ CASES = {
         "The source changes while its first snapshot is read",
         _ALL,
         capture="snapshot",
+        refuted=_NO_ORDER,
         history=False,
     ),
     "snapshot-interrupted": Case(
@@ -198,6 +208,7 @@ CASES = {
         "Kafka Connect dies during the snapshot, and takes another one",
         _WHOLE,
         capture="snapshot-interrupted",
+        refuted=_NO_ORDER,
         history=False,
     ),
     "snapshot-repeated": Case(
@@ -205,6 +216,7 @@ CASES = {
         "Kafka Connect dies after the snapshot, before it saved a position, and takes another one",
         _WHOLE,
         capture="snapshot-repeated",
+        refuted=_NO_ORDER,
         history=False,
     ),
 }

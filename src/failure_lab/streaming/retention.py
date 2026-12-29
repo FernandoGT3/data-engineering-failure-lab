@@ -33,7 +33,7 @@ def _superfluous(run: Path) -> bool:
     sink = run / SINK
     if sink.is_symlink() or not sink.is_file() or not all((run / name).is_file() for name in KEPT):
         return False
-    return json.loads((run / "result.json").read_text())["hypothesis"]["held"]
+    return json.loads((run / "result.json").read_text())["hypothesis"].get("as_documented", False)
 
 
 def prune(run: Path) -> None:

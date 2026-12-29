@@ -57,7 +57,7 @@ def _create(path: Path) -> None:
 
 class Sink:
     def __init__(self, path: Path, strategy: Strategy) -> None:
-        if not path.exists():
+        if str(path) != ":memory:" and not path.exists():
             _create(path)
         self._db = connect(path)
         self._db.execute(_SCHEMA)
@@ -194,6 +194,11 @@ class Sink:
             for name, r in RELATIONS.items()
         }
 
+    def failed_checks(self) -> dict[str, int]:
+        """What monitoring would find here, without a laboratory and without the source."""
+        found = {name: len(self._db.execute(query).fetchall()) for name, query in CHECKS.items()}
+        return {name: count for name, count in found.items() if count}
+
     def signatures(self) -> dict:
         return signatures(lambda query: self._db.execute(query).fetchall(), "duckdb")
 
@@ -227,9 +232,3 @@ CHECKS: Mapping[str, str] = {
             group by order_date
         ) using (order_date) where revenue_cents is distinct from total""",
 }
-
-
-def failed_checks(path: Path) -> dict[str, int]:
-    with connect(path) as db:
-        found = {name: len(db.execute(query).fetchall()) for name, query in CHECKS.items()}
-    return {name: count for name, count in found.items() if count}

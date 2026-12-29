@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from failure_lab.paths import DEFAULT_REPORTS_DIR
-from failure_lab.streaming import services
+from failure_lab.streaming import detection, services
 from failure_lab.streaming.experiment import GROUP_SIZE, Options, run_cases
 from failure_lab.streaming.retention import prunable, prune
 from failure_lab.streaming.scenarios import CASES, CELLS, SCENARIOS
@@ -27,6 +27,9 @@ def main(argv: list[str]) -> int:
     prune_.add_argument("--keep", type=int, default=5, help="newest captures to leave alone")
     prune_.add_argument("--apply", action="store_true", help="really remove them")
     prune_.add_argument("--evidence-dir", type=Path, default=services.STATE_DIR)
+    commands.add_parser(
+        "detection", help="simulate every single loss and repetition, and see who notices"
+    )
     compare = commands.add_parser("compare", help="run one scenario with every strategy")
     compare.add_argument("scenario", choices=SCENARIOS)
     compare.add_argument("--case", choices=list(CASES))
@@ -45,6 +48,8 @@ def main(argv: list[str]) -> int:
             services.up()
         elif args.command == "down":
             services.down()
+        elif args.command == "detection":
+            print(detection.as_markdown(detection.study()))
         elif args.command == "prune":
             _prune(args)
         elif args.command == "status":
@@ -85,7 +90,7 @@ def _experiments(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "results.md").write_text(text)
         (directory / "results.json").write_text(json.dumps(results, indent=2, default=str) + "\n")
-    return EXIT_OK if all(r["hypothesis"]["held"] for r in results) else EXIT_REFUTED
+    return EXIT_OK if all(r["hypothesis"]["as_documented"] for r in results) else EXIT_REFUTED
 
 
 def as_markdown(results: list[dict]) -> str:
@@ -113,12 +118,22 @@ def as_markdown(results: list[dict]) -> str:
                 ),
                 len(r["failed_checks"]) or "-",
                 ", ".join(name for name, n in r["reconciliation"]["end"].items() if n) or "-",
-                "held" if r["hypothesis"]["held"] else "REFUTED",
+                _verdict(r["hypothesis"]),
             )
         )
     held = sum(r["hypothesis"]["held"] for r in results)
     table = "".join(f"| {' | '.join(map(str, row))} |\n" for row in rows)
-    return f"{table}\n{held} of {len(results)} hypotheses held.\n"
+    known = sum(r["hypothesis"]["as_documented"] for r in results)
+    return (
+        f"{table}\n{held} of {len(results)} hypotheses held. "
+        f"{known} of {len(results)} results are the documented ones.\n"
+    )
+
+
+def _verdict(hypothesis: dict) -> str:
+    if hypothesis["held"]:
+        return "held"
+    return "refuted, as documented" if hypothesis["as_documented"] else "REFUTED"
 
 
 def _or_dash(value: int | None) -> int | str:

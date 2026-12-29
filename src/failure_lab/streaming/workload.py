@@ -225,6 +225,9 @@ def plan_lifecycle(seed: int, orders: int) -> list[Transaction]:
     done = list(placed)
     while any(steps):  # one step of each order in turn, so that their transactions interleave
         done += [mine.pop(0) for mine in steps if mine]
+    # The orders that came back are left alone, so that nothing repairs what happened to them.
+    moved = [order_id for order_id in store.orders if order_id.endswith("-moved")]
+    done += [t for order_id in moved for t in store.update(order_id)]
     return _with_overlaps(done, store.rng)
 
 

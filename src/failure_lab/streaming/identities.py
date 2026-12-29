@@ -24,6 +24,14 @@ def _key(record: Record) -> str:
     return json.dumps(record.key, sort_keys=True)
 
 
+def _position(record: Record) -> tuple:
+    """Where a change stands in its transaction. A row of a snapshot stands nowhere."""
+    if (transaction := record.value.get("transaction")) is None:
+        return (record.lsn, record.topic, _key(record))
+    tx = transaction["id"].partition(":")[0]
+    return (tx, record.topic, transaction["data_collection_order"])
+
+
 CANDIDATES = {
     "offset": lambda r: r.offset,
     "topic, partition, offset": lambda r: (r.place, r.offset),
@@ -32,6 +40,7 @@ CANDIDATES = {
     "txId": lambda r: r.value["source"]["txId"],
     "LSN": lambda r: r.lsn,
     "topic, key, LSN": lambda r: (r.topic, _key(r), r.lsn),
+    "txId, table, position": lambda r: _position(r),
 }
 # The same question for "ignore everything up to the last position seen", which needs less memory.
 WATERMARKS = {

@@ -29,7 +29,6 @@ from failure_lab.streaming.reconciliation import differences
 from failure_lab.streaming.records import Partition, change_identity
 from failure_lab.streaming.reference import CURRENT, RELATIONS, digest, expected_state
 from failure_lab.streaming.scenarios import CASES, STRATEGIES, Strategy
-from failure_lab.streaming.sink import failed_checks
 from failure_lab.streaming.workload import KEYS, Change
 from failure_lab.validation import State, compare_states
 
@@ -167,6 +166,7 @@ class Run:
         state, stored = sink.state(), sink.positions()
         self.signatures = getattr(sink, "reconciled", dict)() | {"end": sink.signatures()}
         self.unproven = sink.unproven()
+        checks = sink.failed_checks()
         sink.close()
         claimed = stored if self.strategy.position_in_sink else confirmed
         if not self.case.history:
@@ -182,7 +182,7 @@ class Run:
             "stored": as_rows(stored),
             "lag": sum(judge.target[place] - confirmed.get(place, 0) for place in self.places),
             "progress": progress,
-            "failed_checks": failed_checks(self.sink),
+            "failed_checks": checks,
         }
         self.state = state
         return observed
@@ -244,6 +244,10 @@ class Run:
             "hypothesis": {
                 "outcome": expected_outcome,
                 "held": as_planned and kept and outcome == expected_outcome,
+                # Not the same as held: some hypotheses are known to be wrong.
+                "as_documented": as_planned
+                and kept
+                and outcome == self.case.documented(self.strategy_name),
                 "kept_whole_transactions": kept,
             },
             "order_changes_lost": (expected - history).total() if history_known else None,

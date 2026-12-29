@@ -127,6 +127,11 @@ class TransactionSink(Sink):
             [tx, record.value["status"]],
         ).fetchone()
         if known is None:
+            last = self._db.execute("select max(commit_lsn) from boundaries where status = 'END'")
+            if end and int(lsn) < (last.fetchone()[0] or 0):
+                # Copies go back, but only to transactions that are known. This is another log.
+                self._conflict(f"END of transaction {tx}", "the log went back", int(lsn))
+                return "conflict"
             self._db.execute(
                 "insert into boundaries values (?, ?, ?, ?, ?)",
                 [tx, record.value["status"], *said, record.offset],
