@@ -244,7 +244,8 @@ def _report_compare(records: list[dict]) -> int:
     for label, field in (
         ("execution", "execution_status"),
         ("integrity", "integrity_status"),
-        ("hypothesis", "expected_integrity_status"),
+        # Next to the integrity, because this is what it was predicted to be, wrong or right.
+        ("predicted integrity", "expected_integrity_status"),
         ("containment", "containment"),
         ("recovery", "recovery"),
     ):

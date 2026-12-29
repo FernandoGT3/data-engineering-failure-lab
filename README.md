@@ -119,10 +119,13 @@ quarantined_events rows                 0               0               0
 paid revenue                      3212.60         2299.83         3212.60
 execution                                       succeeded       succeeded
 integrity                                        violated      conformant
-hypothesis                                       violated      conformant
+predicted integrity                              violated      conformant
 containment                                       exposed       contained
 recovery                                           failed       succeeded
 ```
+
+`predicted integrity` is the hypothesis, written down before the run. The lab predicted that the baseline would end up
+wrong, and it did. So this hypothesis is confirmed, although the data is `violated`.
 
 ## Reproducing experiments
 
