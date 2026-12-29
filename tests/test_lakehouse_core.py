@@ -1,7 +1,14 @@
-"""The lakehouse lab without services. Whatever needs a table uses SQLite and a local directory."""
+"""The lakehouse lab without a table, and without the packages that a table needs.
 
+``test_lakehouse_tables.py`` has real tables, and ``test_lakehouse_live.py`` the whole matrix.
+"""
+
+import subprocess
+import sys
 from collections import Counter
 from datetime import date
+
+import pytest
 
 from failure_lab.lakehouse.reference import expected_state, outcome, serial_outcomes
 from failure_lab.lakehouse.scenarios import CASES, CELLS, POINTS, STRATEGIES
@@ -89,3 +96,26 @@ def test_the_hypotheses_cover_every_cell_once():
         assert name.startswith("crash-") <= (case.operation is not None)
     expected = Counter(CASES[case].expected(strategy) for case, strategy in CELLS)
     assert expected == {"right": 64, "wrong": 28, "rejected": 6}
+
+
+def test_the_other_labs_do_not_load_the_lakehouse_lab():
+    code = (
+        "import sys; from failure_lab.cli import main; main(['list']);"
+        "import failure_lab.streaming.transactions, failure_lab.explorer;"
+        "sys.exit(any(m.startswith(('failure_lab.lakehouse', 'pyiceberg', 'pyarrow', 'sqlalchemy'))"
+        " for m in sys.modules))"
+    )
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True).returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("lab", "package"), [("lakehouse", "pyiceberg"), ("streaming", "confluent_kafka")]
+)
+def test_an_optional_lab_that_is_not_installed_says_how_to_install_it(lab, package):
+    code = (
+        f"import sys; sys.modules['{package}'] = None;"
+        f"from failure_lab.cli import main; sys.exit(main(['{lab}', 'status']))"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 2
+    assert f"uv sync --extra {lab}" in done.stderr

@@ -105,6 +105,25 @@ jobs:
             reports/streaming
           retention-days: 7
 
+  # Real Iceberg tables, with PostgreSQL and with SQLite as the catalog: every experiment with both.
+  lakehouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --extra lakehouse
+      - run: uv run --extra lakehouse failure-lab lakehouse up
+        timeout-minutes: 5
+      - run: uv run --extra lakehouse pytest tests/test_lakehouse_live.py tests/test_lakehouse_tables.py tests/test_lakehouse_core.py
+        timeout-minutes: 20
+        env:
+          FAILURE_LAB_LAKEHOUSE: "1"
+      - if: always()
+        run: uv run --extra lakehouse failure-lab lakehouse down
+
   # Runs all experiments, and fails if any does not behave as documented.
   demo:
     runs-on: ubuntu-latest

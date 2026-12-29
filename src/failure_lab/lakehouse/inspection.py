@@ -31,6 +31,7 @@ class Inspection:
         self.location = metadata_location
         self.table: Table = StaticTable.from_metadata(metadata_location)
         self.directory = Path(self.table.location().removeprefix("file://"))
+        self._states: dict[str | None, State] = {}  # files never change, so once is enough
 
     @cached_property
     def current(self) -> str | None:
@@ -58,8 +59,11 @@ class Inspection:
 
     def state(self, snapshot: str | None) -> State:
         """What a report on this snapshot says, read by DuckDB from exactly its files."""
-        files = self._files[snapshot]["data"] if snapshot else ()
-        return _state([str(self.directory / "data" / name) for name in sorted(files)])
+        if snapshot not in self._states:
+            files = self._files[snapshot]["data"] if snapshot else ()
+            paths = [str(self.directory / "data" / name) for name in sorted(files)]
+            self._states[snapshot] = _state(paths)
+        return self._states[snapshot]
 
     def readers_agree(self, snapshot: str) -> bool:
         """Whether PyIceberg finds the same rows by itself. Neither is taken for the truth."""
@@ -170,7 +174,7 @@ def _name(location: str) -> str:
 def _state(files: list[str]) -> State:
     if not files:
         return {name: [] for name in RELATIONS}
-    with duckdb.connect() as db:
+    with duckdb.connect(config={"threads": 1}) as db:  # a few rows, and many experiments at once
         columns = ", ".join(RELATIONS["orders"].columns)
         db.execute(f"create table orders as select {columns} from read_parquet($1)", [files])
         return {
