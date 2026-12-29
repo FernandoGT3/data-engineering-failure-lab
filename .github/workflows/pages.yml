@@ -20,7 +20,7 @@ jobs:
     # A release can be published again, which is also the way back from a bad publication.
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -30,10 +30,18 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false # what is published is built from the lock file alone
-      - run: uv sync
+      - run: uv sync --extra streaming
+      # The streaming matrix, on real PostgreSQL, Debezium and Kafka. They are gone before the site is
+      # built, and only the files of the site are published.
+      - run: uv run --extra streaming failure-lab streaming up
+        timeout-minutes: 10
+      - run: uv run --extra streaming failure-lab streaming evaluate
+        timeout-minutes: 20
+      - if: always()
+        run: uv run --extra streaming failure-lab streaming down
       # Fails if any of the experiments does not end as documented, so that is never published.
-      - run: uv run failure-lab demo
-      - run: uv run failure-lab check-export reports/demo
+      - run: uv run --extra streaming failure-lab demo --streaming-dir artifacts/streaming
+      - run: uv run --extra streaming failure-lab check-export reports/demo
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: reports/demo

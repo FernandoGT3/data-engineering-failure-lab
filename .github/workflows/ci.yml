@@ -78,7 +78,8 @@ jobs:
       - if: always()
         run: uv run --extra streaming failure-lab streaming down
 
-  # Every streaming experiment with the documented data. Fails if a result is not the documented one.
+  # Every streaming experiment with the documented data, and then the site exactly as pages.yml would
+  # publish it. Fails if a result is not the documented one.
   streaming-experiments:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -92,17 +93,17 @@ jobs:
         timeout-minutes: 10
       - run: uv run --extra streaming failure-lab streaming evaluate
         timeout-minutes: 20
-      - run: uv run failure-lab report
-      - run: uv run failure-lab check-export reports/explorer
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: streaming-explorer
-          path: |
-            reports/explorer
-            reports/streaming
-          retention-days: 7
       - if: always()
         run: uv run --extra streaming failure-lab streaming down
+      - run: uv run --extra streaming failure-lab demo --streaming-dir artifacts/streaming
+      - run: uv run --extra streaming failure-lab check-export reports/demo
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-demo
+          path: |
+            reports/demo
+            reports/streaming
+          retention-days: 7
 
   # Runs all experiments, and fails if any does not behave as documented.
   demo:
