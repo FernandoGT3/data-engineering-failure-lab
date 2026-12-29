@@ -5,7 +5,9 @@ answers "what did consumers see, who noticed, and is it right now?".
 
 ![Two strategies in the same incident](images/explorer-compare-light.png)
 
-The [live demo](https://fernandogt3.github.io/data-engineering-failure-lab/) is the output of `failure-lab demo`, built and published by GitHub Actions.
+The [public demo](https://fernandogt3.github.io/data-engineering-failure-lab/) is the output of `failure-lab demo`, built and published by GitHub Actions. It shows 156
+recorded runs: 64 of the batch lab and the 92 of the streaming matrix. The services of the streaming lab only run while it
+is being built. Nothing runs behind the pages.
 
 ## Build it
 
@@ -13,11 +15,14 @@ The [live demo](https://fernandogt3.github.io/data-engineering-failure-lab/) is 
 uv run failure-lab report
 uv run failure-lab report --run-id <run_id> --run-id <run_id> --output reports/selected
 uv run failure-lab demo
+uv run failure-lab demo --streaming-dir artifacts/streaming    # after "failure-lab streaming evaluate"
 ```
 
-`report` covers every run in `artifacts/`, or the ones you name, and the streaming runs in `artifacts/streaming`. `demo` first runs every incident with every
-strategy, which takes a few minutes, and reports only those runs. Both print the address of a page. Open it
-in a browser: it needs no server and no network.
+`report` covers every run in `artifacts/`, or the ones you name, and the streaming runs in `artifacts/streaming`. `demo`
+first runs every batch incident with every strategy, which takes a few minutes, and reports only those runs. With
+`--streaming-dir` it adds the documented streaming experiments, and nothing else that is in that directory. It refuses if
+one of the 92 is missing or did not end as documented. Both print the address of a page. Open it in a browser: it needs no
+server and no network.
 
 ## Views
 
@@ -93,7 +98,8 @@ recovery: it copies and classifies what the runs recorded. It never opens a run'
 process may be writing to it. The pages only draw.
 
 Each data page lists the files it was made from with their SHA-256, so any figure can be traced back. The
-data has its own `report_schema_version`.
+data has its own `report_schema_version`. The Overview says which version and commit made the report, and each streaming
+run which commit recorded its log, and in which run of GitHub Actions, if it was there.
 
 The Explorer is not a source of truth. It is a copy, made at the time shown on every page.
 
@@ -130,6 +136,6 @@ of the repository.
 
 - It does not update itself. Build the report again after new runs.
 - Every run in the report is listed on one page. It was used with 108 runs, not with thousands.
-- Tested automatically in Chrome. For version 0.1.1, every view was also opened by hand in WebKitGTK 2.52, at two
+- Tested automatically in Chrome. For version 0.1.1, the batch views were also opened by hand in WebKitGTK 2.52, at two
   sizes. Firefox was not tried.
 - Error messages are part of the report. See above before you share one.

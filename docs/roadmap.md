@@ -1,15 +1,14 @@
 # Roadmap
 
-Except for the first five streaming incidents, none of this exists yet. It says which questions come next, not when they
-will be answered. The method stays the
-same: a hypothesis first, an injected fault, a ground truth that the system never sees, and a report that also says
+Version 0.2.0 completes the first part of the streaming lab. Nothing else on this page exists yet. It says which questions
+come next, not when they will be answered. The method stays the same: a hypothesis first, an injected fault, a ground truth that the system never sees, and a report that also says
 what did not work.
 
 ## Phase 6: Streaming and CDC Failure Lab
 
 *What does "recovered" mean for a pipeline that never finishes?*
 
-[Started](streaming.md), with real PostgreSQL, Debezium and Kafka on one machine:
+[The first part is complete](streaming.md), with real PostgreSQL, Debezium and Kafka on one machine:
 
 - [F07](incidents/F07-offset-commit.md): a consumer that dies between its sink and its offset
 - [F08](incidents/F08-cdc-replay.md): offsets that are moved back, and changes that Debezium sends again
@@ -25,8 +24,8 @@ Still open. The numbers are reserved, and the numbering stays one sequence:
 | F13 Consumer rebalancing | Who writes a partition while its owner changes? |
 | F14 Consumer lag and backpressure | When does being late become losing data? |
 
-Questions that F09 to F11 left open: a changing number of partitions, compacted topics, commits at almost the same time,
-and how long a sink has to remember what it has seen.
+Questions that F09 to F11 left open: several consumers that write or publish together, a changing number of partitions,
+compacted topics, commits at almost the same time, and how long a sink has to remember what it has seen.
 
 ## Phase 7: Lakehouse Reliability Lab
 

@@ -1,6 +1,6 @@
 # Streaming and CDC lab
 
-Optional, and in development: it is not part of version 0.1.1 or of the public demo.
+Optional and experimental, since version 0.2.0. The public demo shows its recorded results, and runs none of it.
 
 ```
 PostgreSQL → Debezium → Kafka → consumer → DuckDB → validation

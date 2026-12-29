@@ -7,11 +7,14 @@ What to do for every version, how the demo gets on GitHub Pages, and how to go b
 ```bash
 git status --short
 git log --format='%an <%ae> | %cn <%ce>' | sort -u
-uv sync --locked --extra dagster
-uv run --extra dagster pytest
+uv sync --locked --all-extras
+uv run --all-extras failure-lab streaming up
+FAILURE_LAB_STREAMING=1 uv run --all-extras pytest
+uv run --all-extras failure-lab streaming evaluate
+uv run --all-extras failure-lab streaming down
 uv run ruff check . && uv run ruff format --check .
-uv run failure-lab demo
-uv run failure-lab check-export reports/demo
+uv run --all-extras failure-lab demo --streaming-dir artifacts/streaming
+uv run --all-extras failure-lab check-export reports/demo
 ```
 
 A push publishes the email address of every commit for good. This repository uses GitHub's `noreply` address, set
@@ -29,7 +32,7 @@ holds for the owner, too. No review is required, so one person can still maintai
 | `dagster` | The orchestration tests |
 | `demo` | All experiments end as documented, and the site contains nothing private |
 | `streaming` | The live tests of the streaming lab, on real PostgreSQL, Debezium and Kafka |
-| `streaming-experiments` | All streaming experiments end as documented |
+| `streaming-experiments` | All streaming experiments end as documented, and the whole public site can be built |
 
 ```bash
 git push -u origin <branch>
@@ -38,8 +41,14 @@ gh pr checks --watch
 git push origin <branch>:main    # the very commits that were checked. GitHub then closes the pull request as merged
 ```
 
-Only a commit for which all of them are green is released. The site is kept for 7 days as the artifact
-`failure-lab-explorer`.
+All six are required, and run for every pull request and every push to `main`, without filters by path. A filter would
+leave a required check waiting for ever. None needs a secret, so they also run for forks and for Dependabot.
+
+The last two download images from public registries. If a registry does not answer, `gh run rerun <id> --failed` is the
+way out, and not a weaker rule.
+
+Only a commit for which all of them are green is released. The site as it would be published is kept for 7 days as the
+artifact `public-demo`.
 
 ## 3. Publish the demo
 
@@ -49,12 +58,13 @@ Only a commit for which all of them are green is released. The site is kept for 
 gh workflow run pages.yml --ref main
 ```
 
-`pages.yml` never runs by itself, so no push publishes anything. Its first job has read access only. It runs the 64
-experiments again, and stops if one of them does not end as documented or if `check-export` finds something. The
+`pages.yml` never runs by itself, so no push publishes anything. Its first job has read access only. It runs the 92
+streaming and the 64 batch experiments again, and stops if one of them does not end as documented or if `check-export`
+finds something. PostgreSQL, Debezium and Kafka exist only in that job, and are removed before the site is built. The
 second job is the only one that may publish, and runs no code of the repository. The artifact between them expires
 after a day.
 
-The site is static, uses relative addresses, and takes about 2 MB. It is never committed. In *Settings → Pages* the
+The site is static, uses relative addresses, and takes about 5 MB. It is never committed. In *Settings → Pages* the
 source is **GitHub Actions**, and in *Settings → Environments* only `main` and tags `v*` may deploy to
 `github-pages`.
 
@@ -63,10 +73,10 @@ Then open [the site](https://fernandogt3.github.io/data-engineering-failure-lab/
 ## 4. Tag and release
 
 Write `docs/releases/<version>.md` first, with absolute links, because relative ones do not work on a release page.
-The tag has to point to the commit that CI and the demo approved.
+The tag has to point to the commit that CI approved and that the demo names on its Overview.
 
 ```bash
-VERSION=v0.1.1
+VERSION=v0.2.0
 git tag -a $VERSION -m "$VERSION"
 git push origin $VERSION
 gh release create $VERSION --title "$VERSION" --notes-file docs/releases/$VERSION.md --verify-tag

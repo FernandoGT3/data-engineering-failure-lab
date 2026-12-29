@@ -75,4 +75,5 @@ repetitions of the same experiment share it.
 [`prune`](streaming.md#resources-and-retention) and [`detection`](streaming.md#reconciliation) do not.
 
 Streaming runs are not part of `history`. `report` includes them, from `artifacts/streaming` or `--streaming-dir`, and
-needs neither the extra nor Docker for that. `demo` does not include them.
+needs neither the extra nor Docker for that. `demo --streaming-dir artifacts/streaming` adds the documented matrix to the
+demo, and refuses if it is not complete.
