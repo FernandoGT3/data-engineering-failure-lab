@@ -180,6 +180,8 @@ says that it does not know, with exit code 6.
 - **A timeout protects the others, not the one who has it.** `idle_in_transaction_session_timeout` ends the transaction of the
   writer that hangs. If only the waiting writer has limits, it can give up, but nobody can commit.
 - "Without an end" was observed for 14 seconds, which is longer than any limit of the others.
+- The times are from one run, and depend on random pauses. In a second one, with the same outcomes, they were 1.5, 9.5, 1.4
+  and 6.5 seconds.
 - In all 19 cases of F15 and F16, `bounded` was right, as `conditional` was.
 
 `races` compares them. Each writer has 10 operations, and stops at its first rejection. Three races each, one after the other:
