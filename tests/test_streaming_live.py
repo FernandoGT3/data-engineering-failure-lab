@@ -127,6 +127,15 @@ def test_the_evidence_has_no_password_and_nothing_is_left_in_the_services(evalua
     assert not [x for x in left if x.partition(".")[0] in names]
 
 
+def test_the_services_are_used_by_one_capture_at_a_time_and_never_taken_over(monkeypatch):
+    with services.exclusive_use(), services.database() as other:
+        query = "select pg_try_advisory_lock(hashtext(%s))"
+        assert other.execute(query, [services.PROJECT]).fetchone() == (False,)
+    monkeypatch.setattr(services, "_password", lambda: "of-another-checkout")
+    with pytest.raises(services.ServicesError, match="another checkout"):
+        services.up()
+
+
 def test_a_log_that_lacks_a_change_is_refused(captured):
     truth = captured.changes
     source = {t: rows for t, rows in Judge(captured).truth.items() if t in capturing.KEYS}

@@ -3,7 +3,6 @@
 Everything here names that project. No command can reach a container, volume or network of another.
 """
 
-import fcntl
 import json
 import os
 import secrets
@@ -60,6 +59,14 @@ def compose(*arguments: str, capture: bool = False, quiet: bool = False) -> str:
 
 
 def up() -> None:
+    if any(service["State"] == "running" for service in status()):
+        try:
+            database().close()
+        except psycopg.OperationalError:
+            raise ServicesError(
+                "services with another password are running, probably started from another "
+                "checkout. Remove them first with: failure-lab streaming down"
+            ) from None
     compose("up", "--detach", "--wait", "--wait-timeout", "240")
 
 
@@ -73,21 +80,27 @@ def status() -> list[dict]:
     return [json.loads(line) for line in lines]
 
 
-def require_services() -> None:
-    healthy = {s["Service"] for s in status() if s["Health"] == "healthy"}
-    if missing := {"postgres", "kafka", "connect"} - healthy:
+def _require_running() -> None:
+    running = {s["Service"] for s in status() if s["State"] == "running"}
+    if missing := {"postgres", "kafka", "connect"} - running:
         raise ServicesError(
-            f"not running or not healthy: {', '.join(sorted(missing))}. "
-            "Start them with: failure-lab streaming up"
+            f"not running: {', '.join(sorted(missing))}. Start with: failure-lab streaming up"
         )
 
 
 @contextmanager
 def exclusive_use() -> Iterator[None]:
-    """One capture at a time on this machine, because one of the faults stops Kafka Connect."""
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    with (STATE_DIR / "capture.lock").open("w") as file:
-        fcntl.flock(file, fcntl.LOCK_EX)
+    """One capture at a time, because one of the faults stops Kafka Connect for everybody.
+
+    The lock is in PostgreSQL, so it covers whoever uses these services, also from another checkout.
+    It ends with the connection, however the process ends.
+    """
+    _require_running()
+    with database() as db:
+        db.execute("select pg_advisory_lock(hashtext(%s))", [PROJECT])
+        wait_until(
+            "the services are healthy", lambda: {s["Health"] for s in status()} == {"healthy"}
+        )
         yield
 
 

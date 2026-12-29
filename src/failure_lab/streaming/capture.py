@@ -387,16 +387,9 @@ def release(name: str) -> None:
     if name in connect_api("GET", "/connectors"):
         connect_api("DELETE", f"/connectors/{name}")
     with services.database() as db:
-        query = "select active from pg_replication_slots where slot_name = %s"
-        wait_until(
-            "the slot is free",
-            lambda: (db.execute(query, [name]).fetchone() or (False,))[0] is False,
-        )
-        db.execute(
-            "select pg_drop_replication_slot(slot_name) from pg_replication_slots"
-            " where slot_name = %s",
-            [name],
-        )
+        in_use = "select 1 from pg_replication_slots where slot_name = %s and active"
+        wait_until("the slot is free", lambda: not db.execute(in_use, [name]).fetchone())
+        # The slot goes with the database.
         db.execute(sql.SQL("drop database if exists {} with (force)").format(sql.Identifier(name)))
     admin = services.kafka_admin()
     own = [topic for topic in admin.list_topics(timeout=20).topics if topic.startswith(f"{name}.")]

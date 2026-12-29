@@ -269,7 +269,6 @@ def run_cases(
     """Each kind of capture is made once, and all of its consumers read the same log."""
     cases, strategies = list(cases), list(strategies)
     results = {}
-    services.require_services()
     for kind in dict.fromkeys(CASES[case].capture for case in cases):
         here = [case for case in cases if CASES[case].capture == kind]
         live: list[tuple[Run, subprocess.Popen]] = []
