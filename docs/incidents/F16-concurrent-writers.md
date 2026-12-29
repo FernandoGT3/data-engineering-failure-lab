@@ -170,18 +170,21 @@ says that it does not know, with exit code 6.
 | | `conditional` | `bounded` | `patient` |
 |---|---|---|---|
 | The catalog commits, and the answer is lost | error, unknown | right | right |
-| The same, and the catalog stays away | error, unknown | unknown, after 1.5 s | unknown, after 9.7 s |
+| The same, and the catalog stays away | error, unknown | unknown, after 1.3 to 1.4 s | unknown, after 9.4 to 9.7 s |
 | No catalog for two seconds | error, unknown | **unknown**, not right as predicted | right |
-| Another writer hangs in the transaction of its commit | **waits without an end** | right, after 1.8 s | right |
-| Somebody without timeouts holds the row of the table | **waits without an end** | rejected, after 7.6 s | rejected |
+| Another writer hangs in the transaction of its commit | **waits without an end** | right, after 0.3 to 0.4 s | right |
+| Somebody without timeouts holds the row of the table | **waits without an end** | rejected, after 5.5 to 6.2 s | rejected |
 
 - **One limit for two dangers was one too few.** Eight attempts are meant for conflicts, and are used up in an outage of two seconds. `bounded` never
   said anything wrong, but it stopped working for no good reason. In `patient`, what does not reach the catalog only costs time.
 - **A timeout protects the others, not the one who has it.** `idle_in_transaction_session_timeout` ends the transaction of the
   writer that hangs. If only the waiting writer has limits, it can give up, but nobody can commit.
 - "Without an end" was observed for 14 seconds, which is longer than any limit of the others.
-- The times are from one run, and depend on random pauses. In a second one, with the same outcomes, they were 1.5, 9.5, 1.4
-  and 6.5 seconds.
+- The times are from two runs, one of them with more work for the machine than it has threads. When the second writer meets
+  the one that hangs, most of that one's timeout of a second is already over.
+- **The stopwatch was wrong at first.** It began with the process of the writer, and not with the operation. On a machine that was
+  too hot and busy, the start alone took nine seconds. Three writers that would have ended in time were called stuck. The
+  first times in this table also contained the start. Now they begin when the writer begins the operation.
 - In all 19 cases of F15 and F16, `bounded` was right, as `conditional` was.
 
 `races` compares them. Each writer has 10 operations, and stops at its first rejection. Three races each, one after the other:
