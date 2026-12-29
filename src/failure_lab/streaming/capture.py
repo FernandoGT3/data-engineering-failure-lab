@@ -28,6 +28,7 @@ from confluent_kafka import Consumer, TopicPartition
 from confluent_kafka.admin import NewTopic
 from psycopg import sql
 
+from failure_lab.provenance import provenance
 from failure_lab.streaming import services
 from failure_lab.streaming.consumer import as_rows
 from failure_lab.streaming.identities import fault_missing, repetitions
@@ -149,6 +150,7 @@ def capture(
             "seed": seed,
             "orders": orders,
             "captured_at": stamp,
+            "code": provenance(),
             "transactions": len(source.committed),
             "changes": len(changes),
             "records": len(records),

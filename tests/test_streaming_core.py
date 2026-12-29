@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from dataclasses import asdict
 from datetime import date
 from itertools import pairwise
 from pathlib import Path
@@ -18,11 +19,21 @@ import pytest
 import yaml
 
 from failure_lab.cli import main
+from failure_lab.demo import build_demo
 from failure_lab.paths import FIXTURES_DIR, REPO_ROOT
+from failure_lab.provenance import provenance
+from failure_lab.streaming.evidence import collect, undocumented
 from failure_lab.streaming.identities import fault_missing, repetitions, study
 from failure_lab.streaming.records import Record, change_identity, decode
 from failure_lab.streaming.reference import expected_state
-from failure_lab.streaming.scenarios import CASES, RECORDS, STRATEGIES, start_positions
+from failure_lab.streaming.scenarios import (
+    CASES,
+    CELLS,
+    RECORDS,
+    STRATEGIES,
+    Options,
+    start_positions,
+)
 from failure_lab.streaming.sink import Sink
 from failure_lab.streaming.tables import KEYS, RELATIONS, digest
 from failure_lab.streaming.workload import UPDATES, Change, plan_transactions
@@ -334,3 +345,40 @@ def test_the_services_are_pinned_private_and_isolated():
         assert service["mem_limit"] and service["healthcheck"]
         assert not {"container_name", "volumes", "network_mode", "privileged"} & service.keys()
     assert "STREAMING_PASSWORD:-" not in text  # no password by default
+
+
+def test_only_a_whole_and_documented_matrix_is_published(tmp_path):
+    """Neither what else somebody ran, nor a matrix with holes."""
+    recorded_runs = FIXTURES_DIR / "streaming-evidence"
+    everything, _ = collect(recorded_runs)
+    public, details = collect(recorded_runs, matrix_only=True)
+    assert len(everything["runs"]) > len(public["runs"]) == len(details) == 1
+    assert public["runs"][0]["options"] == asdict(Options())
+    missing = undocumented(public)
+    assert len(missing) == len(CELLS) - 1 and all(m.endswith("not run") for m in missing)
+
+    runs = [
+        {"case": case, "strategy": strategy, "options": asdict(Options()), "hypothesis": known}
+        for case, strategy in CELLS
+        for known in ({"held": True, "as_documented": True},)
+    ]
+    assert undocumented({"runs": runs}) == []
+    runs[0] |= {"hypothesis": {"held": False, "as_documented": False}}
+    assert undocumented({"runs": runs}) == [f"{CELLS[0][0]}, {CELLS[0][1]}: not as documented"]
+
+    with pytest.raises(ValueError, match="cannot be shown"):
+        build_demo(tmp_path / "artifacts", tmp_path / "site", 1, recorded_runs)
+    assert not list(tmp_path.iterdir())  # refused before anything ran
+
+
+def test_evidence_names_its_code_and_no_machine(monkeypatch):
+    for name in ("GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "GITHUB_RUN_ID"):
+        monkeypatch.delenv(name, raising=False)
+    assert provenance()["workflow_run"] is None
+    monkeypatch.setenv("GITHUB_SERVER_URL", "https://github.com")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "somebody/lab")
+    monkeypatch.setenv("GITHUB_RUN_ID", "12")
+    assert provenance()["workflow_run"] == "https://github.com/somebody/lab/actions/runs/12"
+    monkeypatch.setenv("GITHUB_RUN_ID", "12?token=x")
+    assert provenance()["workflow_run"] is None
+    assert set(provenance()) == {"version", "commit", "modified", "workflow_run"}

@@ -189,6 +189,9 @@ def _add_history_commands(commands) -> None:
     demo = commands.add_parser("demo", help="run every incident and build the Explorer from it")
     demo.add_argument("--output", type=Path, default=DEFAULT_REPORTS_DIR / "demo")
     demo.add_argument("--jobs", type=int, default=4, help="experiments at a time (default: 4)")
+    demo.add_argument(
+        "--streaming-dir", type=Path, help="also show the streaming matrix, from its evidence"
+    )
     demo.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR / "demo")
     check = commands.add_parser(
         "check-export", help="look for private data in a generated site before publishing it"
@@ -477,7 +480,9 @@ def _report(args: argparse.Namespace) -> int:
 
 
 def _demo(args: argparse.Namespace) -> int:
-    page, count, unexpected = build_demo(args.artifacts_dir, args.output, args.jobs)
+    page, count, unexpected = build_demo(
+        args.artifacts_dir, args.output, args.jobs, args.streaming_dir
+    )
     _announce(page, count)
     for run_id in unexpected:
         print(f"{run_id} did not behave as documented", file=sys.stderr)

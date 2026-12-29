@@ -90,7 +90,8 @@ function streaming(params) {
     refuted.length ? section(`Refuted hypotheses (${refuted.length})`,
       h("p", null, "They were written down before the first run, and stay as they were."),
       h("ul", { id: "stream-refuted" }, refuted.map((r) => h("li", null, h("a", { href: address("stream-run", { run: r.id }) }, `${caseText(r)}, ${r.strategy}`), `: expected ${r.hypothesis.outcome}, found ${r.outcome}`)))) : null,
-    versions ? section("What ran", h("p", { class: "quiet" }, `PostgreSQL ${versions.postgres}, Debezium ${versions.debezium}, Kafka Connect ${versions.kafka_connect}. The images are pinned by digest.`)) : null,
+    versions ? section("What ran", h("p", { class: "quiet" }, `PostgreSQL ${versions.postgres}, Debezium ${versions.debezium}, Kafka Connect ${versions.kafka_connect}. The images are pinned by digest.`),
+      h("p", { class: "quiet", id: "stream-origin" }, `Recorded ${when(STREAMING.origin.first)} to ${when(STREAMING.origin.last)}, not live. Made by `, STREAMING.origin.code.flatMap((code, i) => [i ? "; " : "", codeText(code)]), ". One broker, one partitioned topic for each table, and one consumer for each run. Kafka Connect saves its positions every hour instead of every minute, which decides how much is sent again.")) : null,
   ];
 }
 
@@ -159,6 +160,7 @@ function streamDetail(run, detail) {
       h("p", null, STREAMING.cases[run.case].incident ?? "No incident", " · ", h("b", null, caseText(run)), " · ", streamName(run.strategy)),
       h("p", { class: "quiet" }, STREAMING.strategies[run.strategy])),
     // Three questions that are easily taken for one.
+    h("h2", { class: "hidden" }, "Three questions"),
     h("div", { class: "columns answers" },
       answer("Is anything left to read?", last.lag ? badge("warn", "!", `Yes, a lag of ${count(last.lag)}`) : badge("good", "✓", "No, the lag is 0")),
       answer("Does the consumer report success?", run.reported_success ? badge("good", "✓", "Yes, with exit code 0") : badge("warn", "!", `No, exit code ${last.exit_code}`)),
@@ -183,7 +185,7 @@ function streamDetail(run, detail) {
         : note("good", "Every row is right."),
       h("p", null, `Revenue ${money(detail.revenue_cents.observed)}, and it should be ${money(detail.revenue_cents.expected)}.`)),
     section("Groups of records", h("details", null, h("summary", null, `${count(detail.groups.length)} entries, from the journal`), groupTable(detail.groups))),
-    section("Evidence", h("ul", { class: "evidence" }, detail.evidence.map((e) => h("li", null, h("code", null, e.path), h("code", { class: "quiet small" }, `sha256 ${e.sha256}`))))),
+    section("Evidence", h("p", { class: "quiet" }, `The log was recorded ${when(detail.capture.captured_at)}, by `, codeText(detail.capture.code), "."), h("ul", { class: "evidence" }, detail.evidence.map((e) => h("li", null, h("code", null, e.path), h("code", { class: "quiet small" }, `sha256 ${e.sha256}`))))),
   ];
 }
 
@@ -218,7 +220,7 @@ const EFFECTS = {
 };
 function recordsTable(records) {
   const rows = [
-    ["In the log", records.in_log],
+    ["In the topics that this strategy reads", records.in_log],
     ["Copies in the log, which Debezium sent again at new offsets", records.copies],
     ["Received", records.received],
     ["Received more than once, at the same offset", records.received_again],

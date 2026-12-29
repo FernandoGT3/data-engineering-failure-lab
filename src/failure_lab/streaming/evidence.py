@@ -7,17 +7,22 @@ installed. The sinks are not opened.
 import hashlib
 import json
 from collections import Counter
+from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 from failure_lab.journal import read_journal
 from failure_lab.streaming.explained import GUIDE, INCIDENTS
-from failure_lab.streaming.scenarios import CASES, MAIN, SCENARIOS, STRATEGIES
+from failure_lab.streaming.scenarios import CASES, MAIN, SCENARIOS, STRATEGIES, Options
 
 DIVERGENCES_SHOWN = 20
 
 
-def collect(root: Path) -> tuple[dict, dict[str, dict]]:
-    """An overview, and the details of each run by its id. Of repeated runs, the last counts."""
+def collect(root: Path, matrix_only: bool = False) -> tuple[dict, dict[str, dict]]:
+    """An overview, and the details of each run by its id. Of repeated runs, the last counts.
+
+    ``matrix_only`` leaves out what somebody ran with other data or settings.
+    """
     latest: dict[tuple, tuple[Path, dict]] = {}
     for path in sorted(root.glob("*/runs/*/result.json")) if root.is_dir() else []:
         try:
@@ -25,7 +30,7 @@ def collect(root: Path) -> tuple[dict, dict[str, dict]]:
             known = (result["case"], result["strategy"]) in _CELLS and "each" in result["views"]
         except (ValueError, KeyError, TypeError):
             continue  # damaged, or from an earlier version of the lab
-        if known:
+        if known and not (matrix_only and result["options"] != MATRIX):
             options = json.dumps(result["options"], sort_keys=True)
             latest[(result["case"], result["strategy"], options)] = (path.parent, result)
     rows, details = [], {}
@@ -58,11 +63,33 @@ def collect(root: Path) -> tuple[dict, dict[str, dict]]:
             for name, case in CASES.items()
         },
         "versions": next((d["capture"]["versions"] for d in details.values()), None),
+        "origin": _origin([d["capture"] for d in details.values()]),
         "runs": rows,
     }
     return overview, details
 
 
+def undocumented(overview: dict) -> list[str]:
+    """What keeps the matrix from being published: runs that are missing, or ended differently."""
+    runs = {(r["case"], r["strategy"]): r for r in overview["runs"] if r["options"] == MATRIX}
+    return [
+        f"{case}, {strategy}: {'not run' if (case, strategy) not in runs else 'not as documented'}"
+        for case, strategy in sorted(_CELLS)
+        if (case, strategy) not in runs
+        or not runs[case, strategy]["hypothesis"].get("as_documented", False)
+    ]
+
+
+def _origin(captures: list[dict]) -> dict | None:
+    """When the logs were recorded, and by which code. More than one entry is worth knowing."""
+    if not captures:
+        return None
+    code = {json.dumps(c["code"], sort_keys=True): c["code"] for c in captures}
+    moments = sorted(c["captured_at"] for c in captures)
+    return {"first": moments[0], "last": moments[-1], "code": list(code.values())}
+
+
+MATRIX = asdict(Options())
 _CELLS = {(name, strategy) for name, case in CASES.items() for strategy in case.strategies}
 _CASE_ORDER, _STRATEGY_ORDER = list(CASES), list(STRATEGIES)
 
@@ -106,6 +133,10 @@ def _detail(run_dir: Path, result: dict, capture: dict) -> dict:
         "capture": {
             name: capture[name]
             for name in ("kind", "transactions", "changes", "records", "fence", "versions")
+        }
+        | {
+            "captured_at": _moment(capture["captured_at"]),
+            "code": capture.get("code"),  # unknown for logs from before version 0.2.0
         },
         "attempts": [
             {name: attempt[name] for name in ("attempt", "exit_code", "seconds", "lag", "progress")}
@@ -138,6 +169,10 @@ def _detail(run_dir: Path, result: dict, capture: dict) -> dict:
             )
         ],
     }
+
+
+def _moment(stamp: str) -> str:
+    return datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC).isoformat()
 
 
 def _short(topic: str) -> str:

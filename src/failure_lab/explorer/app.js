@@ -46,7 +46,7 @@ theme.addEventListener("change", () => {
 
 if (REPORT) {
   document.getElementById("origin").append(
-    `Report of ${when(REPORT.generated_at)}, with ${REPORT.selection}. All data is synthetic. It does not update itself.`,
+    `Recorded, not live. Report of ${when(REPORT.generated_at)}, with ${REPORT.selection}. All data is synthetic.`,
   );
 }
 addEventListener("hashchange", () => render(true));

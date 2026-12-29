@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from collections import Counter
 from html.parser import HTMLParser
+from itertools import pairwise
 from random import Random
 from urllib.parse import urlencode
 
@@ -132,6 +133,8 @@ def test_every_view_opens_without_errors(visit, view):
     assert main.attributes["data-view"] == view
     assert main.one("h1").text
     assert "undefined" not in main.text and "NaN" not in main.text
+    levels = [int(n.tag[1]) for n in main.all() if n.tag in ("h1", "h2", "h3", "h4")]
+    assert levels[0] == 1 and all(b <= a + 1 for a, b in pairwise(levels)), "a skipped heading"
 
 
 def test_the_overview_counts_what_is_in_the_artifacts(varied_history, visit):
@@ -506,3 +509,24 @@ def test_a_report_without_streaming_says_so(without_streaming, visit):
 
 def test_an_unknown_streaming_run_is_an_error_and_not_another_run(visit):
     assert "no such run" in visit("stream-run", run="nothing").text
+
+
+def test_the_two_laboratories_are_not_added_up(site, without_streaming, visit):
+    main = visit("overview")
+    rows = {r.attributes["data-lab"]: r for r in main.all("tr", data_lab=True)}
+    streams = _stream_runs().values()
+    numbers = [cell.text for cell in rows["streaming"].all("td")]
+    outcomes = [sum(r["outcome"] == o for r in streams) for o in ("right", "wrong", "unproven")]
+    assert numbers == [str(n) for n in (len(streams), *outcomes)]
+    batch = json.loads((site / "data" / "report.json").read_text())["groups"]
+    whole = next(g for g in batch if g["id"] in ("matrix", "all"))["totals"]["runs"]
+    assert next(rows["batch"].all("td")).text == str(whole)
+    assert not list(visit("overview", output=without_streaming).all("tr", data_lab=True))
+
+
+def test_pages_say_which_code_recorded_the_evidence_and_that_nothing_is_live(site, visit):
+    made = json.loads((site / "data" / "report.json").read_text())["provenance"]
+    text = visit("overview").one(id="provenance").text
+    assert "no pipeline is running" in text and f"version {made['version']}" in text
+    assert (made["commit"] or "unknown")[:12] in text
+    assert "not live" in visit("streaming").one(id="stream-origin").text

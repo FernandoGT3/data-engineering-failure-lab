@@ -28,6 +28,7 @@ from failure_lab.history import describe, find_run
 from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
 from failure_lab.journal import read_journal
 from failure_lab.paths import REPO_ROOT
+from failure_lab.provenance import provenance
 from failure_lab.regression import UPDATE_KEYS
 from failure_lab.retention import MARKER as PRUNED
 from failure_lab.scenarios import SCENARIOS
@@ -85,10 +86,12 @@ def build_report(
     run_ids: Sequence[str] | None = None,
     selection: str | None = None,
     streaming_dir: Path | None = None,
+    matrix_only: bool = False,
 ) -> tuple[Path, int]:
     """Write a complete, self-contained site. Returns its first page and the number of runs.
 
     ``streaming_dir`` is the evidence of the streaming lab. Without it, the site says how to get it.
+    ``matrix_only`` limits it to the documented experiments.
     """
     runs_dir = artifacts_dir / "runs"
     if run_ids:
@@ -109,6 +112,7 @@ def build_report(
     report = {
         "report_schema_version": REPORT_SCHEMA_VERSION,
         "generated_at": datetime.now(UTC).isoformat(),
+        "provenance": provenance(),
         "selection": selection or ("selected runs" if run_ids else "every run in the history"),
         "incidents": _incidents(),
         "strategies": STRATEGIES,
@@ -123,19 +127,19 @@ def build_report(
         "runs": rows,
     }
     _write(output / "data", "report", report, "FAILURE_LAB_REPORT")
-    streaming, details = _streaming(streaming_dir)
+    streaming, details = _streaming(streaming_dir, matrix_only)
     _write(output / "data", "streaming", streaming, "FAILURE_LAB_STREAMING")
     for identifier, detail in details.items():
         _write(output / "data" / "runs", identifier, detail, "FAILURE_LAB_RUN")
     return output / "index.html", len(rows)
 
 
-def _streaming(evidence: Path | None) -> tuple[dict | None, dict[str, dict]]:
+def _streaming(evidence: Path | None, matrix_only: bool) -> tuple[dict | None, dict[str, dict]]:
     if evidence is None:
         return None, {}
     from failure_lab.streaming.evidence import collect  # not needed by anybody else in batch
 
-    return collect(evidence)
+    return collect(evidence, matrix_only)
 
 
 def position(row: dict) -> tuple:

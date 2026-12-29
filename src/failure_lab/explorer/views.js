@@ -100,6 +100,7 @@ function overview() {
       h("b", null, `${main.totals.silent} of ${main.totals.judged}`), one ? " experiments of the main matrix" : " runs with a result",
       " showed consumers wrong data, or ended up with it, while the pipeline reported success and raised no alert.",
       main.totals.alerted_late ? ` In ${main.totals.alerted_late} more, an alert came only after the correction.` : null),
+    laboratories(main, extra),
     starts(),
     section("Outcome of every run",
       h("ul", { class: "legend" },
@@ -112,8 +113,35 @@ function overview() {
       h("p", null, "Each question is counted on its own. A confirmed hypothesis is not the same as correct data: some experiments predict that a strategy will fail.",
         extra ? " The matrix runs every variant once, with the same data. Additional cases were run for a reason of their own, and are not added to it." : null),
       figureTable([main, extra, ...REPORT.groups.filter((g) => ![main, extra].includes(g))].filter(Boolean))),
+    originSection(),
     section("Latest runs", runTable(newest(RUNS).slice(0, 5)), h("p", null, link("runs", {}, "All runs"))),
   ];
+}
+
+// Two laboratories with a matrix each. Their results are never added up.
+function laboratories(main, extra) {
+  const streams = window.FAILURE_LAB_STREAMING?.runs ?? [];
+  if (!streams.length) return null;
+  const of = (runs, name, value) => runs.filter((r) => r[name] === value).length;
+  const matrix = (id, label, view, filters, runs, right, wrong, open) => h("tr", { "data-lab": id }, rowHead(link(view, filters, label)), number(count(runs)), number(count(right)), number(count(wrong)), number(open ? count(open) : "–"));
+  const batch = (id, g, label) => g && matrix(id, label, "runs", g.filters, g.totals.runs, g.totals.integrity.conformant ?? 0, g.totals.integrity.violated ?? 0, g.totals.integrity.not_evaluated);
+  return section("Two laboratories",
+    table("Runs in this report, by laboratory", ["Laboratory", ...["Runs", "Right at the end", "Wrong at the end", "Said it is incomplete, or not judged"].map((name) => ({ name, class: "num" }))], [
+      batch("batch", main, `Batch, files and dbt: ${GROUPS[main.id].toLowerCase()}`),
+      batch("batch-additional", extra, "Batch: additional cases"),
+      matrix("streaming", "Streaming, PostgreSQL, Debezium and Kafka (experimental)", "streaming", {}, streams.length, of(streams, "outcome", "right"), of(streams, "outcome", "wrong"), of(streams, "outcome", "unproven")),
+    ].filter(Boolean), { cards: true }),
+    h("p", { class: "quiet small" }, `${count(RUNS.length + streams.length)} recorded runs. The matrices ask different questions of different pipelines, so their results are not added up. What follows on this page is batch.`));
+}
+
+function codeText(code) {
+  if (!code) return "unknown, it was not recorded";
+  const run = code.workflow_run ? [", on ", h("a", { href: code.workflow_run }, "GitHub Actions")] : ", outside of GitHub Actions";
+  return [`version ${code.version}, commit `, h("code", null, code.commit?.slice(0, 12) ?? "unknown"), code.modified ? " with uncommitted changes" : "", run];
+}
+
+function originSection() {
+  return section("Where this comes from", h("p", { class: "quiet", id: "provenance" }, "These are recorded results, and no pipeline is running. This report was made by ", codeText(REPORT.provenance), `, ${when(REPORT.generated_at)}.`));
 }
 
 function figureTable(groups) {
@@ -139,6 +167,7 @@ function starts() {
     split && link("compare", { c: split[0].comparison_id }, "Two pipelines crash, restart and report success. Only one is right."),
     beaten && link("timeline", { run: beaten.run_id }, "The strategy under test gets it wrong, too."),
     refuted && link("timeline", { run: refuted.run_id }, "A prediction that turned out to be false."),
+    window.FAILURE_LAB_STREAMING?.runs.some((r) => r.outcome === "wrong" && r.reported_success && r.lag === 0) && link("streaming", {}, "Everything was read, nothing failed, and the data is wrong: change data capture."),
   ].filter(Boolean);
   return found.length ? section("Start here", h("ul", { class: "starts" }, found.map((f) => h("li", null, f)))) : null;
 }
