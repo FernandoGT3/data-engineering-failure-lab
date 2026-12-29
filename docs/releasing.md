@@ -17,7 +17,10 @@ uv run failure-lab check-export reports/demo
 A push publishes the email address of every commit for good. This repository uses GitHub's `noreply` address, set
 with `git config --local user.email`. A new clone needs that setting again.
 
-## 2. Push, and wait for CI
+## 2. Open a pull request, and wait for CI
+
+`main` is protected: it only takes commits for which the four jobs passed, and nobody can rewrite or delete it. This
+holds for the owner, too. No review is required, so one person can still maintain the project.
 
 | Job | Proves |
 |---|---|
@@ -25,6 +28,13 @@ with `git config --local user.email`. A new clone needs that setting again.
 | `core` | The whole suite without Dagster, with the Explorer in the runner's Chrome |
 | `dagster` | The orchestration tests |
 | `demo` | All experiments end as documented, and the site contains nothing private |
+
+```bash
+git push -u origin <branch>
+gh pr create --fill
+gh pr checks --watch
+git push origin <branch>:main    # the very commits that were checked. GitHub then closes the pull request as merged
+```
 
 Only a commit for which all four are green is released. The site is kept for 7 days as the artifact
 `failure-lab-explorer`.
@@ -54,10 +64,19 @@ Write `docs/releases/<version>.md` first, with absolute links, because relative 
 The tag has to point to the commit that CI and the demo approved.
 
 ```bash
-git tag -a v0.1.0 -m "v0.1.0"
-git push origin v0.1.0
-gh release create v0.1.0 --title "v0.1.0" --notes-file docs/releases/v0.1.0.md --verify-tag
+VERSION=v0.1.1
+git tag -a $VERSION -m "$VERSION"
+git push origin $VERSION
+gh release create $VERSION --title "$VERSION" --notes-file docs/releases/$VERSION.md --verify-tag
 ```
+
+The version is also in `pyproject.toml`. `uv lock` copies it to `uv.lock`.
+
+## Updates of dependencies
+
+Dependabot opens at most one pull request a month for Python packages and one for actions, and warns about known
+vulnerabilities. CI judges them like any other change. A new version of DuckDB or dbt can change what an experiment
+measures, so read the output of the `demo` job before you merge one.
 
 ## Going back
 
