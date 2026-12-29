@@ -2,6 +2,8 @@
 "use strict";
 
 const REPORT = window.FAILURE_LAB_REPORT;
+// In the order of the cases: incident, variant, data, strategy. It does not depend on when a run was
+// made, so views follow it, and only those that are about time sort by time.
 const RUNS = REPORT?.runs ?? [];
 const runById = new Map(RUNS.map((run) => [run.run_id, run]));
 
@@ -204,15 +206,35 @@ function input(id, label, type, value, oninput) {
 }
 
 // The case in words. The exact configuration is one hover away, and written out on the run's own page.
+function shortLabel(run) {
+  const { source, seed, orders, batches } = run.dataset;
+  if (source === "fixture") return `${run.title}, hand-written data`;
+  if (!source) return run.title;
+  return [run.title, seed !== 42 && `seed ${seed}`, orders !== 20 && `${count(orders)} orders`, batches !== 5 && `${batches} batches`].filter(Boolean).join(", ");
+}
+
+// If two cases would get the same name, both are given with their exact configuration.
+const casesByLabel = groupBy(RUNS, shortLabel);
 function caseLabel(run) {
-  const { source, seed } = run.dataset;
-  const data = source === "fixture" ? ", hand-written data" : source && seed !== 42 ? `, seed ${seed}` : "";
-  return run.title + data;
+  const label = shortLabel(run);
+  const namesakes = new Set(casesByLabel.get(label)?.map((r) => r.comparison_id).filter(Boolean));
+  return namesakes.size > 1 ? `${label} (${run.case})` : label;
 }
 const caseName = (run) => h("span", { title: run.case }, caseLabel(run));
 
 const incidentName = (id) => REPORT.incidents.find((i) => i.id === id)?.name;
-const newest = (runs) => [...runs].sort((a, b) => (a.run_id < b.run_id ? 1 : -1));
+// By time, for the lists that are about time. Runs of the same second keep the order of their cases.
+const newest = (runs) => [...runs].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "", "en"));
+
+// One run for each case and strategy: the last one with a result or, without any, the last one.
+function latestOfEach(runs) {
+  const latest = new Map();
+  for (const run of runs) {
+    const key = `${run.comparison_id ?? run.run_id}/${run.strategy}`;
+    if (isJudged(run) || !isJudged(latest.get(key) ?? run)) latest.set(key, run);
+  }
+  return [...latest.values()];
+}
 
 function groupBy(items, key) {
   const groups = new Map();
@@ -245,7 +267,7 @@ function loadRun(id) {
 
 // A chooser for the views that show one run. The preferred default is the one that says most.
 function runPicker(view, current, extra = {}) {
-  const groups = [...groupBy(newest(RUNS), (r) => r.incident ?? "No incident")].sort(([a], [b]) => (a < b ? -1 : 1));
+  const groups = [...groupBy(RUNS, (r) => r.incident ?? "No incident")];
   const options = groups.map(([incident, runs]) => ({
     label: incidentName(incident) ? `${incident} ${incidentName(incident)}` : incident,
     options: runs.map((r) => [r.run_id, `${caseLabel(r)}: ${r.strategy ?? "unknown"} (${shortId(r.run_id)})`]),
@@ -259,8 +281,8 @@ function runPicker(view, current, extra = {}) {
 
 function chosenRun(params) {
   if (params.has("run")) return runById.get(params.get("run")) ?? null;
-  const recent = newest(RUNS);
-  return recent.find((r) => r.silent && r.attempts > 1) ?? recent.find(isJudged) ?? recent[0] ?? null;
+  const latest = latestOfEach(RUNS);
+  return latest.find((r) => r.silent && r.attempts > 1) ?? latest.find(isJudged) ?? latest[0] ?? null;
 }
 
 function runHeader(run) {

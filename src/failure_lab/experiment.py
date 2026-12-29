@@ -80,16 +80,24 @@ class Experiment:
 
 
 def prepare(config: ExperimentConfig) -> Experiment:
-    resolved = asdict(config)
     if config.source == "fixture":
         batches = load_fixture_batches()
-        resolved |= {"seed": None, "orders": None, "batches": len(batches)}
     else:
         batches = generate_batches(config.seed, config.orders, config.batches)
     # Known before any fault is planned, let alone before anything is delivered.
     calendar = delivery_calendar([batch.batch_id for batch in batches])
-    for option, default in default_options(config.scenario, len(batches)).items():
-        if resolved[option] is None:
+    resolved = resolve(asdict(config), len(batches))
+    deliveries, stages = plan(config.scenario, batches, resolved)
+    return Experiment(resolved, derive_ground_truth(batches), calendar, deliveries, stages)
+
+
+def resolve(config: dict, batch_count: int) -> dict:
+    """The configuration that a run is judged and compared by, with every default filled in."""
+    resolved = dict(config)
+    if resolved["source"] == "fixture":
+        resolved |= {"seed": None, "orders": None, "batches": batch_count}
+    for option, default in default_options(resolved["scenario"], batch_count).items():
+        if resolved.get(option) is None:
             resolved[option] = default
     resolved = {
         name: value
@@ -99,8 +107,7 @@ def prepare(config: ExperimentConfig) -> Experiment:
     # fail_times=1 is what phase 2 always did, so it must not change an experiment's identity.
     if resolved.get("fail_times") == 1:
         del resolved["fail_times"]
-    deliveries, stages = plan(config.scenario, batches, resolved)
-    return Experiment(resolved, derive_ground_truth(batches), calendar, deliveries, stages)
+    return resolved
 
 
 def experiment_id(experiment: Experiment) -> str:

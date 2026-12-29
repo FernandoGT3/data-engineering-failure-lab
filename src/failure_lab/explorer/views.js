@@ -18,6 +18,19 @@ function outcome(run) {
   return run.views.some((v) => v.behind) ? "behind" : "right";
 }
 
+// Why a strategy has no result beside a case. An empty place could be taken for any of these.
+const ABSENCES = {
+  "n/a": "This strategy is not part of the comparison",
+  "not run": "There is no run of it in this table",
+  unclear: "Too little is known about this case to tell",
+};
+
+function absence(run, strategy) {
+  const meant = REPORT.scenarios[run.scenario];
+  if (!run.comparison_id || !meant) return "unclear"; // other runs of it could not be recognized
+  return meant.includes(strategy) ? "not run" : "n/a";
+}
+
 // What is counted. The questions are independent: a confirmed hypothesis may have predicted wrong data.
 const FIGURES = [
   ["Was it executed?", [
@@ -56,17 +69,29 @@ function overview() {
       const label = `${caseLabel(run)}, ${run.strategy}: ${text}`;
       return h("a", { class: `glyph ${tone}`, href: address("timeline", { run: run.run_id }), title: label, "aria-label": label }, symbol);
     }));
-  const rowsOf = (among) => [...REPORT.incidents.map((i) => i.id), null].map((id) => {
-    const runs = among.filter((r) => (r.incident ?? null) === id);
-    if (!runs.length) return null;
-    return h("tr", null,
-      rowHead(id ? link("incidents", { id }, `${id} ${incidentName(id)}`) : "No fault injected"),
-      names.map((s) => cell(units(runs.filter((r) => r.strategy === s)))));
-  }).filter(Boolean);
+  // One row for each case, so that a result is only ever beside results of the same case.
+  const outcomeCell = (runs, strategy) => {
+    const mine = runs.filter((r) => r.strategy === strategy);
+    const why = mine.length ? null : absence(runs[0], strategy);
+    if (why) absences.add(why);
+    return h("td", { "data-strategy": strategy, "data-absent": why },
+      why ? h("span", { class: "quiet", title: ABSENCES[why] }, why) : units(mine));
+  };
+  const rowsOf = (among) => [...groupBy(among.filter((r) => !lost.includes(r)), (r) => r.incident)].flatMap(([id, ofIncident]) => [
+    h("tr", { class: "question" }, h("th", { scope: "rowgroup", colspan: names.length + 1 }, id ? link("incidents", { id }, `${id} ${incidentName(id)}`) : "No fault injected")),
+    ...[...groupBy(ofIncident, (r) => r.comparison_id ?? r.run_id).values()].map((runs) => h("tr", { "data-case": runs[0].case },
+      rowHead(runs[0].comparison_id ? h("a", { href: address("compare", { c: runs[0].comparison_id }), title: runs[0].case }, caseLabel(runs[0])) : caseName(runs[0])),
+      names.map((s) => outcomeCell(runs, s)))),
+  ]);
+  const absences = new Set(); // those that the tables below show
   const outcomes = (group, runs) =>
     [h("h3", null, `${GROUPS[group.id]}, ${plural(group.totals.runs, group.id === "matrix" && group.totals.evaluations === 1 ? "experiment" : "run")}`),
-     table(`Outcomes: ${GROUPS[group.id]}`, ["Incident", ...names.map((n) => ({ name: strategyKey(n), label: n }))], rowsOf(runs), { class: "outcomes", cards: true })];
+     table(`Outcomes: ${GROUPS[group.id]}`, ["Case", ...names.map((n) => ({ name: strategyKey(n), label: n }))], rowsOf(runs), { class: "outcomes", stacked: true })];
 
+  const tables = [
+    outcomes(main, RUNS.filter((r) => !extra || r.evaluation)),
+    extra ? outcomes(extra, RUNS.filter((r) => !r.evaluation)) : null,
+  ];
   const one = main.id === "matrix" && main.totals.evaluations === 1;
   return [
     h("h1", null, "Did the job succeed, and is the data right?"),
@@ -77,9 +102,10 @@ function overview() {
       main.totals.alerted_late ? ` In ${main.totals.alerted_late} more, an alert came only after the correction.` : null),
     starts(),
     section("Outcome of every run",
-      h("ul", { class: "legend" }, OUTCOMES.map(([, symbol, tone, text]) => h("li", null, h("span", { class: `glyph ${tone}`, "aria-hidden": "true" }, symbol), text))),
-      outcomes(main, RUNS.filter((r) => !extra || r.evaluation)),
-      extra ? outcomes(extra, RUNS.filter((r) => !r.evaluation)) : null,
+      h("ul", { class: "legend" },
+        OUTCOMES.map(([, symbol, tone, text]) => h("li", null, h("span", { class: `glyph ${tone}`, "aria-hidden": "true" }, symbol), text)),
+        Object.entries(ABSENCES).filter(([name]) => absences.has(name)).map(([name, text]) => h("li", null, h("b", null, name), text))),
+      tables,
       lost.length ? note("warn", `Not in this table: ${plural(lost.length, "run")} whose configuration is unreadable. `, link("runs", { status: "unreadable" }, "Show unreadable runs")) : null,
       h("dl", { class: "strategies" }, names.map((n) => h("div", null, h("dt", null, strategyKey(n)), h("dd", null, `${REPORT.strategies[n].role}. ${REPORT.strategies[n].summary}`))))),
     section("In figures",
@@ -104,7 +130,7 @@ function figureTable(groups) {
 
 // Places to begin, chosen from the runs in this report. Nothing is promised that they do not show.
 function starts() {
-  const judged = newest(RUNS).filter((r) => isJudged(r) && r.status === "succeeded");
+  const judged = latestOfEach(RUNS).filter((r) => isJudged(r) && r.status === "succeeded");
   const split = [...groupBy(judged.filter((r) => r.scenario === "partial-write"), (r) => r.comparison_id).values()]
     .find((g) => new Set(g.map((r) => r.integrity)).size > 1);
   const beaten = judged.find((r) => r.strategy === "resilient" && r.integrity === "violated" && r.consumers_exposed);
@@ -123,8 +149,7 @@ function incidents(params) {
   const chosen = REPORT.incidents.find((i) => i.id === params.get("id")) ?? REPORT.incidents[0];
   const list = (items) => h("ul", null, items.map((i) => h("li", null, i)));
   const runs = RUNS.filter((r) => r.incident === chosen.id);
-  const comparisons = [...groupBy(newest(runs).filter((r) => r.comparison_id), (r) => r.comparison_id).values()]
-    .sort((a, b) => (a[0].case < b[0].case ? -1 : 1));
+  const comparisons = [...groupBy(runs.filter((r) => r.comparison_id), (r) => r.comparison_id).values()];
   return [
     h("h1", null, "Incident catalog"),
     h("nav", { class: "tabs", "aria-label": "Incidents" }, REPORT.incidents.map((i) =>
@@ -144,7 +169,7 @@ function incidents(params) {
     section(`Experiments in this report (${comparisons.length})`,
       comparisons.length
         ? table(`Experiments about ${chosen.id}`, ["Case", "Data", "Strategies", { name: h("span", { class: "hidden" }, "Comparison") }], comparisons.map((group) => {
-            const latest = latestPerStrategy(group);
+            const latest = latestOfEach(group);
             return h("tr", null, rowHead(caseName(group[0])), cell(datasetText(group[0].dataset)),
               cell(latest.map((r) => h("div", { class: "row" }, strategyKey(r.strategy), strip(r)))),
               cell(link("compare", { c: group[0].comparison_id }, "Compare")));
@@ -156,16 +181,6 @@ function incidents(params) {
 // ---------------------------------------------------------------- Compare
 
 const VERDICTS = { conformant: "correct", violated: "wrong" };
-
-function latestPerStrategy(runs) {
-  const best = new Map();
-  for (const run of newest(runs)) {
-    const known = best.get(run.strategy);
-    if (!known || (!isJudged(known) && isJudged(run))) best.set(run.strategy, run);
-  }
-  const order = Object.keys(REPORT.strategies);
-  return [...best.values()].sort((a, b) => order.indexOf(a.strategy) - order.indexOf(b.strategy));
-}
 
 // Why two runs cannot be compared directly. Empty if they differ only in their strategy.
 function differences(runs) {
@@ -183,18 +198,18 @@ function differences(runs) {
 function compare(params) {
   const groups = groupBy(RUNS.filter((r) => r.comparison_id), (r) => r.comparison_id);
   const several = [...groups.values()].filter((g) => new Set(g.map((r) => r.strategy)).size > 1);
-  const preferred = several.find((g) => g[0].scenario === "partial-write" && new Set(latestPerStrategy(g).map((r) => r.integrity)).size > 1) ?? several[0] ?? [...groups.values()][0];
+  const preferred = several.find((g) => g[0].scenario === "partial-write" && new Set(latestOfEach(g).map((r) => r.integrity)).size > 1) ?? several[0] ?? [...groups.values()][0];
   if (!preferred) return [h("h1", null, "Compare strategies"), note("none", "No run in this report can be compared.")];
 
   const asked = params.get("runs")?.split(",").map((id) => runById.get(id)).filter(Boolean);
   const id = params.get("c") ?? (asked?.length ? null : preferred[0].comparison_id);
-  const runs = asked?.length ? asked : latestPerStrategy(groups.get(id) ?? []);
+  const runs = asked?.length ? asked : latestOfEach(groups.get(id) ?? []);
 
-  const options = [...groupBy([...groups.values()], (g) => g[0].incident ?? "No incident")].sort(([a], [b]) => (a < b ? -1 : 1)).map(([incident, gs]) => ({
+  const options = [...groupBy([...groups.values()], (g) => g[0].incident ?? "No incident")].map(([incident, gs]) => ({
     label: incidentName(incident) ? `${incident} ${incidentName(incident)}` : incident,
-    options: gs.sort((a, b) => (a[0].case < b[0].case ? -1 : 1)).map((g) => [g[0].comparison_id, caseLabel(g[0])]),
+    options: gs.map((g) => [g[0].comparison_id, caseLabel(g[0])]),
   }));
-  const others = [["", "Choose a run"], ...newest(RUNS.filter((r) => !runs.includes(r))).map((r) => [r.run_id, `${caseLabel(r)}: ${r.strategy ?? "unknown"} (${shortId(r.run_id)})`])];
+  const others = [["", "Choose a run"], ...RUNS.filter((r) => !runs.includes(r)).map((r) => [r.run_id, `${caseLabel(r)}: ${r.strategy ?? "unknown"} (${shortId(r.run_id)})`])];
   const controls = h("div", { class: "filters" },
     select("comparison", "Experiment", asked?.length ? [["", "Chosen run by run"], ...options] : options, id ?? "", (c) => (location.hash = address("compare", { c }))),
     select("other", "Add any other run", others, "", (other) => other && (location.hash = address("compare", { runs: [...runs.map((r) => r.run_id), other].join(",") }))));
@@ -468,9 +483,7 @@ function resultOf(run, check) {
 }
 
 function detection(params) {
-  const judged = RUNS.filter(isJudged);
-  const latest = [...groupBy(newest(judged), (r) => `${r.comparison_id}/${r.strategy}`).values()].map((g) => g[0])
-    .sort((a, b) => `${a.incident ?? "F00"} ${a.case} ${datasetText(a.dataset)}`.localeCompare(`${b.incident ?? "F00"} ${b.case} ${datasetText(b.dataset)}`) || a.strategy.localeCompare(b.strategy));
+  const latest = latestOfEach(RUNS.filter(isJudged));
   const filters = { incident: params.get("incident") ?? "", strategy: params.get("strategy") ?? "", by: params.get("by") ?? "" };
   const results = h("div", { id: "results" });
   const update = () => {

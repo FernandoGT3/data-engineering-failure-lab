@@ -1,6 +1,7 @@
 """The report must say what the artifacts say, and nothing that they do not."""
 
 import json
+import random
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -14,7 +15,7 @@ from failure_lab.evaluation import cases
 from failure_lab.export_check import find_problems
 from failure_lab.history import load_history
 from failure_lab.paths import REPO_ROOT
-from failure_lab.report import build_report
+from failure_lab.report import build_report, position
 from failure_lab.scenarios import SCENARIOS, default_options
 
 pytestmark = pytest.mark.xdist_group("varied-history")
@@ -182,6 +183,80 @@ def test_every_variant_of_the_matrix_has_a_name_of_its_own():
     assert describe_case("partial-delivery", {"damage": "altered"}) == "Partial delivery"
     assert describe_case("schema-drift", {"drift": "from-the-future"}) == "Schema drift"
     assert describe_case(None, {}) == "Unknown"
+
+
+def test_the_order_of_the_cases_does_not_depend_on_the_order_of_the_runs():
+    rows = [
+        {
+            "incident": SCENARIOS[scenario].incident,
+            "scenario": scenario,
+            "options": default_options(scenario, 5) | options,
+            "dataset": {"source": "generated", "seed": seed, "orders": 20, "batches": 5},
+            "comparison_id": None,
+            "strategy": strategy,
+        }
+        for scenario, options in cases(5)
+        for seed in (42, 255)
+        for strategy in SCENARIOS[scenario].compared
+    ]
+
+    def arranged(order: int) -> list[tuple]:
+        """The same results, but started in another order and with other random ids."""
+        chance = random.Random(order)
+        chance.shuffle(rows)
+        for second, row in enumerate(rows):
+            row["run_id"] = f"20250101T0000{second // 4:02}Z-{chance.randbytes(3).hex()}"
+        chance.shuffle(rows)  # nor does it matter in which order they are read
+        return [
+            (
+                r["incident"],
+                describe_case(r["scenario"], r["options"]),
+                r["dataset"]["seed"],
+                r["strategy"],
+            )
+            for r in sorted(rows, key=position)
+        ]
+
+    first = arranged(0)
+    assert len(set(first)) == len(rows) == 120
+    assert all(arranged(n) == first for n in range(1, 20))
+    assert [*dict.fromkeys(incident for incident, *_ in first)] == [*INCIDENTS, None]
+    assert [case for i, case, seed, s in first if (i, seed, s) == ("F03", 42, "resilient")] == [
+        "Batch 3 arrives cut short",
+        "Batch 3 arrives without its data",
+        "Batch 3 arrives with a wrong amount",
+        "Batch 3 arrives without its manifest",
+        "Batch 3 arrives with a damaged manifest",
+        "Batch 3 arrives after its deadline",
+        "Batch 3 never arrives",
+    ]
+    assert [s for i, _, seed, s in first if (i, seed) == ("F02", 42)] == [
+        "baseline",
+        "arrival-order",
+        "resilient",
+    ]
+
+
+def test_every_run_has_a_place_and_repetitions_are_shown_by_age(built):
+    _, report, _ = built
+    assert report["runs"] == sorted(report["runs"], key=position)
+    known = next(r for r in report["runs"] if r["scenario"] == "late-events")
+    strange = [
+        known | {"run_id": "2"},
+        known | {"run_id": "1"},
+        known | {"options": known["options"] | {"late_batch": "from the future"}},
+        known | {"strategy": None},
+        known | {"incident": "F99", "scenario": "from the future", "options": {}, "dataset": {}},
+    ]
+    assert [strange.index(r) for r in sorted(strange, key=position)] == [1, 0, 3, 2, 4]
+
+
+def test_a_run_without_a_result_belongs_to_the_case_that_it_was_going_to_be(built):
+    _, _, rows = built
+    # It only recorded what was asked for, and the finished one also what followed from it.
+    assert rows["interrupted"]["comparison_id"] == rows["right"]["comparison_id"]
+    assert rows["waiting"]["case"] == "missing-delivery missing_batch=2 arrival=after-deadline"
+    assert rows["waiting"]["integrity"] == "not_evaluated"
 
 
 def test_only_runs_that_differ_in_nothing_but_the_strategy_are_comparable(built):

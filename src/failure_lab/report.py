@@ -21,18 +21,32 @@ from pathlib import Path
 from failure_lab.catalog import INCIDENTS, STRATEGIES, describe_case
 from failure_lab.conflicts import describe_conflicts
 from failure_lab.evaluation import judge, moments
-from failure_lab.experiment import SCENARIO_OPTIONS
+from failure_lab.expectations import CALENDAR_NAME
+from failure_lab.experiment import SCENARIO_OPTIONS, resolve
+from failure_lab.faults import ARRIVALS, DAMAGES, DRIFTS
 from failure_lab.history import describe, find_run
+from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
 from failure_lab.journal import read_journal
 from failure_lab.paths import REPO_ROOT
+from failure_lab.regression import UPDATE_KEYS
 from failure_lab.retention import MARKER as PRUNED
 from failure_lab.scenarios import SCENARIOS
 from failure_lab.telemetry import timed_steps
 from failure_lab.validation import RELATIONS
 
-REPORT_SCHEMA_VERSION = 2
+REPORT_SCHEMA_VERSION = 3
 SITE = Path(__file__).parent / "explorer"
 DATASET = ("source", "seed", "orders", "batches")
+# Options with a fixed set of values are listed in the order in which the lab defines them.
+_VALUES = {
+    "source": ("generated", "fixture"),
+    "damage": DAMAGES,
+    "arrival": ARRIVALS,
+    "fail_point": FAIL_POINTS,
+    "fail_mode": FAIL_MODES,
+    "drift": tuple(DRIFTS),
+    "update_key": tuple(UPDATE_KEYS),
+}
 _DEFAULTS = {"source": "generated", "seed": 42, "orders": 20, "batches": 5}
 
 # How the pipeline itself may notice something, by how it words the signal in ``detection``.
@@ -87,12 +101,16 @@ def build_report(
         row["evaluation"] = evaluations.get(row["run_id"])
         rows.append(row)
         _write(output / "data" / "runs", row["run_id"], detail, "FAILURE_LAB_RUN")
+    rows.sort(key=position)
     report = {
         "report_schema_version": REPORT_SCHEMA_VERSION,
         "generated_at": datetime.now(UTC).isoformat(),
         "selection": selection or ("selected runs" if run_ids else "every run in the history"),
         "incidents": _incidents(),
         "strategies": STRATEGIES,
+        # Which strategies each scenario is meant for. Without it, a run that is not there could
+        # be missing, or could make no sense.
+        "scenarios": {s.name: s.compared for s in SCENARIOS.values()},
         "relations": {
             name: {"columns": relation.columns, "key": relation.key}
             for name, relation in RELATIONS.items()
@@ -102,6 +120,36 @@ def build_report(
     }
     _write(output / "data", "report", report, "FAILURE_LAB_REPORT")
     return output / "index.html", len(rows)
+
+
+def position(row: dict) -> tuple:
+    """Where a run belongs in the report: by incident, variant, data and strategy.
+
+    Run ids begin with a time and end at random, and experiments run in parallel. Sorted by id, the
+    same cases would change places each time that they are run. The id only decides between
+    repetitions of one case, which are therefore shown from the oldest to the newest.
+    """
+    options, dataset = row["options"], row["dataset"]
+    return (
+        _rank(row["incident"], (*INCIDENTS, None)),
+        _rank(row["scenario"], tuple(SCENARIOS)),
+        *(_rank(options.get(name), _VALUES.get(name, ())) for name in SCENARIO_OPTIONS),
+        *(_rank(dataset.get(name), _VALUES.get(name, ())) for name in DATASET),
+        row["comparison_id"] or "",
+        _rank(row["strategy"], tuple(STRATEGIES)),
+        row["run_id"],
+    )
+
+
+def _rank(value: object, known: tuple) -> tuple[int, float, str]:
+    """Known values in their own order, then nothing, then numbers by size, then all the rest."""
+    if value in known:
+        return 0, known.index(value), ""
+    if value is None:
+        return 1, 0, ""
+    if isinstance(value, int | float):
+        return 2, value, ""
+    return 3, 0, str(value)
 
 
 def groups(rows: list[dict]) -> list[dict]:
@@ -189,7 +237,7 @@ def _read_run(run_dir: Path) -> tuple[dict, dict]:
     try:
         # Read again, because the run may have moved on. Each file is replaced atomically.
         record = _json(run_dir / "result.json")
-        config = record.get("config") or _json(run_dir / "config.json")
+        config = record.get("config") or _planned(run_dir)
         progress = _json(run_dir / "progress.json")
         journal = read_journal(run_dir / "journal.jsonl")
         return _row(summary, record, config, run_dir), _detail(
@@ -201,6 +249,17 @@ def _read_run(run_dir: Path) -> tuple[dict, dict]:
         row |= {"hypothesis_held": None, "consumers_exposed": None}
         reason = f"{type(error).__name__}: {error}"
         return _row(row, {}, {}, run_dir), {"run_id": run_dir.name, "problem": reason}
+
+
+def _planned(run_dir: Path) -> dict:
+    """What a run without a result was going to do.
+
+    Its own file only has what somebody asked for. Without the defaults it would look like a case
+    that nobody ever finished, beside the finished runs of the very same case.
+    """
+    config, calendar = _json(run_dir / "config.json"), _json(run_dir / CALENDAR_NAME)
+    known = config.get("scenario") in SCENARIOS and calendar
+    return resolve(config, len(calendar)) if known else config
 
 
 def _row(summary: dict, record: dict, config: dict, run_dir: Path) -> dict:

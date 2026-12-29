@@ -9,10 +9,12 @@ import shutil
 import subprocess
 from collections import Counter
 from html.parser import HTMLParser
+from random import Random
 from urllib.parse import urlencode
 
 import pytest
 
+from failure_lab.faults import DAMAGES
 from failure_lab.journal import read_journal
 from failure_lab.report import build_report
 
@@ -144,9 +146,147 @@ def test_the_overview_counts_what_is_in_the_artifacts(varied_history, visit):
         sum(r["containment"] == "exposed" for r in raw)
     )
     assert "2 of 7 runs with a result" in main.one(id="silent").text
-    outcomes = Counter(a.attributes["title"].partition(": ")[2] for a in main.all("a", title=True))
+    outcomes = Counter(
+        a.attributes["title"].partition(": ")[2] for a in main.all("a", aria_label=True)
+    )
     assert outcomes["No result, so nothing is claimed"] == 3
     assert outcomes["Ended up wrong or incomplete"] == integrity["violated"]
+
+
+def _outcomes(main: Node) -> dict[str, dict[str, list[str]]]:
+    """What the overview says about each case and strategy, by the place where it says it."""
+    return {
+        row.attributes["data-case"]: {
+            c.attributes["data-strategy"]: [
+                a.attributes["title"].rpartition(": ")[2] for a in c.all("a")
+            ]
+            or c.attributes["data-absent"]
+            for c in row.all("td", data_strategy=True)
+        }
+        for row in main.all("tr", data_case=True)
+    }
+
+
+def test_every_place_in_the_overview_belongs_to_one_case_and_strategy(varied_history, visit):
+    main = visit("overview")
+    shown = _outcomes(main)
+    wrong, right = "Ended up wrong or incomplete", "Correct at every moment that was observed"
+    unknown = "No result, so nothing is claimed"
+    late = shown["late-events late_batch=2"]
+    # Nobody ran the other two. That is neither a result nor a strategy that does not apply.
+    assert late == {"baseline": "not run", "arrival-order": [wrong], "resilient": "not run"}
+    crash = shown["partial-write fail_point=after-bronze fail_delivery=2 fail_mode=kill"]
+    assert crash["baseline"] == [wrong]
+    assert crash["arrival-order"] == "n/a"
+    assert crash["resilient"] == ["Always correct, but old for a while"]
+    waiting = shown["missing-delivery missing_batch=2 arrival=after-deadline"]
+    assert waiting == {"baseline": "not run", "arrival-order": "n/a", "resilient": [unknown]}
+    # The case of the damaged run cannot be told, so nothing is said about its other strategies.
+    healthy = [
+        [c.text for c in row.all("td")]
+        for row in main.all("tr", data_case=True)
+        if row.attributes["data-case"] == "healthy"
+    ]
+    assert sorted(healthy) == [["=", "n/a", "?"], ["?", "unclear", "unclear"]]
+    # Every run is there once, below the strategy and beside the case that its artifacts name.
+    artifacts_dir, ids = varied_history
+    places = Counter(
+        (a.attributes["href"].partition("run=")[2], c.attributes["data-strategy"])
+        for c in main.all("td", data_strategy=True)
+        for a in c.all("a")
+    )
+    assert places == Counter(
+        (i, json.loads((artifacts_dir / "runs" / i / "config.json").read_text())["strategy"])
+        for i in ids.values()
+    )
+    assert right in main.text
+
+
+def _copies(varied_history, artifacts_dir, started):
+    """The same results as if they had been made in another order, with every variant of a damage.
+
+    ``started`` gives the position in time of each run. Only names are changed, except that each
+    copied variant gets a verdict of its own, so that no two of them can be confused.
+    """
+    source, ids = varied_history
+    records = {n: _raw(varied_history, n) for n in ("exposed", "contained", "silent", "right")}
+    for n, damage in enumerate(DAMAGES):
+        for strategy in ("baseline", "resilient"):
+            record = _raw(varied_history, "refused") | {"strategy": strategy}
+            record["config"] = record["config"] | {"damage": damage, "strategy": strategy}
+            violated = (n % 2 == 0) == (strategy == "baseline")
+            record["integrity_status"] = "violated" if violated else "conformant"
+            if strategy == "baseline":  # it checks nothing, so several runs are wrong in silence
+                record["detection"] = record["detection"] | {"pipeline": []}
+            records[f"{damage} {strategy}"] = record
+    names = {}
+    for place, (name, record) in zip(started, records.items(), strict=True):
+        original = source / "runs" / ids[name if name in ids else "refused"]
+        run_id = f"20250101T0000{place // 4:02}Z-{record['scenario']}-{99 - place:06}"
+        shutil.copytree(original, artifacts_dir / "runs" / run_id, symlinks=True)
+        text = json.dumps(record | {"run_id": run_id})
+        (artifacts_dir / "runs" / run_id / "result.json").write_text(text)
+        names[run_id] = name
+    return names
+
+
+def test_the_same_results_make_the_same_pages_in_whatever_order_they_were_made(
+    varied_history, visit, tmp_path
+):
+    def pages(name, started):
+        names = _copies(varied_history, tmp_path / name, started)
+        build_report(tmp_path / name, tmp_path / name / "site")
+
+        def anonymous(node):
+            """What a page shows, in order, with the name of each run instead of its id."""
+            links = [a.attributes["href"] for a in node.all("a", href=True)]
+            text = " ".join(
+                [node.text, *(o.attributes["value"] for o in node.all("option")), *links]
+            )
+            for run_id, meaning in names.items():
+                text = text.replace(run_id, meaning).replace(run_id.rpartition("-")[2], meaning)
+            return text
+
+        found = {v: visit(v, output=tmp_path / name / "site") for v in VIEWS}
+        cases = _outcomes(found["overview"])
+        shown = {v: anonymous(found[v]) for v in ("incidents", "compare", "detection")}
+        shown["overview"] = [
+            anonymous(part)
+            for part in (*found["overview"].all("ul"), *found["overview"].all("table"))
+        ][:-1]  # the last table lists the latest runs, which is a question about time
+        # The run that is shown when nobody chose one, and the list to choose from.
+        shown |= {v: anonymous(found[v].one("div", class_="filters")) for v in ("timeline", "data")}
+        shown["default"] = anonymous(found["timeline"].one("div", class_="run-head"))
+        return cases, shown
+
+    count = 4 + 2 * len(DAMAGES)
+    cases, first = pages("first", range(count))
+    assert "late-events late_batch=2" in first["default"]  # not the only one that would qualify
+    wrong = "Ended up wrong or incomplete"
+    assert [
+        (case.partition("damage=")[2].split()[0], [s for s, o in found.items() if o == [wrong]])
+        for case, found in cases.items()
+        if case.startswith("partial-delivery")
+    ] == [(d, ["resilient" if n % 2 else "baseline"]) for n, d in enumerate(DAMAGES)]
+    order = [*range(count)]
+    for name, chance in (("reversed", None), ("shuffled", Random(1))):
+        order.reverse() if chance is None else chance.shuffle(order)
+        assert pages(name, order) == (cases, first), name
+
+
+def test_cases_with_the_same_name_are_told_apart(varied_history, visit, tmp_path):
+    record = _raw(varied_history, "exposed")
+    for number, mode in enumerate(("kill", "exception")):
+        run_dir = tmp_path / "runs" / f"20250101T00000{number}Z-partial-write-{number:06}"
+        run_dir.mkdir(parents=True)
+        config = record["config"] | {"fail_mode": mode}
+        text = json.dumps(record | {"run_id": run_dir.name, "config": config})
+        (run_dir / "result.json").write_text(text)
+    build_report(tmp_path, tmp_path / "site")
+    main = visit("overview", output=tmp_path / "site")
+    names = [r.one("th").text for r in main.all("tr", data_case=True)]
+    assert len(names) == 2
+    assert "fail_mode=kill" in names[0] and "fail_mode=exception" in names[1]
 
 
 def test_runs_shows_every_state_and_can_be_filtered(varied_history, visit):
