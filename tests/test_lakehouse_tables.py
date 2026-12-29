@@ -25,7 +25,14 @@ from failure_lab.lakehouse.experiment import ExperimentError, run_cells
 from failure_lab.lakehouse.inspection import Inspection
 from failure_lab.lakehouse.observed import THE_SWAP, ObservedCatalog, Observer
 from failure_lab.lakehouse.reference import outcome
-from failure_lab.lakehouse.scenarios import CASES, METADATA, PLANNED, STRATEGIES, Options
+from failure_lab.lakehouse.scenarios import (
+    CASES,
+    METADATA,
+    PLANNED,
+    STRATEGIES,
+    VARIANTS,
+    Options,
+)
 from failure_lab.lakehouse.storm import storm
 from failure_lab.lakehouse.workload import Action, Operation
 from failure_lab.lakehouse.writer import (
@@ -90,7 +97,7 @@ class Lab:
         catalog = catalog or self.catalog()
         marks = Marks(self.directory / f"marks-{name}.json")
         load = lambda: catalog.load_table(IDENTIFIER)  # noqa: E731
-        return Writer(load, STRATEGIES[strategy], marks, observer)
+        return Writer(load, (STRATEGIES | VARIANTS)[strategy], marks, observer)
 
     def inspect(self) -> Inspection:
         return Inspection(self.load().metadata_location)

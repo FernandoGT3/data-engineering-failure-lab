@@ -1,0 +1,414 @@
+"""Going back, forgetting and cleaning up, on real tables with SQLite as their catalog.
+
+The experiments show what happens to whole strategies. These tests take single mechanisms apart, and
+remove one safeguard at a time to see that it was needed.
+"""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pyiceberg", reason="needs: uv sync --extra lakehouse")
+
+from pyiceberg.exceptions import CommitFailedException
+from pyiceberg.table import TableProperties
+
+from failure_lab.journal import Journal, read_journal
+from failure_lab.lakehouse import catalogs, maintenance, observed, recovery
+from failure_lab.lakehouse.catalogs import SCHEMA
+from failure_lab.lakehouse.maintenance import (
+    Cleaner,
+    Deferred,
+    NotDisposable,
+    make_disposable,
+    references,
+    remove,
+    stored,
+)
+from failure_lab.lakehouse.memory import (
+    AGAIN,
+    DONE,
+    DROPPED,
+    KEPT,
+    Undecided,
+    carried,
+    entries,
+    recall,
+)
+from failure_lab.lakehouse.observed import Observer
+from failure_lab.lakehouse.registry import Registry
+from failure_lab.lakehouse.scenarios import DATA, METADATA, PLANNED
+from test_lakehouse_tables import Lab, change, place
+
+NO_RETRY = {TableProperties.COMMIT_NUM_RETRIES: "0"}
+A, B, C = place("op-1", "a"), place("op-2", "b"), place("op-3", "c")
+
+
+@pytest.fixture
+def lab(tmp_path) -> Lab:
+    return Lab(tmp_path, NO_RETRY)
+
+
+def do(lab: Lab, memory: str, *operations) -> int:
+    writer = lab.writer(memory)
+    for operation in operations:
+        writer.perform(operation)
+    return lab.load().metadata.current_snapshot_id
+
+
+# --- F17: going back ------------------------------------------------------------------------------
+
+
+def test_a_rollback_can_publish_a_state_that_nobody_meant_and_nobody_ever_saw(lab):
+    """The documentation of PyIceberg speaks of snapshots that used to be current. It checks less"""
+    do(lab, "lineage", A, change("op-2", "reprice", "a", 5))
+    first, half, _ = lab.inspect().snapshots()
+    assert [first["was_current"], half["was_current"]] == [True, False]
+    recovery.plain_rollback(lab.load(), int(half["id"]))
+    assert lab.ids() == []  # the old row is removed, and the new one is not there yet
+
+
+@pytest.mark.parametrize("version", ["1", "2"])
+def test_what_refuses_an_old_attempt_after_a_rollback_is_the_number_of_its_snapshot(
+    tmp_path, version
+):
+    """The refuted hypothesis of ``hung-writer``. Format 1 has no such numbers, and there it holds.
+
+    The attempt has planned on top of A. B is published, and taken back. The current snapshot is
+    again the one that the attempt knows, so nothing else can tell it that something has happened.
+    """
+    lab = Lab(tmp_path, {**NO_RETRY, TableProperties.FORMAT_VERSION: version})
+    good = do(lab, "lineage", A)
+
+    def published_and_taken_back() -> None:
+        do(lab, "lineage", B)
+        recovery.plain_rollback(lab.load(), good)
+
+    late = lab.writer("lineage", "late", at=(PLANNED, published_and_taken_back))
+    if version == "1":
+        late.perform(B)
+        assert lab.ids() == ["a", "b"]  # withdrawn, and there again
+    else:
+        with pytest.raises(ValueError, match="older than last sequence number"):
+            late.perform(B)
+        assert lab.ids() == ["a"]
+
+
+def test_a_rollback_that_was_overtaken_is_refused_and_not_repeated(tmp_path):
+    lab = Lab(tmp_path)  # with the repetitions of the library, which help an append
+    good = do(lab, "lineage", A)
+    do(lab, "lineage", B)
+    table = lab.load()
+    do(lab, "lineage", C)
+    with pytest.raises(CommitFailedException):
+        recovery.plain_rollback(table, good)
+    assert lab.ids() == ["a", "b", "c"]
+
+
+def test_a_rollback_needs_a_decision_about_each_operation_that_it_takes_back(lab):
+    good = do(lab, "decided", A)
+    do(lab, "decided", B, C)
+    before = lab.load().metadata_location
+    with pytest.raises(recovery.DecisionMissing, match="op-3"):
+        recovery.rollback(lab.load(), good, {"op-2": DROPPED})
+    with pytest.raises(ValueError, match="not a decision"):
+        recovery.rollback(lab.load(), good, {"op-2": DROPPED, "op-3": "perhaps"})
+    assert lab.load().metadata_location == before
+
+    recovery.rollback(lab.load(), good, {"op-2": DROPPED, "op-3": AGAIN})
+    assert lab.ids() == ["a"]
+    # One version of the table has all of it. Nobody can see the one without the other.
+    assert lab.load().metadata.metadata_log[-1].metadata_file == before
+    do(lab, "decided", A, B, C)
+    do(lab, "decided", A, B, C)
+    assert lab.ids() == ["a", "c"]
+    states = {
+        operation: entry["state"] for operation, entry in entries(lab.load().metadata).items()
+    }
+    assert states == {"op-1": DONE, "op-2": DROPPED, "op-3": DONE}
+
+
+def test_without_a_decision_the_writer_says_so_and_changes_nothing(lab):
+    good = do(lab, "decided", A)
+    do(lab, "decided", B)
+    recovery.plain_rollback(lab.load(), good)
+    before = lab.load().metadata_location
+    with pytest.raises(Undecided, match="nobody has decided"):
+        do(lab, "decided", B)
+    assert lab.load().metadata_location == before
+
+
+def test_a_reader_keeps_its_snapshot_whatever_the_table_goes_back_to(lab):
+    good = do(lab, "lineage", A)
+    do(lab, "lineage", B)
+    long_query = lab.load().scan()
+    recovery.plain_rollback(lab.load(), good)
+    assert sorted(long_query.to_arrow()["order_id"].to_pylist()) == ["a", "b"]
+    assert lab.ids() == ["a"]
+
+
+def test_those_who_recover_do_not_know_what_is_expected():
+    code = (
+        "import sys\n"
+        "from failure_lab.lakehouse import follower, maintenance, memory, past, recovery\n"
+        "known = {'reference', 'precedence', 'history_experiment', 'cleaning_experiment'}\n"
+        "print(sorted(m for m in sys.modules if m.rpartition('.')[2] in known))"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "[]"
+
+
+# --- F19: forgetting ------------------------------------------------------------------------------
+
+
+def test_a_tag_keeps_the_snapshot_of_an_operation_but_not_the_way_to_it(lab):
+    tagged = do(lab, "lineage", A)
+    between = do(lab, "lineage", B)
+    do(lab, "lineage", C)
+    lab.load().manage_snapshots().create_tag(tagged, "keep").commit()
+    recovery.plain_expiry(lab.load(), [between])
+    table = lab.load()
+    assert table.metadata.snapshot_by_id(tagged)
+    assert recall("lineage", table, "op-1") is None  # it would be done again
+    assert recall("any-snapshot", table, "op-1")
+
+
+def test_a_mark_in_the_snapshots_is_lost_if_anybody_else_adds_one(lab):
+    """What a second run of the maintenance showed: the fence was the only snapshot left."""
+    do(lab, "carried", A)
+    table = lab.load()
+    foreign = SCHEMA.as_arrow().empty_table()
+    table.append(foreign, snapshot_properties=carried(table.metadata))
+    recovery.plain_expiry(lab.load(), recovery.all_but_current(lab.load()))
+    assert recall("carried", lab.load(), "op-1")
+
+    lab.load().append(foreign)  # by somebody who does not know that something has to be carried on
+    assert recall("carried", lab.load(), "op-1")
+    recovery.plain_expiry(lab.load(), recovery.all_but_current(lab.load()))
+    assert recall("carried", lab.load(), "op-1") is None
+
+
+def test_only_operations_in_effect_are_noted_when_their_snapshots_go(lab):
+    good = do(lab, "decided", A)
+    do(lab, "decided", B)
+    recovery.plain_rollback(lab.load(), good)
+    do(lab, "decided", C)
+    recovery.expiry(lab.load(), recovery.all_but_current(lab.load()))
+    found = {o: entry["state"] for o, entry in entries(lab.load().metadata).items()}
+    assert found == {"op-1": KEPT, "op-2": DONE, "op-3": DONE}
+    do(lab, "decided", A)
+    with pytest.raises(Undecided, match="is gone"):  # it was never decided, and still is not
+        do(lab, "decided", B)
+
+
+# --- F19: deleting --------------------------------------------------------------------------------
+
+
+def clean(lab: Lab, strategy: str, at=None, **more) -> list[str]:
+    """Runs a cleaner in this process. ``at`` is a point and what others do then."""
+    warehouse = catalogs.warehouse(lab.directory)
+    make_disposable(warehouse, "test")
+    registry = Registry(lab.catalog())
+    registry.create()
+    config = {
+        "strategy": strategy,
+        "window": 0.0,
+        "expire": False,
+        "journal": str(lab.journal),
+        "warehouse": warehouse,
+        "catalog": "test",
+        "inventory": str(lab.directory / "inventory.json"),
+        "registry": registry,
+        **more,
+    }
+    observer = Observer(Journal(lab.directory / "cleaner.jsonl", 1, {"writer": "cleaner"}))
+    if at:
+        point, action = at
+        observer.reach = lambda reached: action() if reached == point else None
+    before = set(stored(lab.load()))
+    observed.watch(Observer())  # that of a writer that waits for us would wait for itself
+    Cleaner(lab.load, config, observer).run()
+    observed.watch(Observer())
+    return sorted(before - set(stored(lab.load())))
+
+
+def test_expiring_snapshots_deletes_no_file(lab):
+    do(lab, "lineage", A, change("op-2", "remove", "a"), C)
+    before = set(stored(lab.load()))
+    recovery.plain_expiry(lab.load(), recovery.all_but_current(lab.load()))
+    assert before < set(stored(lab.load()))
+    assert any(name.endswith(".parquet") for name in clean(lab, "unreferenced"))
+
+
+def test_a_writer_whose_files_are_gone_is_told_that_it_has_succeeded(lab):
+    """The files are deleted between writing and committing. Nobody checks that they are there."""
+    do(lab, "lineage", A)
+    lab.writer("lineage", "late", at=(METADATA, lambda: clean(lab, "unreferenced"))).perform(B)
+    assert read_journal(lab.journal)[-1]["how"] == "committed"
+    with pytest.raises(FileNotFoundError):
+        lab.load()
+
+
+def test_if_only_its_data_file_is_gone_the_table_opens_and_the_report_fails(lab):
+    do(lab, "lineage", A)
+    lab.writer("lineage", "late", at=(DATA, lambda: clean(lab, "unreferenced"))).perform(B)
+    found = lab.inspect()
+    assert list(found.damage()) == [found.current]
+    with pytest.raises(FileNotFoundError):
+        lab.load().scan().to_arrow()
+
+
+@pytest.mark.parametrize("point", [DATA, METADATA])
+def test_a_fence_makes_the_late_writer_plan_again(lab, point):
+    do(lab, "lineage", A)
+    late = lab.writer("lineage", "late", at=(point, lambda: clean(lab, "fenced")))
+    late.perform(B)
+    assert lab.ids() == ["a", "b"]
+    assert not lab.inspect().damage()
+
+
+def test_a_fence_has_to_be_a_snapshot(lab, monkeypatch):
+    """A change of a property is a commit as well, and nobody who appends compares it."""
+
+    def build(cleaner: Cleaner) -> None:
+        with cleaner._load().transaction() as transaction:
+            transaction.set_properties({"failure-lab.fence": "true"})
+
+    monkeypatch.setattr(Cleaner, "_build_fence", build)
+    do(lab, "lineage", A)
+    # The catalog refuses it only if the version was replaced after the library had looked at it.
+    lab.writer("lineage", "late", at=(DATA, lambda: clean(lab, "fenced"))).perform(B)
+    assert lab.inspect().damage()
+
+
+def test_a_fence_does_not_hold_a_library_that_repeats_commits(tmp_path, monkeypatch):
+    lab = Lab(tmp_path, {TableProperties.COMMIT_MIN_RETRY_WAIT_MS: "1"})
+    do(lab, "lineage", A)
+    with pytest.raises(Deferred, match="repeat a refused commit"):
+        clean(lab, "fenced")
+
+    # Without that check:
+    load = lab.load
+
+    class Claims:
+        """Says that the library does not repeat commits, though it does."""
+
+        def __init__(self, table) -> None:
+            self._table = table
+            self.properties = {**table.properties, **NO_RETRY}
+
+        def __getattr__(self, name):
+            return getattr(self._table, name)
+
+    def blind_clean() -> None:
+        lab.load = lambda: Claims(load())
+        clean(lab, "fenced")
+        lab.load = load
+
+    lab.writer("operation-id", "late", at=(DATA, blind_clean)).perform(B)
+    assert lab.inspect().damage()
+
+
+def test_the_files_have_to_be_listed_before_the_fence_is_built(lab):
+    """Whoever begins after the fence is not held by it, so its files must not be on the list."""
+    do(lab, "lineage", A)
+    clean(lab, "fenced")
+
+    def list_and_delete_only_now() -> None:
+        table, warehouse = lab.load(), catalogs.warehouse(lab.directory)
+        needed = references(table)
+        remove(warehouse, "test", [p for n, p in stored(table).items() if n not in needed])
+
+    lab.writer("lineage", "new", at=(DATA, list_and_delete_only_now)).perform(B)
+    assert lab.inspect().damage()
+
+
+def test_after_going_back_behind_the_fence_the_old_attempt_is_still_refused(lab):
+    """Another hypothesis that was wrong, for the same reason: the numbers do not go back."""
+    good = do(lab, "lineage", A)
+
+    def clean_and_go_back() -> None:
+        clean(lab, "fenced")
+        recovery.plain_rollback(lab.load(), good)
+
+    with pytest.raises(ValueError, match="older than last sequence number"):
+        lab.writer("lineage", "late", at=(DATA, clean_and_go_back)).perform(B)
+    assert lab.ids() == ["a"]
+    assert not lab.inspect().damage()
+
+
+def test_somebody_who_is_registered_postpones_the_cleaning(lab):
+    do(lab, "lineage", A)
+    registry = Registry(lab.catalog())
+    registry.create()
+    registry.enter("report", "reader", "a long query")
+    for strategy in ("leases", "fenced"):
+        with pytest.raises(Deferred, match="a long query"):
+            clean(lab, strategy)
+    registry.enter("report", "writer", "op-9")
+    with pytest.raises(Deferred, match="op-9"):
+        clean(lab, "leases")
+    clean(lab, "fenced")  # a writer is held by the fence, whatever the registry says
+    registry.leave("report")
+    clean(lab, "leases")
+    assert registry.active() == []
+
+
+def test_a_dry_run_changes_nothing_and_announces_what_the_real_one_does(lab):
+    do(lab, "lineage", A, change("op-2", "reprice", "a", 5), C)
+    recovery.plain_expiry(lab.load(), recovery.all_but_current(lab.load()))
+    before = stored(lab.load())
+    assert clean(lab, "unreferenced", dry_run=True) == []
+    assert stored(lab.load()) == before
+    plan = json.loads((lab.directory / "inventory.json").read_text())
+    assert {entry["file"] for entry in plan} == set(before)
+    for entry in plan:
+        assert (entry["decision"] == "keep") == bool(entry["needed_by"])
+        assert len(entry["sha256"]) == 64
+    announced = sorted(entry["file"] for entry in plan if entry["decision"] == "delete")
+    assert clean(lab, "unreferenced") == announced != []
+    assert lab.ids() == ["a", "c"]
+
+
+def test_a_cleaning_that_stops_after_the_first_file_can_be_done_again(lab):
+    do(lab, "lineage", A, change("op-2", "reprice", "a", 5), C)
+    recovery.plain_expiry(lab.load(), recovery.all_but_current(lab.load()))
+
+    def stop() -> None:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        clean(lab, "unreferenced", at=(maintenance.DELETING, stop))
+    assert not lab.inspect().damage()
+    assert clean(lab, "unreferenced")
+    assert not lab.inspect().damage()
+    assert clean(lab, "unreferenced") == []
+
+
+def test_nothing_is_deleted_outside_of_a_warehouse_that_is_marked_for_it(lab, tmp_path_factory):
+    do(lab, "lineage", A)
+    warehouse = catalogs.warehouse(lab.directory)
+    file = next(iter(stored(lab.load()).values()))
+    with pytest.raises(NotDisposable, match="not marked"):  # like those of earlier experiments
+        remove(warehouse, "test", [file])
+    make_disposable(warehouse, "test")
+    with pytest.raises(NotDisposable, match="not marked"):
+        remove(warehouse, "another-run", [file])
+
+    elsewhere = tmp_path_factory.mktemp("elsewhere") / "data"
+    elsewhere.mkdir()
+    precious = elsewhere / "precious.parquet"
+    precious.write_text("precious")
+    link = file.parent.parent / "data" / "link.parquet"
+    link.parent.mkdir(exist_ok=True)
+    link.symlink_to(precious)
+    unknown = file.parent.parent / "data" / "notes.txt"
+    unknown.write_text("notes")
+    for bad in (precious, link, unknown, Path(warehouse[7:]) / maintenance.MARKER):
+        with pytest.raises(NotDisposable, match="not a file of a table"):
+            remove(warehouse, "test", [file, bad])
+        assert file.exists()  # one that is wrong stops all
+        assert bad.exists()
