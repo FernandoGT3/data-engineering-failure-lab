@@ -76,8 +76,9 @@ services:
       CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: 1
       CONNECT_OFFSET_STORAGE_PARTITIONS: 1
       CONNECT_STATUS_STORAGE_PARTITIONS: 1
-      # The default is one minute. With an hour, the position in the source is saved only when a
-      # connector is stopped, so what a crash of Connect repeats does not depend on the clock (F08).
+      # The default is one minute. An experiment is over long before an hour, so here the position in
+      # the source is saved when the lab stops a connector, and what a crash of Connect repeats does
+      # not depend on the clock (F08). This is a choice for this lab, and not how Connect behaves.
       CONNECT_OFFSET_FLUSH_INTERVAL_MS: 3600000
       # Without it, every start searches all classes for plugins. That took 26 to 84 seconds instead
       # of 4 on a busy machine, and several experiments kill and start Kafka Connect.

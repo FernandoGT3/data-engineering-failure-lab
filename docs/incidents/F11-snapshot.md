@@ -42,8 +42,9 @@ so that other sessions certainly commit while it is read.
 | `snapshot-interrupted` | `SIGKILL` to Kafka Connect with some of the rows in Kafka. Rows are deleted and changed. It starts again, and takes a second snapshot while a transaction is open |
 | `snapshot-repeated` | The same, but after the first snapshot had ended and changes had followed |
 
-Kafka Connect saves its positions only when a connector stops, as in [F08](F08-cdc-replay.md#injection). With the usual
-minute, `snapshot-repeated` needs a crash within that minute.
+The lab makes Kafka Connect save its positions so rarely that, in these runs, it only happened when a connector was
+stopped, as in [F08](F08-cdc-replay.md#injection). With the default of a minute, `snapshot-repeated` would need a crash
+before the first saving. How likely that is depends on the installation.
 
 ## Strategies
 

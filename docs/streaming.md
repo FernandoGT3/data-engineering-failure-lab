@@ -145,8 +145,8 @@ A stream has no end, and "nothing arrived for a while" does not show that nothin
 
 1. After its last transaction, the application writes to a table that nothing else uses: the fence.
 2. The record of the fence must arrive in Kafka.
-3. The connector is stopped. It then saves its position, which Kafka Connect does only for records that Kafka has
-   confirmed. That position must have reached the fence.
+3. The connector is stopped, and in this setup it saves its position then. The lab does not rely on that: it asks Kafka
+   Connect for the saved position, which must have reached the fence.
 4. Nobody writes to the topics any more. Their end offsets are the target of every consumer.
 5. Every change of the workload must be in the log. Otherwise the capture is refused.
 
@@ -372,8 +372,10 @@ their health checks, and remove them at the end. The other jobs have neither the
 - The consumer takes its partitions itself instead of joining the group, so that a restart does not wait for a session
   to expire. What a group does in that time is F13.
 - Automatic offset commits, the default of many clients, were not tested. Their damage depends on timing.
-- Kafka Connect is told to save its positions every hour. Its default is every minute. How much is sent again in F08, F10
-  and F11 follows from this setting, and is not how Kafka Connect or Debezium behave in general.
+- Kafka Connect is told to save its positions every hour (`offset.flush.interval.ms`). [Its default is every
+  minute](https://kafka.apache.org/41/generated/connect_config.html). How much is sent again in F08, F10 and F11 follows
+  from this setting, from the version, and from the moment of the crash. It is not how Kafka Connect or Debezium behave in
+  general, and with `exactly.once.source.support`, which was not tested, records and positions are written together.
 - Two transactions overlap at most, and the source is one session at a time otherwise. Commits at almost the same time,
   whose order PostgreSQL does not promise to readers, were not tested.
 - A few hundred records per capture. Nothing here says anything about throughput, or about transactions and snapshots

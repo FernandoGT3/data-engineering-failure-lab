@@ -42,9 +42,12 @@ partition, with the same Kafka request as `kafka-consumer-groups.sh --reset-offs
 the second third, when Kafka has all records, Kafka Connect gets `SIGKILL`. It starts again from the saved position, and
 Debezium reads that part of the PostgreSQL log a second time. The last third follows.
 
-Kafka Connect saves positions once a minute by default. **The lab sets this to an hour**, so that it only happens when a
-connector stops, and the crash always falls between a delivery and its saving. That such a gap exists is a property of
-Kafka Connect. How much falls into it is a setting of this experiment, and says nothing about other installations.
+Kafka Connect tries to save positions [once a minute by default](https://kafka.apache.org/41/generated/connect_config.html).
+**The lab sets this to an hour**, which no experiment reaches. So in this lab, positions were saved when a connector was
+stopped, and the crash always falls between a delivery and its saving. Such a gap can exist wherever records and positions
+are written separately, which is the default. With `exactly.once.source.support`, Kafka Connect writes both in one transaction.
+That mode was not tested. How much falls into the gap is a setting of this experiment, and says nothing about other
+installations.
 
 ## Strategies
 
