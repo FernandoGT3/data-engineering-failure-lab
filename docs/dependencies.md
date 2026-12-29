@@ -10,12 +10,15 @@ Dependencies are not part of this repository. `uv` downloads them from PyPI, and
 | DuckDB | Storage and queries | MIT |
 | Dagster, Dagster webserver (optional) | Orchestration | Apache-2.0 |
 | confluent-kafka (optional) | [Streaming lab](streaming.md): Kafka client | Apache-2.0 |
-| psycopg, with its binary package (optional) | Streaming lab: PostgreSQL client | LGPL-3.0 |
+| psycopg, with its binary package (optional) | Streaming and lakehouse labs: PostgreSQL client | LGPL-3.0 |
+| PyIceberg (optional) | [Lakehouse lab](lakehouse.md): Iceberg tables | Apache-2.0 |
+| PyArrow (optional) | Lakehouse lab: Parquet files | Apache-2.0 |
+| SQLAlchemy (optional) | Lakehouse lab: the catalog of PyIceberg | MIT |
 | pytest, pytest-xdist, Ruff (development) | Tests and style | MIT |
 | opentelemetry-proto (development) | Checks the format of traces | Apache-2.0 |
 
-`uv.lock` also pins what these need: 120 packages in total. Their metadata was reviewed for version 0.1.0, and again when the
-streaming lab was added:
+`uv.lock` also pins what these need: 129 packages in total. Their metadata was reviewed for version 0.1.0, and again when the
+streaming and the lakehouse lab were added:
 
 - Almost all are under MIT, BSD, Apache-2.0 or PSF licenses.
 - `certifi`, `pathspec` and parts of `tqdm` are under MPL-2.0. It applies to changed copies of their files, and
