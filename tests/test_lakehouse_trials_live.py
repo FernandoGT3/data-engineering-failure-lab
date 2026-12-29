@@ -2,8 +2,10 @@
 
 import json
 import os
+import signal
 from datetime import datetime
 from pathlib import Path
+from threading import Timer
 
 import pytest
 
@@ -11,13 +13,21 @@ if not os.environ.get("FAILURE_LAB_LAKEHOUSE"):
     pytest.skip("needs FAILURE_LAB_LAKEHOUSE=1 and PostgreSQL", allow_module_level=True)
 
 from failure_lab.journal import read_journal
-from failure_lab.lakehouse import catalogs
+from failure_lab.lakehouse import catalogs, contention_experiment
 from failure_lab.lakehouse.campaign import FAMILIES, again_with_bounded, families_for, run_trials
 from failure_lab.lakehouse.cleaning import CLEANERS, WINDOW
 from failure_lab.lakehouse.contention import Limits
-from failure_lab.lakehouse.contention_experiment import MUST_BE_EMPTY, PATIENCE, RACERS, race
+from failure_lab.lakehouse.contention_experiment import (
+    MUST_BE_EMPTY,
+    PATIENCE,
+    RACERS,
+    race,
+    troubled,
+)
+from failure_lab.lakehouse.experiment import new_directory
 from failure_lab.lakehouse.maintenance import MARKER
 from failure_lab.lakehouse.scenarios import CASES, Options
+from failure_lab.lakehouse.stage import Stage
 from failure_lab.lakehouse.trials import cells
 
 # One worker for each family and catalog, because it runs them once, and several tests look at them.
@@ -150,6 +160,27 @@ def test_who_gives_up_does_so_in_time_and_who_does_not_waits_for_ever(kind, eval
         # An unknown result is never called a rejection.
         steps = {x["step"] for x in result["said"]}
         assert not ("rejected" in steps and result["outcome"] != "rejected")
+
+
+def test_a_slow_start_of_a_process_is_not_taken_for_waiting(tmp_path, monkeypatch):
+    """It was, on a hot machine: nine seconds to start, and five were left for the operation."""
+    patience = 4.0
+    start = Stage.start
+
+    def slowly(stage, name, *args, **options):
+        process = start(stage, name, *args, **options)
+        if name == "writer":
+            process._process.send_signal(signal.SIGSTOP)
+            Timer(patience + 1, process.go_on).start()
+        return process
+
+    monkeypatch.setattr(contention_experiment, "PATIENCE", patience)
+    monkeypatch.setattr(Stage, "start", slowly)
+    options = Options(seed=1, orders=10)
+    root = new_directory(tmp_path, "postgres", options)
+    [result] = troubled("hung-neighbour", "bounded", options, "postgres", root)
+    assert result["outcome"] == "right"
+    assert result["seconds_in_trouble"] < patience
 
 
 @pytest.mark.parametrize("kind", catalogs.KINDS)

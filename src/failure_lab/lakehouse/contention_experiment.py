@@ -29,12 +29,12 @@ from failure_lab.lakehouse.scenarios import (
     VARIANTS,
     Options,
 )
-from failure_lab.lakehouse.stage import Process, Stage
+from failure_lab.lakehouse.stage import Stage, wait_until
 from failure_lab.lakehouse.tables import digest
 from failure_lab.lakehouse.workload import Action, Operation, one_after_the_other
 from failure_lab.lakehouse.writer import EXIT_REJECTED, EXIT_UNDECIDED, table_properties
 
-PATIENCE = 14.0  # seconds after which a writer that waits is called stuck. Longer than any limit
+PATIENCE = 14.0  # seconds for an operation until its writer is called stuck. Longer than any limit
 OUTAGE = 2.0
 TROUBLED = 5  # operations are done before the one that meets the trouble
 
@@ -54,7 +54,14 @@ def troubled(name: str, strategy: str, options: Options, kind: str, root: Path) 
         return {"operation": troubled_one, "point": point, "how": "freeze"}
 
     proxy = LosesTheReply(catalogs.PORT)
-    neighbour, lock, began = None, None, time.monotonic()
+    neighbour, lock = None, None
+
+    def noted(*steps: str) -> bool:
+        return any(
+            (x["writer"], x["operation"]) == ("writer", troubled_one) and x["step"] in steps
+            for x in read_journal(stage.journal)
+        )
+
     if name in ("reply-lost", "reply-lost-for-long", "catalog-away"):
         writer = stage.start("writer", operations, freeze(METADATA), proxy.port)
         writer.wait_until_frozen()
@@ -80,10 +87,17 @@ def troubled(name: str, strategy: str, options: Options, kind: str, root: Path) 
                 {"name": stage.name},
             )
         writer = stage.start("writer", operations)
+        # On a slow machine, the start of a process alone can take longer than any limit.
+        wait_until("the writer is in trouble", lambda: noted("begins") or not writer.running)
         began = time.monotonic()
 
-    code = _wait(writer)
+    def over() -> bool:
+        return not writer.running or noted("done", "rejected", "undecided")
+
+    while not over() and time.monotonic() < began + PATIENCE:
+        time.sleep(0.02)
     seconds = round(time.monotonic() - began, 2)
+    code = stage.finish(writer) if over() else None
     proxy.close()
     if name.startswith("reply-lost"):
         stage.check("the catalog had not committed", proxy.confirmed)
@@ -132,14 +146,6 @@ def troubled(name: str, strategy: str, options: Options, kind: str, root: Path) 
         )
         | {"evidence": stage}
     ]
-
-
-def _wait(process: Process) -> int | None:
-    """None if it does not end by itself."""
-    until = time.monotonic() + PATIENCE
-    while process.running and time.monotonic() < until:
-        time.sleep(0.02)
-    return None if process.running else process.finish()
 
 
 # --- races ----------------------------------------------------------------------------------------
