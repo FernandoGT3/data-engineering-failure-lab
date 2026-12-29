@@ -16,6 +16,7 @@ from failure_lab.lakehouse import catalogs
 from failure_lab.lakehouse.connection import LosesTheReply
 from failure_lab.lakehouse.inspection import FILE_KINDS, Inspection, revenue
 from failure_lab.lakehouse.memory import OPERATION_ID
+from failure_lab.lakehouse.precedence import known_precedence
 from failure_lab.lakehouse.reference import Outcome, outcome, serial_outcomes
 from failure_lab.lakehouse.scenarios import (
     CASES,
@@ -26,6 +27,7 @@ from failure_lab.lakehouse.scenarios import (
     PLANNED,
     STRATEGIES,
     SWAPPING,
+    VARIANTS,
     Options,
 )
 from failure_lab.lakehouse.stage import KILLED, ExperimentError, Process, Stage, wait_until
@@ -59,7 +61,7 @@ class Run(Stage):
 
     def __init__(self, case: str, strategy: str, options: Options, kind: str, root: Path) -> None:
         self.case_name, self.case = case, CASES[case]
-        self.strategy = STRATEGIES[strategy]
+        self.strategy = (STRATEGIES | VARIANTS)[strategy]
         self.options = options
         properties = table_properties(self.strategy)
         super().__init__(f"{case}--{strategy}", strategy, kind, root, properties)
@@ -107,7 +109,9 @@ def _single(run: Run) -> tuple[list[Operation], list[Operation]]:
         code = run.finish(writer)
         proxy.close()
         run.check("the catalog had not committed", proxy.confirmed)
-        run.check(f"the writer ended with {code}, not with an error", code == 1)
+        # ``bounded`` finds out by itself what became of its commit, and goes on.
+        wanted = 0 if run.strategy.limits else 1
+        run.check(f"the writer ended with {code}, not with {wanted}", code == wanted)
         run.check_stop(_before(run, operations), run.look("reply lost"), COMMITTED)
     else:
         code = run.finish(run.start("writer", operations, {**strike, "how": "kill"}))
@@ -152,7 +156,8 @@ def _two(run: Run) -> tuple[list[Operation], list[Operation]]:
         first = run.start("first", met.first)
         if run.case.ending == "killed":
             _wait_for_the_lock(run)
-            run.check("the first writer did not wait", first.running)
+            # With timeouts, PostgreSQL has ended the transaction of the second one by now.
+            run.check("the first writer did not wait", first.running or run.strategy.limits)
             run.look("first waits")
             second.kill()
             run.check("the second writer was not killed", run.finish(second) == KILLED)
@@ -225,6 +230,10 @@ def _judge(run: Run, before: list[Operation], concurrent: list[Operation]) -> di
     # The same table is not enough. If a writer says that it paid an order, then the order in which
     # the table makes sense must be one in which it did.
     honest = [o for o in matching if not concurrent or _tells(o, reported)]
+    precedence = known_precedence(lines)
+    timely = serial_outcomes(before, done, of_one_writer, precedence) if concurrent else possible
+    in_time = any(_tells(o, reported) and digest(o.state) == digest(state) for o in timely)
+    run.check("only an order that contradicts the clock explains the table", in_time or not honest)
     nearest = min(possible, key=lambda o: len(compare_states(o.state, state, RELATIONS)))
     truth = (honest or matching or [nearest])[0]
     divergences = compare_states(truth.state, state, RELATIONS)
@@ -266,6 +275,7 @@ def _judge(run: Run, before: list[Operation], concurrent: list[Operation]) -> di
             and kept
             and result == run.case.documented(run.strategy_name),
         },
+        "precedence": sorted(precedence),
         "conflicts": _conflicts(lines),
         "rows": {"expected": len(truth.state["orders"]), "observed": len(state["orders"])},
         "orders_there_twice": sorted(key for key, n in keys.items() if n > 1),
@@ -340,6 +350,15 @@ def run_cells(
     cells: Iterable[Cell], options: Options, kind: str, root: Path, jobs: int = 4
 ) -> list[dict]:
     catalogs.ensure(kind)
+    directory = new_directory(root, kind, options)
+    with ThreadPoolExecutor(jobs) as pool:
+        return list(
+            pool.map(lambda cell: _run(cell, options, kind, directory), cells_for(kind, cells))
+        )
+
+
+def new_directory(root: Path, kind: str, options: Options) -> Path:
+    """For one evaluation, with what is needed to repeat it."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     directory = root / f"{stamp}-{kind}-{secrets.token_hex(4)}"
     directory.mkdir(parents=True)
@@ -351,7 +370,4 @@ def run_cells(
         "packages": {name: version(name) for name in names},
     }
     (directory / "experiment.json").write_text(json.dumps(about, indent=2) + "\n")
-    with ThreadPoolExecutor(jobs) as pool:
-        return list(
-            pool.map(lambda cell: _run(cell, options, kind, directory), cells_for(kind, cells))
-        )
+    return directory

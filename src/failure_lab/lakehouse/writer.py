@@ -140,8 +140,11 @@ def classify(error: Exception, committing: bool) -> str:
 
 
 class Writer:
-    def __init__(self, load, strategy: Strategy, marks: Marks, observer: Observer) -> None:
+    def __init__(
+        self, load, strategy: Strategy, marks: Marks, observer: Observer, luck: str = ""
+    ) -> None:
         self._load, self._strategy = load, strategy
+        self._random = random.Random(luck)  # for the pauses. The same luck, the same pauses
         self._marks, self._observer = marks, observer
         self._committing = False
         # The version of the table that readers saw after a commit of ours had an unknown outcome.
@@ -193,7 +196,7 @@ class Writer:
 
     def _within(self, limits: Limits, operation: Operation) -> None:
         """The same with an end, and with pauses. Never says more than it knows."""
-        began, attempt, self._doubt = time.monotonic(), 0, None
+        began, attempt, counted, self._doubt = time.monotonic(), 0, 0, None
         while True:
             attempt, self._committing = attempt + 1, False
             try:
@@ -212,9 +215,10 @@ class Writer:
                     raise Rejected(reason) from error
             # A random part of a pause that doubles, so that those who met do not meet again.
             longest = min(limits.longest_pause, limits.first_pause * 2 ** (attempt - 1))
-            pause = random.uniform(0, longest)
+            pause = self._random.uniform(0, longest)
+            counted += limits.outages_count or kind == "refused"
             self._observer.note("failed", kind=kind, reason=reason, attempt=attempt, pause=pause)
-            if attempt >= limits.attempts or time.monotonic() - began + pause > limits.seconds:
+            if counted >= limits.attempts or time.monotonic() - began + pause > limits.seconds:
                 return self._give_up(operation, attempt, reason)
             time.sleep(pause)
 
@@ -365,7 +369,11 @@ def main(path: str) -> int:
     if not wanted.items() <= catalog.load_table(IDENTIFIER).properties.items():
         raise SystemExit(f"{config['strategy']} is only right for a table with {wanted}")
     writer = Writer(
-        lambda: catalog.load_table(IDENTIFIER), strategy, Marks(Path(config["marks"])), observer
+        lambda: catalog.load_table(IDENTIFIER),
+        strategy,
+        Marks(Path(config["marks"])),
+        observer,
+        f"{config.get('luck')} {config['writer']} {config['attempt']}",
     )
     registry = Registry(catalog) if config.get("register") else None
     me = f"{config['writer']}-{config['attempt']}"

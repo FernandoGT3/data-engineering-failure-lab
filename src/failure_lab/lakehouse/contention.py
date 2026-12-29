@@ -27,6 +27,8 @@ class Limits:
     statement_timeout_ms: int = 3000
     idle_timeout_ms: int = 1000  # after which PostgreSQL ends a transaction of ours that hangs
     connect_timeout: int = 2
+    # Whether an attempt that did not reach the catalog counts as well. See PATIENT.
+    outages_count: bool = True
 
 
 # A result is right, rejected (said that it did not take place, and it did not), unknown (did not
@@ -57,3 +59,20 @@ GUESSES = {
     "library-writes-least": "operation-id leaves the fewest data files behind, because PyIceberg "
     "uses them again, and rejects more operations than bounded",
 }
+
+# --- found out since then -------------------------------------------------------------------------
+#
+# Eight attempts were meant for conflicts, and are over in little more than a second. An outage of
+# two seconds outlives them. ``bounded`` says correctly that it does not know, but it is too early.
+TROUBLES["catalog-away"].refuted["bounded"] = "unknown"
+# So there is a third strategy, stated after that result and before its own first run: ``patient``
+# only counts refusals. What does not reach the catalog is only limited by the time.
+PATIENT = {
+    "reply-lost": "right",
+    "reply-lost-for-long": "unknown",
+    "catalog-away": "right",
+    "hung-neighbour": "right",
+    "foreign-lock": "rejected",
+}
+for _name, _outcome in PATIENT.items():
+    TROUBLES[_name].expected["patient"] = _outcome

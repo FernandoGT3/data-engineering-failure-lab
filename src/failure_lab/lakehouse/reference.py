@@ -5,7 +5,7 @@ No writer imports this module, and the rules of the business are written down a 
 ``writer.py``, so that a mistake there is not repeated here.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from itertools import permutations
@@ -74,16 +74,23 @@ def expected_state(operations: Iterable[Operation]) -> State:
 
 
 def serial_outcomes(
-    before: Sequence[Operation], concurrent: Sequence[Operation], in_order: Sequence[str] = ()
+    before: Sequence[Operation],
+    concurrent: Sequence[Operation],
+    in_order: Sequence[str] = (),
+    precedence: Collection[tuple[str, str]] = (),
 ) -> list[Outcome]:
     """What may come out when operations meet: whatever some order of them, one by one, gives.
 
     Anything else means that one of them did not see, or destroyed, the work of another. Those of
-    ``in_order`` come from one writer, which does them one after the other.
+    ``in_order`` come from one writer, which does them one after the other. ``precedence`` has pairs
+    of which the first was over before the second began. An order has to respect that as well, or it
+    explains the table with something that did not happen.
     """
     found = []
     for order in permutations(concurrent):
         known = [operation.id for operation in order if operation.id in in_order]
-        if known == [i for i in in_order if i in known]:
+        place = {operation.id: n for n, operation in enumerate(order)}
+        timely = all(place[a] < place[b] for a, b in precedence if a in place and b in place)
+        if timely and known == [i for i in in_order if i in known]:
             found.append(outcome([*before, *order]))
     return found

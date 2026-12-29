@@ -48,6 +48,7 @@ class Observer:
 
     def begin(self, operation: str) -> None:
         self._operation, self._first_of = operation, set()
+        self.note("begins")
 
     def note(self, step: str, **details) -> None:
         if self._journal:

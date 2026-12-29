@@ -96,8 +96,14 @@ VARIANTS = {
         _CONDITIONAL,
         description="Like conditional, with limits, pauses and timeouts",
         limits=Limits(),
-    )
+    ),
+    "patient": replace(
+        _CONDITIONAL,
+        description="Like bounded, but an outage does not use up the attempts",
+        limits=Limits(outages_count=False),
+    ),
 }
+BOUNDED = "bounded"
 RECOVERY = (
     "mark-first",
     "mark-after",
@@ -135,6 +141,8 @@ class Case:
     ending: str = "continues"  # or "killed", or "replaced": another process takes over its work
 
     def expected(self, strategy: str) -> str:
+        if strategy == BOUNDED:
+            return "right"  # stated in contention.py, for all cases
         if strategy in self.rejected:
             return "rejected"
         return "right" if strategy in self.right else "wrong"
