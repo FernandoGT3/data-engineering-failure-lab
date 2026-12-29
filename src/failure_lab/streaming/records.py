@@ -4,6 +4,8 @@ import json
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from failure_lab.streaming.workload import KEYS
+
 Partition = tuple[str, int]  # topic and number
 
 
@@ -44,3 +46,12 @@ def decode(message) -> Record:
 def to_date(days: int) -> date:
     """Debezium sends a ``date`` as days since 1970."""
     return date(1970, 1, 1) + timedelta(days=days)
+
+
+def change_identity(record: Record) -> tuple | None:
+    """The identity given by the application, for the laboratory only. A tombstone has none."""
+    if record.value is None:
+        return None
+    row = record.value["after"] or record.value["before"]
+    key = (row[column] for column in KEYS[record.table])
+    return (record.table, *key, record.value["op"] == "d", row["version"])

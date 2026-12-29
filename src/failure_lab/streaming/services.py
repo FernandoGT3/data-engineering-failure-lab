@@ -44,17 +44,18 @@ def _password() -> str:
     return PASSWORD_FILE.read_text()
 
 
-def compose(*arguments: str, capture: bool = False) -> str:
+def compose(*arguments: str, capture: bool = False, quiet: bool = False) -> str:
     # The file goes through standard input, because Docker from a snap cannot read every directory.
     done = subprocess.run(
         ["docker", "compose", "--project-name", PROJECT, "--file", "-", *arguments],
         input=COMPOSE_FILE.read_text(),
         env={**os.environ, "STREAMING_PASSWORD": _password()},
         stdout=subprocess.PIPE if capture else None,
+        stderr=subprocess.PIPE if quiet else None,
         text=True,
     )
     if done.returncode:
-        raise ServicesError(f"docker compose {arguments[0]} failed")
+        raise ServicesError(f"docker compose {arguments[0]} failed. {done.stderr or ''}".strip())
     return done.stdout or ""
 
 
@@ -139,8 +140,8 @@ def wait_until[T](what: str, condition: Callable[[], T], seconds: float = 90) ->
 
 def kill_connect() -> None:
     """The process of Kafka Connect gets SIGKILL, with everything it had not saved yet."""
-    compose("kill", "--signal", "SIGKILL", "connect")
+    compose("kill", "--signal", "SIGKILL", "connect", quiet=True)
 
 
 def start_connect() -> None:
-    compose("start", "connect")
+    compose("start", "connect", quiet=True)

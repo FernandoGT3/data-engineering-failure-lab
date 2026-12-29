@@ -1,0 +1,283 @@
+"""The parts of the streaming lab that need neither Docker nor the ``streaming`` extra.
+
+``fixtures/cdc_log.jsonl`` is a real log. Debezium wrote it while Kafka Connect was killed in the
+middle, so part of it is there twice. These tests decide what a sink does with those records. They
+do not show how Kafka or Debezium behave; ``test_streaming_live.py`` does.
+"""
+
+import json
+import re
+import subprocess
+import sys
+from collections import Counter
+from datetime import date
+from itertools import pairwise
+from pathlib import Path
+
+import pytest
+import yaml
+
+from failure_lab.cli import main
+from failure_lab.paths import FIXTURES_DIR, REPO_ROOT
+from failure_lab.streaming.identities import study
+from failure_lab.streaming.records import Record, change_identity, decode
+from failure_lab.streaming.reference import RELATIONS, digest, expected_state
+from failure_lab.streaming.scenarios import CASES, STRATEGIES, start_positions
+from failure_lab.streaming.sink import Sink, failed_checks
+from failure_lab.streaming.workload import UPDATES, Change, plan_transactions
+from failure_lab.validation import compare_states
+
+SEED, ORDERS = 147, 6  # of the recorded log
+
+
+@pytest.fixture(scope="module")
+def log() -> list[Record]:
+    lines = (FIXTURES_DIR / "cdc_log.jsonl").read_text().splitlines()
+    return [Record(**json.loads(line)) for line in lines]
+
+
+@pytest.fixture(scope="module")
+def once(log) -> list[Record]:
+    """The same log without the copies."""
+    seen = set()
+    return [
+        r
+        for r in log
+        if r.value is None or not (change_identity(r) in seen or seen.add(change_identity(r)))
+    ]
+
+
+@pytest.fixture(scope="module")
+def truth() -> dict:
+    planned = plan_transactions(SEED, ORDERS)
+    return expected_state(change for transaction in planned for change in transaction.changes)
+
+
+@pytest.fixture
+def written(tmp_path):
+    """The state after writing groups of records, one transaction each."""
+
+    def write(strategy: str, *groups: list[Record]) -> dict:
+        sink = Sink(tmp_path / "sink.duckdb", STRATEGIES[strategy])
+        for group in groups:
+            sink.begin()
+            sink.write(group)
+            sink.commit()
+        state = sink.state()
+        sink.close()
+        return state
+
+    return write
+
+
+def in_groups(records: list[Record], size: int = 7) -> list[list[Record]]:
+    return [records[n : n + size] for n in range(0, len(records), size)]
+
+
+@pytest.mark.parametrize("seed", [1, 7, 42, 99])
+def test_the_workload_is_reproducible_and_says_which_change_is_which(seed):
+    planned = plan_transactions(seed, 20)
+    assert planned == plan_transactions(seed, 20)
+    changes = [change for transaction in planned for change in transaction.changes]
+    assert len({change.identity for change in changes}) == len(changes)
+    kinds = {transaction.kind for transaction in planned}
+    assert kinds >= {*UPDATES, "place", "paid", "cancelled", "repeated", "erase"}
+
+
+@pytest.mark.parametrize("seed", [1, 7, 42, 99])
+def test_overlapping_transactions_never_wait_for_each_other(seed):
+    planned = plan_transactions(seed, 20)
+    pairs = [(a, b) for a, b in pairwise(planned) if a.commits_after_next]
+    assert pairs
+    for first, second in pairs:
+        assert not second.commits_after_next
+        entities = [{change.row["order_id"] for change in t.changes} for t in (first, second)]
+        assert entities[0].isdisjoint(entities[1])
+
+
+def test_the_reference_agrees_with_an_example_worked_out_by_hand():
+    def order(status, amount, version, order_id="a"):
+        return {
+            "order_id": order_id,
+            "status": status,
+            "amount_cents": amount,
+            "order_date": date(2025, 1, 2),
+            "version": version,
+        }
+
+    item = {"order_id": "a", "line": 1, "sku": "x", "quantity": 2, "unit_price_cents": 50}
+    placed, paid = order("placed", 100, 1), order("paid", 100, 2)
+    other = order("paid", 70, 1, "b")
+    state = expected_state(
+        [
+            Change("orders", "c", None, placed),
+            Change("order_items", "c", None, {**item, "version": 1}),
+            Change("orders", "u", placed, paid),
+            Change("orders", "c", None, other),
+            Change("orders", "d", other, None),
+        ]
+    )
+    assert state == {
+        "orders": [("a", "paid", 100, date(2025, 1, 2), 2)],
+        "order_items": [("a", 1, "x", 2, 50, 1)],
+        "order_changes": [
+            ("a", 1, "c", "placed", 100),
+            ("a", 2, "u", "paid", 100),
+            ("b", 1, "c", "paid", 70),
+            ("b", 1, "d", "paid", 70),
+        ],
+        "daily_revenue": [(date(2025, 1, 2), 1, 100)],
+    }
+
+
+def test_the_digest_sees_repeated_rows_but_not_their_order(truth):
+    assert digest({name: rows[::-1] for name, rows in truth.items()}) == digest(truth)
+    twice = {**truth, "order_changes": [*truth["order_changes"], truth["order_changes"][0]]}
+    assert digest(twice) != digest(truth)
+
+
+def test_a_tombstone_is_a_record_although_its_message_is_falsy():
+    class Tombstone:  # like a message of confluent-kafka, whose length is that of its value
+        __len__ = lambda self: 0  # noqa: E731
+        topic = lambda self: "lab.public.orders"  # noqa: E731
+        partition = lambda self: 1  # noqa: E731
+        offset = lambda self: 5  # noqa: E731
+        key = lambda self: b'{"order_id": "a"}'  # noqa: E731
+        value = lambda self: None  # noqa: E731
+
+    assert not Tombstone()
+    assert decode(Tombstone()) == Record("lab.public.orders", 1, 5, {"order_id": "a"}, None)
+
+
+@pytest.mark.parametrize("strategy", STRATEGIES)
+def test_every_strategy_is_right_when_each_change_arrives_once(strategy, once, truth, written):
+    assert compare_states(truth, written(strategy, *in_groups(once)), RELATIONS) == []
+
+
+@pytest.mark.parametrize("strategy", STRATEGIES)
+def test_only_the_source_identity_recognizes_a_change_at_a_new_offset(
+    strategy, log, truth, written
+):
+    divergences = compare_states(truth, written(strategy, *in_groups(log)), RELATIONS)
+    assert (not divergences) == (strategy in CASES["reemission"].correct)
+    # The state by key is right even so. What accumulates is not.
+    assert {d.relation for d in divergences} <= {"order_changes", "daily_revenue"}
+
+
+@pytest.mark.parametrize("size", [1, 7, 1000])
+def test_the_resilient_result_does_not_depend_on_the_size_of_the_groups(size, log, truth, written):
+    assert digest(written("resilient", *in_groups(log, size))) == digest(truth)
+
+
+@pytest.mark.parametrize("strategy", STRATEGIES)
+def test_records_that_are_read_again(strategy, once, truth, written):
+    """The same records, at the same offsets, after everything was written."""
+    state = written(strategy, *in_groups(once), *in_groups(once[len(once) // 2 :]))
+    assert (digest(state) == digest(truth)) == (strategy in CASES["rewind"].correct)
+
+
+@pytest.mark.parametrize("strategy", ["checkpoint", "resilient"])
+def test_effects_and_position_are_lost_or_kept_together(strategy, once, tmp_path):
+    path, groups = tmp_path / "sink.duckdb", in_groups(once)
+    sink = Sink(path, STRATEGIES[strategy])
+    sink.begin()
+    sink.write(groups[0])
+    sink.commit()
+    state, positions = sink.state(), sink.positions()
+    assert positions
+    sink.begin()
+    sink.write(groups[1])
+    assert sink.positions() != positions
+    sink.close()  # without a commit
+    sink = Sink(path, STRATEGIES[strategy])
+    assert (sink.state(), sink.positions()) == (state, positions)
+    sink.close()
+
+
+def test_a_consumer_never_begins_after_what_its_sink_has():
+    place, new = ("t", 0), ("t", 1)
+    for stored, confirmed, start in ((5, 9, 5), (9, 5, 5), (9, 9, 9)):
+        found = start_positions(
+            STRATEGIES["resilient"], [place, new], {place: confirmed}, {place: stored}
+        )
+        assert found == {place: start, new: 0}
+    # Without a position of its own, a strategy can only believe Kafka.
+    assert start_positions(STRATEGIES["persist-first"], [place], {place: 9}, {}) == {place: 9}
+    # Offsets of a group expire. The sink still knows.
+    assert start_positions(STRATEGIES["resilient"], [place], {}, {place: 7}) == {place: 7}
+
+
+def test_which_identifiers_tell_a_copy_from_a_new_change(log):
+    found = study(log)
+    assert found["repeated_records"] == 24
+    right = {
+        name
+        for name, mistakes in found["candidates"].items()
+        if mistakes == {"hidden": 0, **{"repeated": 0}}
+    }
+    assert right == {"topic, key, LSN", "highest LSN per topic and key"}
+    assert found["candidates"]["topic, partition, offset"] == {"hidden": 0, "repeated": 24}
+    facts = found["observed"]
+    assert facts["changes_sharing_an_lsn"] > 0
+    assert facts["lsn_goes_back_within_a_partition"] > 0
+    assert facts["copies_in_another_partition"] == 0
+    assert facts["fields_that_differ_between_copies"] == {"ts_ms": 24}
+
+
+def test_the_checks_notice_repetition_but_not_every_loss(once, tmp_path):
+    def checks(name: str, records: list[Record]) -> dict:
+        sink = Sink(tmp_path / name, STRATEGIES["persist-first"])
+        sink.begin()
+        sink.write(records)
+        sink.commit()
+        sink.close()
+        return failed_checks(tmp_path / name)
+
+    assert checks("right", once) == {}
+    of_orders = [r for r in once if r.table == "orders" and r.value]
+    updates = Counter(r.key["order_id"] for r in of_orders if r.value["op"] == "u")
+    order_id = next(name for name, count in updates.items() if count > 1)
+    history = [r for r in of_orders if r.key["order_id"] == order_id and r.value["op"] == "u"]
+    assert "a change of an order was written more than once" in checks("copy", [*once, history[0]])
+    lost = [r for r in once if r is not history[0]]
+    assert "a change of an order is missing" in checks("gap", lost)
+    # Nothing in the sink says that there should be one more. This is a limit, not a feature.
+    repeated = next(
+        r
+        for r in of_orders
+        if r.value["op"] == "u"
+        and r.value["before"]["status"] == r.value["after"]["status"] == "paid"
+    )
+    last = [r for r in of_orders if r.key == repeated.key and r.value["op"] != "d"][-1]
+    assert last is repeated
+    assert checks("tail", [r for r in once if r is not last]) == {}
+
+
+def test_the_batch_lab_does_not_load_the_streaming_lab():
+    code = (
+        "import sys; from failure_lab.cli import main; main(['list']);"
+        "sys.exit(any(m.startswith(('failure_lab.streaming', 'confluent_kafka', 'psycopg'))"
+        " for m in sys.modules))"
+    )
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True).returncode == 0
+
+
+def test_without_the_extra_the_command_says_what_to_install(monkeypatch, capsys):
+    for name in [m for m in sys.modules if m.startswith("failure_lab.streaming.")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "psycopg", None)
+    monkeypatch.setitem(sys.modules, "confluent_kafka", None)
+    assert main(["streaming", "status"]) == 2
+    assert "uv sync --extra streaming" in capsys.readouterr().err
+
+
+def test_the_services_are_pinned_private_and_isolated():
+    text = Path(REPO_ROOT / "infra" / "streaming" / "compose.yaml").read_text()
+    compose = yaml.safe_load(text)
+    assert compose["name"] == "failure-lab-streaming"
+    for service in compose["services"].values():
+        assert re.search(r":[\w.-]+@sha256:[0-9a-f]{64}$", service["image"])
+        assert all(port.startswith("127.0.0.1:") for port in service["ports"])
+        assert service["mem_limit"] and service["healthcheck"]
+        assert not {"container_name", "volumes", "network_mode", "privileged"} & service.keys()
+    assert "STREAMING_PASSWORD:-" not in text  # no password by default

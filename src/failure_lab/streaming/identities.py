@@ -11,8 +11,7 @@ then judged by two kinds of mistake:
 import json
 from collections import Counter, defaultdict
 
-from failure_lab.streaming.capture import Capture, change_identity
-from failure_lab.streaming.records import Record
+from failure_lab.streaming.records import Record, change_identity
 
 
 def _content(record: Record) -> str:
@@ -41,13 +40,13 @@ WATERMARKS = {
 }
 
 
-def study(captured: Capture) -> dict:
-    records = [r for r in captured.records if r.value is not None]
+def study(log: list[Record]) -> dict:
+    records = [r for r in log if r.value is not None]
     changes = {change_identity(r) for r in records}
     return {
         "changes": len(changes),
         "records": len(records),
-        "tombstones": len(captured.records) - len(records),
+        "tombstones": len(log) - len(records),
         "repeated_records": len(records) - len(changes),
         "candidates": {name: _judge(f, records) for name, f in CANDIDATES.items()}
         | {name: _judge_watermark(f, records) for name, f in WATERMARKS.items()},

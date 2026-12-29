@@ -26,7 +26,7 @@ from psycopg import sql
 
 from failure_lab.streaming import services
 from failure_lab.streaming.consumer import as_rows
-from failure_lab.streaming.records import Partition, Record, decode
+from failure_lab.streaming.records import Partition, Record, change_identity, decode
 from failure_lab.streaming.reference import RELATIONS, expected_state
 from failure_lab.streaming.services import ServicesError, connect_api, wait_until
 from failure_lab.streaming.workload import KEYS, Change, Transaction, plan_transactions
@@ -52,14 +52,18 @@ alter table order_items replica identity full;
 class Capture:
     name: str  # of the database, the connector, the slot, and the prefix of topics and groups
     directory: Path
-    changes: list[Change]  # in the order in which they were committed
+    transactions: list[Transaction]  # in the order in which they were committed
     records: list[Record]
     target: dict[Partition, int]
     facts: dict
 
     @property
-    def target_file(self) -> Path:
-        return self.directory / "target.json"
+    def changes(self) -> list[Change]:
+        return _changes(self.transactions)
+
+
+def _changes(transactions: list[Transaction]) -> list[Change]:
+    return [change for transaction in transactions for change in transaction.changes]
 
 
 def topics(name: str) -> dict[str, str]:
@@ -89,18 +93,24 @@ def capture(
         with services.database(name) as main, services.database(name) as other:
             if kind == "reemitted":
                 first, second = _cut(planned, 1 / 3), _cut(planned, 2 / 3)
-                changes = _execute(planned[:first], main, other)
+                committed = _execute(planned[:first], main, other)
+                _wait_for_records(name, _changes(committed))
                 _save_position(name)
-                changes += _execute(planned[first:second], main, other)
-                _kill_connect_after(name, changes)
-                changes += _execute(planned[second:], main, other)
+                committed += _execute(planned[first:second], main, other)
+                # Kafka has everything so far, but the position is not saved.
+                _wait_for_records(name, _changes(committed))
+                services.kill_connect()
+                services.start_connect()
+                _wait_for_capture(name)
+                committed += _execute(planned[second:], main, other)
             else:
-                changes = _execute(planned, main, other)
+                committed = _execute(planned, main, other)
             fence = _fence(name, main)
             end = _finish(name, fence)
             source = _source_state(main)
         target = {place: end[place] for place in places(name)}
         records = read_log(target)
+        changes = _changes(committed)
         _require_complete(changes, records, source)
         facts = {
             "name": name,
@@ -119,7 +129,7 @@ def capture(
     except BaseException:
         release(name)
         raise
-    return Capture(name, directory, changes, records, target, facts)
+    return Capture(name, directory, committed, records, target, facts)
 
 
 def _prepare(name: str) -> None:
@@ -176,9 +186,9 @@ def _cut(planned: list[Transaction], share: float) -> int:
 
 def _execute(
     planned: list[Transaction], main: psycopg.Connection, other: psycopg.Connection
-) -> list[Change]:
-    """Returns the changes in the order in which they were committed."""
-    committed: list[Change] = []
+) -> list[Transaction]:
+    """Returns the transactions in the order in which they were committed."""
+    committed: list[Transaction] = []
     n = 0
     while n < len(planned):
         if planned[n].commits_after_next and n + 1 < len(planned):
@@ -186,12 +196,12 @@ def _execute(
                 _write(planned[n], other)
                 with main.transaction():
                     _write(planned[n + 1], main)
-            committed += [*planned[n + 1].changes, *planned[n].changes]
+            committed += [planned[n + 1], planned[n]]
             n += 2
         else:
             with main.transaction():
                 _write(planned[n], main)
-            committed += planned[n].changes
+            committed.append(planned[n])
             n += 1
     return committed
 
@@ -249,15 +259,11 @@ def _stop(name: str) -> int:
     return saved[0]["offset"]["lsn"]
 
 
-def _kill_connect_after(name: str, changes: list[Change]) -> None:
-    """Kill Kafka Connect when Kafka has everything so far, but the position is not saved."""
+def _wait_for_records(name: str, changes: list[Change]) -> None:
     expected = len(changes) + sum(change.op == "d" for change in changes)  # and its tombstone
     wait_until(
         "all changes are in Kafka", lambda: sum(end_offsets(places(name)).values()) >= expected
     )
-    services.kill_connect()
-    services.start_connect()
-    _wait_for_capture(name)
 
 
 def _fence(name: str, db: psycopg.Connection) -> dict:
@@ -319,15 +325,6 @@ def read_log(end: dict[Partition, int]) -> list[Record]:
     finally:
         consumer.close()
     return sorted(records, key=lambda r: (r.topic, r.partition, r.offset))
-
-
-def change_identity(record: Record) -> tuple | None:
-    """The identity given by the application, for the laboratory only. A tombstone has none."""
-    if record.value is None:
-        return None
-    row = record.value["after"] or record.value["before"]
-    key = (row[column] for column in KEYS[record.table])
-    return (record.table, *key, record.value["op"] == "d", row["version"])
 
 
 def _source_state(db: psycopg.Connection) -> dict:

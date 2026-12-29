@@ -15,13 +15,14 @@ from confluent_kafka import Consumer, ConsumerGroupTopicPartitions, TopicPartiti
 
 from failure_lab.journal import read_journal
 from failure_lab.streaming import services
-from failure_lab.streaming.capture import Capture, capture, change_identity, places, release
+from failure_lab.streaming.capture import Capture, capture, places, release
 from failure_lab.streaming.consumer import as_positions, as_rows
 from failure_lab.streaming.identities import study
-from failure_lab.streaming.records import Partition
+from failure_lab.streaming.records import Partition, change_identity
 from failure_lab.streaming.reference import RELATIONS, digest, expected_state
 from failure_lab.streaming.scenarios import CASES, SCENARIOS, STRATEGIES
 from failure_lab.streaming.sink import Sink, failed_checks
+from failure_lab.streaming.workload import Change
 from failure_lab.validation import State, compare_states
 
 GROUP_SIZE = 10
@@ -41,6 +42,7 @@ class Judge:
 
     def __init__(self, captured: Capture) -> None:
         self._changes = captured.changes
+        self._transactions = captured.transactions
         self.target = captured.target
         self._first: dict[tuple, tuple[Partition, int]] = {}
         for record in captured.records:
@@ -50,6 +52,16 @@ class Judge:
     @cached_property
     def truth(self) -> State:
         return expected_state(self._changes)
+
+    @cached_property
+    def source_states(self) -> set[str]:
+        """Each state that somebody could have read in the source, between two transactions."""
+        done: list[Change] = []
+        states = {digest(expected_state(done))}
+        for transaction in self._transactions:
+            done += transaction.changes
+            states.add(digest(expected_state(done)))
+        return states
 
     def after(self, positions: dict[Partition, int]) -> State:
         """The effect of each change that is in the log before these positions, once."""
@@ -130,9 +142,10 @@ class Run:
             tuple(place) for x in lines if x["step"] == "received" for place in x["offsets"]
         )
         outcomes: Counter = Counter()
+        committed = {(x["attempt"], x["group"]) for x in lines if x["step"] == "persisted"}
         for line in lines:
-            if line["step"] == "applied":
-                outcomes += line["outcomes"]
+            if line["step"] == "applied" and (line["attempt"], line["group"]) in committed:
+                outcomes += Counter(line["outcomes"])
         divergences = compare_states(judge.truth, self.state, RELATIONS)
         history = Counter(self.state["order_changes"])
         expected = Counter(judge.truth["order_changes"])
@@ -141,7 +154,6 @@ class Run:
         success = last["exit_code"] == 0 and last["lag"] == 0
         killed = [a["exit_code"] for a in self.attempts[:-1]] == [-9]
         as_planned = success and (killed or self.case.kill_after is None)
-        wrong_views, views = _wrong_views(lines, judge)
         result = {
             "case": self.case_name,
             "strategy": self.strategy_name,
@@ -168,7 +180,7 @@ class Run:
                 "received_again": received.total() - len(received),
                 "outcomes": dict(outcomes),
             },
-            "views": {"observed": views, "wrong": wrong_views},
+            "views": _views(lines, judge),
             "failed_checks": last["failed_checks"],
             "divergences": [asdict(d) for d in divergences],
         }
@@ -183,28 +195,34 @@ def _relation(claimed: State, observed: State) -> str:
         return "in step"
     wanted, found = Counter(claimed["order_changes"]), Counter(observed["order_changes"])
     if (wanted - found) and not (found - wanted):
-        return "progress without effects"
+        return "fewer effects than progress"
     if (found - wanted) and not (wanted - found):
-        return "effects without progress"
+        return "more effects than progress"
     return "different"
 
 
-def _wrong_views(lines: list[dict], judge: Judge) -> tuple[int, int]:
-    """How often somebody reading the sink between two transactions saw a wrong state.
+def _views(lines: list[dict], judge: Judge) -> dict[str, int]:
+    """What somebody saw who read the sink after each of its transactions, and at the end.
 
-    Right is the effect, once, of all records received so far. That is fewer than the source has, so
-    being late does not count as wrong.
+    * ``wrong``: not the effect, once, of what was written so far, or of what the consumer skipped
+      because its progress said that it was written. Being late is not wrong.
+    * ``never_in_source``: a state that the source did not have at any time. A transaction of the
+      source is spread over partitions, so this also happens without any fault.
     """
-    seen: dict[Partition, int] = {}
-    wrong = views = 0
+    reached: dict[Partition, int] = {}
+    group: dict[Partition, int] = {}
+    views = Counter(observed=0, wrong=0, never_in_source=0)
     for line in lines:
         if line["step"] == "received":
-            for place, offset in as_positions(line["next"]).items():
-                seen[place] = max(offset, seen.get(place, 0))
-        elif line["step"] == "persisted":
-            views += 1
-            wrong += line["state"] != digest(judge.after(seen))
-    return wrong, views
+            group = as_positions(line["next"])
+        progress = {"started": as_positions(line.get("start", [])), "persisted": group}
+        for place, offset in progress.get(line["step"], {}).items():
+            reached[place] = max(offset, reached.get(place, 0))
+        if line["step"] in ("persisted", "finished"):
+            views["observed"] += 1
+            views["wrong"] += line["state"] != digest(judge.after(reached))
+            views["never_in_source"] += line["state"] not in judge.source_states
+    return dict(views)
 
 
 def _revenue(state: State) -> int:
@@ -271,7 +289,7 @@ def run_cases(
         try:
             judge = Judge(captured)
             path = captured.directory / "identities.json"
-            path.write_text(json.dumps(study(captured), indent=2) + "\n")
+            path.write_text(json.dumps(study(captured.records), indent=2) + "\n")
             for run, process in live:
                 run.finish(process, judge)
                 results["healthy", run.strategy_name] = run.judge(judge)
@@ -288,7 +306,8 @@ def run_cases(
         finally:
             for _, process in live:
                 process.kill()
-            release(captured.name)
+            with services.exclusive_use():  # nobody stops Kafka Connect in the meantime
+                release(captured.name)
         for (case, strategy), result in results.items():
             if case in here:
                 result["evidence"] = str(captured.directory / "runs" / f"{case}--{strategy}")

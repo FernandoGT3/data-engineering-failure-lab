@@ -27,6 +27,7 @@ from failure_lab.streaming.scenarios import (
     PERSISTED,
     RECEIVED,
     STRATEGIES,
+    start_positions,
 )
 from failure_lab.streaming.sink import Sink
 
@@ -46,6 +47,7 @@ class Reader:
         self._target_file = target_file
         self._target: dict[Partition, int] | None = None
         self._waiting: dict[Partition, deque[Record]] = {place: deque() for place in start}
+        self._turns = deque(sorted(start))
         self.next_offsets = dict(start)  # of the first record that was not handed out
         consumer.assign([TopicPartition(*place, offset) for place, offset in start.items()])
 
@@ -64,12 +66,16 @@ class Reader:
         group: list[Record] = []
         while len(group) < size:
             before = len(group)
-            for place in sorted(self._waiting):
+            for _ in range(len(self._turns)):
+                if len(group) == size:
+                    break
+                place = self._turns[0]
+                self._turns.rotate(-1)
                 if self.target and self.next_offsets[place] >= self.target[place]:
                     continue
                 if self.target:
                     self._wait_for(place)
-                if self._waiting[place] and len(group) < size:
+                if self._waiting[place]:
                     record = self._waiting[place].popleft()
                     self.next_offsets[place] = record.offset + 1
                     group.append(record)
@@ -124,11 +130,7 @@ def consume(config: dict) -> None:
         if p.offset >= 0
     }
     stored = sink.positions()
-    start = {place: confirmed.get(place, stored.get(place, 0)) for place in places}
-    if strategy.position_in_sink:
-        # The group may be behind the sink, after a crash or because somebody moved it: read again,
-        # and let the sink recognize the records. It must never be ahead of what the sink has.
-        start = {place: min(offset, stored.get(place, 0)) for place, offset in start.items()}
+    start = start_positions(strategy, places, confirmed, stored)
     journal.append(
         {
             "step": "started",
@@ -180,7 +182,14 @@ def consume(config: dict) -> None:
         else:
             write(number, records)
             acknowledge(number)
-    journal.append({"step": "finished", "groups": number, "lag": reader.lag()})
+    journal.append(
+        {
+            "step": "finished",
+            "groups": number,
+            "lag": reader.lag(),
+            "state": digest(sink.state()),
+        }
+    )
     consumer.close()
     sink.close()
 

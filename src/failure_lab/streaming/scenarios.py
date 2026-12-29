@@ -35,6 +35,19 @@ STRATEGIES = {
 }
 
 
+def start_positions(strategy: Strategy, places: list, confirmed: dict, stored: dict) -> dict:
+    """Where a consumer begins, given the offsets confirmed to Kafka and those stored in the sink.
+
+    The group may be behind the sink, after a crash or because somebody moved it. Then the records
+    are read again, and the sink recognizes them. It must never begin after what the sink has: that
+    is how records get lost.
+    """
+    start = {place: confirmed.get(place, stored.get(place, 0)) for place in places}
+    if strategy.position_in_sink:
+        start = {place: min(offset, stored.get(place, 0)) for place, offset in start.items()}
+    return start
+
+
 @dataclass(frozen=True)
 class Case:
     incident: str | None
