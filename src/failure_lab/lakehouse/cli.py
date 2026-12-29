@@ -9,6 +9,7 @@ from failure_lab.lakehouse import catalogs
 from failure_lab.lakehouse.experiment import ExperimentError, run_cells
 from failure_lab.lakehouse.inspection import Inspection
 from failure_lab.lakehouse.scenarios import CASES, CELLS, SCENARIOS, Options
+from failure_lab.lakehouse.storm import STORM_STRATEGIES, storm
 from failure_lab.paths import DEFAULT_REPORTS_DIR
 
 EXIT_OK, EXIT_FAILED, EXIT_REFUTED = 0, 1, 3
@@ -33,6 +34,10 @@ def main(argv: list[str]) -> int:
         command.add_argument("--seed", type=int, default=Options.seed)
         command.add_argument("--orders", type=int, default=Options.orders)
         command.add_argument("--jobs", type=int, default=4, help="experiments at the same time")
+    storm_ = commands.add_parser("storm", help="let many writers race, without any order")
+    storm_.add_argument("--catalog", choices=catalogs.KINDS, default="postgres")
+    storm_.add_argument("--writers", type=int, default=6)
+    storm_.add_argument("--operations", type=int, default=10, help="of each writer")
     snapshots = commands.add_parser("snapshots", help="show the history of a table of a run")
     snapshots.add_argument("run", type=Path, help="the directory of the run")
     snapshots.add_argument("--at", metavar="SNAPSHOT", help="read the table as of this snapshot")
@@ -47,12 +52,38 @@ def main(argv: list[str]) -> int:
                 print(f"{service['Service']:<10} {service['State']:<10} {service['Health'] or '-'}")
         elif args.command == "snapshots":
             _snapshots(parser, args)
+        elif args.command == "storm":
+            return _storm(args)
         else:
             return _experiments(parser, args)
     except (catalogs.CatalogError, ExperimentError) as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
     return EXIT_OK
+
+
+def _storm(args: argparse.Namespace) -> int:
+    results = [
+        storm(strategy, args.catalog, args.writers, args.operations, catalogs.STATE_DIR)
+        for strategy in STORM_STRATEGIES
+    ]
+    header = (
+        *("Strategy", "Done", "Rejected", "Failed writers", "Lost", "Twice"),
+        *("Refused by the catalog", "By the library", "Seconds", "Unreferenced data files"),
+    )
+    rows = [
+        (
+            r["strategy"],
+            f"{r['done']} of {r['operations']}",
+            *(r["rejected"], r["failed"], len(r["lost"]), len(r["twice"])),
+            *(r["conflicts"]["refused_by_catalog"], r["conflicts"]["refused_by_library"]),
+            *(r["seconds"], r["unreferenced"]["data"]),
+        )
+        for r in results
+    ]
+    print(_table([header, *rows]))
+    broken = any(r["lost"] or r["twice"] or r["there_but_rejected"] for r in results)
+    return EXIT_REFUTED if broken else EXIT_OK
 
 
 def _snapshots(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
