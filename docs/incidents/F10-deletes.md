@@ -69,11 +69,20 @@ All four hypotheses held.
   repeated delete came as well. With `resilient`, none were. (Read again from the log of this run, one record at a time.)
   If the repetition had ended between the insert and the delete, they would have stayed.
 
-### An earlier design of this experiment said nothing
+### The first trial did not test hypotheses 3 and 4
 
-At first, the part that was sent again contained no delete. Hypotheses 3 and 4 were reported as refuted, and correctly
-so for that log: nothing had been tested. The part that is repeated was then moved, and `test_streaming_live.py` now
-checks that it contains deletes and tombstones. The hypotheses did not change.
+In the first trial, Debezium sent 63 updates again, and **no delete**. The injected fault had not taken place. Both
+variants ended up right, and the lab reported hypotheses 3 and 4 as refuted. That was a mistake of the experiment: a
+prediction about repeated deletes cannot be refuted by a log without any.
+
+| | What happened | What it says about the hypothesis |
+|---|---|---|
+| First trial of F10 | The fault was not in the log | **Nothing.** The injection failed |
+| [`complete` in F11](F11-snapshot.md#results) | The fault was there, and the result was another one | **Refuted** |
+
+The repeated part was then moved, and the hypotheses stayed as they were. The evidence of the first trial was kept. A
+capture whose log does not contain its fault is now refused, before any strategy reads it: it needs a delete that was
+sent again here, any change that was sent again in F08, and a second snapshot in F11.
 
 ## Learnings
 

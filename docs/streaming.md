@@ -195,10 +195,12 @@ guess.
 position is kept in the sink instead, where it is part of the transaction. The offset in Kafka is then information for
 monitoring, which may be old without doing harm.
 
-### Four words that are not synonyms
+### Words that are not synonyms
 
 | | Means | Here |
 |---|---|---|
+| Local atomicity | Effects of one commit become visible together, or not at all | Every commit of DuckDB, in all strategies. It says nothing about *which* effects belong together |
+| Transactional consistency | Readers see whole transactions of the source, in an order that it had | `ordered`, under [conditions](incidents/F09-source-transactions.md#what-is-guaranteed-and-by-what). `complete` gives only the first half |
 | At-least-once delivery | Every record arrives, some more than once | What Kafka and Debezium give, as long as records are not deleted first |
 | Idempotent processing | A record that arrives again has no second effect | `resilient`, `complete` and `ordered`, within the limits of the identities |
 | Transactional checkpoint | Effects and position are committed together | From `checkpoint` on. It does **not** make processing idempotent: a copy at a new offset is news |
@@ -245,7 +247,9 @@ of 154 changes lost once, and written twice once.
 | Nobody | | 2 | 0 | |
 
 - **No method is enough alone.** A comparison of rows sees nothing of a history or a total that was counted twice.
-- **A checksum notices as much as all rows, for 72 bytes.** It says that something is wrong, and not where.
+- **A checksum notices as much as all rows, and sends 72 bytes.** It says that something is wrong, and not where.
+- **Bytes sent are not the cost.** For a checksum, PostgreSQL still reads and hashes every row of the table, and so does
+  the sink. Only the network is spared. What the calculation costs on large tables was not measured.
 - **Counts miss many losses:** all updates.
 - Two losses were noticed by nobody. They were changes in a history that the source does not keep.
 
@@ -272,13 +276,35 @@ A result keeps these apart, because each can be good while another is bad:
 | Everything was read | `lag` |
 | Nothing is known to be missing or contradictory | `unproven` |
 | The final data is right | `integrity_status` |
-| Effects lost or repeated | `lost`, `repeated` |
+| Changes of orders lost or repeated | `order_changes_lost`, `order_changes_repeated` |
 | Records read twice, or sent twice | `received_again`, `known offset`, `known change` |
 | What readers saw on the way | `views`: wrong, torn, never in the source |
 | Who would have noticed | `failed_checks`, `reconciliation` |
 | What it cost to wait | `held_back` |
 
 Exit code 4 of a consumer means: everything was read, and it is not complete.
+
+### Records, changes and rows are different units
+
+| Unit | What it is | In the capture of `consumer-crash` |
+|---|---|---:|
+| Record | One message at one offset of Kafka: a change, a tombstone, or a boundary of a transaction | 168 in the topics of the tables, 14 of them tombstones |
+| Change | One row that one transaction of PostgreSQL wrote. It may arrive as several records | 154 |
+| Order change | A change of `orders`, not of `order_items`. Only these have a history and revenue | 62 |
+| Row | A line of a table of the sink. Many changes may end in one row, or in none | 20 orders |
+
+"Received again" counts records, "lost" and "repeated" count order changes, and differences with the reference count
+rows. One lost change can make three rows wrong, and a change that is applied twice can leave all of them right.
+
+### What repeats exactly, and what does not
+
+| Same in every run with the same options | Depends on timing |
+|---|---|
+| Changes, transactions and their content | Offsets between topics, positions in the log of PostgreSQL |
+| Outcome, exit code and lag of every documented case | Durations |
+| Lost and repeated changes, and revenue | Number of states that readers saw, how many were torn, and how much was held back, whenever the source still writes or partitions race |
+
+Tests and hypotheses only use the left side, and bounds such as "none" or "at least one" for the right side.
 
 ## Safety
 
@@ -334,13 +360,17 @@ their health checks, and remove them at the end. The other jobs have neither the
 
 ## Limitations
 
-- One broker, one replica, one connector, one consumer per group. Nothing here is about the loss of a broker, about
-  elections or about rebalancing.
+- One broker, one replica, one connector, one consumer per group. **Nothing is claimed about several brokers or several
+  consumers**: not about the loss of a broker, elections, rebalancing, or consumers that publish together.
+- **Nothing is claimed about compacted topics.** Topics keep every record here.
+- **No identity of a change is universal.** The log position and the transaction number belong to one PostgreSQL cluster
+  and one history of it. After it is made again, restored or replaced, they can stand for other changes. In a
+  [simulation](incidents/F08-cdc-replay.md#a-source-that-was-made-again), `resilient` ignored 97 of 126 real changes.
 - The consumer takes its partitions itself instead of joining the group, so that a restart does not wait for a session
   to expire. What a group does in that time is F13.
 - Automatic offset commits, the default of many clients, were not tested. Their damage depends on timing.
-- Kafka Connect saves positions every hour here, instead of every minute. The mechanism of F08 is the same, but how
-  much is sent again does not say anything about a real installation.
+- Kafka Connect is told to save its positions every hour. Its default is every minute. How much is sent again in F08, F10
+  and F11 follows from this setting, and is not how Kafka Connect or Debezium behave in general.
 - Two transactions overlap at most, and the source is one session at a time otherwise. Commits at almost the same time,
   whose order PostgreSQL does not promise to readers, were not tested.
 - A few hundred records per capture. Nothing here says anything about throughput, or about transactions and snapshots

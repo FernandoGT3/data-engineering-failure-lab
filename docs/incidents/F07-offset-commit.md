@@ -63,9 +63,14 @@ Seed 42, 20 orders: 59 transactions, 154 changes, 168 records. All 16 runs repor
 | Killed after | `commit-first` | `persist-first` | `checkpoint` | `resilient` |
 |---|---|---|---|---|
 | `received` | right | right | right | right |
-| `applied` | **10 records lost, revenue -365.91** | right | right | right |
-| `persisted` | right | **10 records written twice, revenue +365.91** | right | right |
-| `acknowledged` | **10 records lost, revenue -365.91** | right | right | right |
+| `applied` | **10 changes lost, revenue -365.91** | right | right | right |
+| `persisted` | right | **10 changes applied twice, revenue +365.91** | right | right |
+| `acknowledged` | **10 changes lost, revenue -365.91** | right | right | right |
+
+The group that was interrupted had 10 records, and each was a change: 4 of orders and 6 of items. Kafka lost none of
+them. What was lost is their effect in the sink: 12 rows of four tables were missing or wrong. Applied twice, the 6
+changes of items did no harm, because items are written by key, and the 4 of orders were counted twice.
+[Records, changes and rows](../streaming.md#records-changes-and-rows-are-different-units) are counted separately.
 
 What the sink and Kafka said right after the crash, before the restart:
 

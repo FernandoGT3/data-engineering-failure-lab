@@ -42,8 +42,9 @@ partition, with the same Kafka request as `kafka-consumer-groups.sh --reset-offs
 the second third, when Kafka has all records, Kafka Connect gets `SIGKILL`. It starts again from the saved position, and
 Debezium reads that part of the PostgreSQL log a second time. The last third follows.
 
-Kafka Connect normally saves positions once a minute. Here it does so only when a connector stops, so the crash always
-falls between a delivery and its saving. The mechanism is the same. The size of the repeated part is a choice of the lab.
+Kafka Connect saves positions once a minute by default. **The lab sets this to an hour**, so that it only happens when a
+connector stops, and the crash always falls between a delivery and its saving. That such a gap exists is a property of
+Kafka Connect. How much falls into it is a setting of this experiment, and says nothing about other installations.
 
 ## Strategies
 
@@ -62,13 +63,15 @@ uv run --extra streaming failure-lab streaming compare cdc-replay --case reemiss
 
 Seed 42, 20 orders. All 8 runs reported success, with a lag of 0.
 
-| | Records read again | Changes at new offsets | `commit-first`, `persist-first` | `checkpoint` | `resilient` |
+| | Records read again, tombstones included | Changes sent again, at new offsets | `commit-first`, `persist-first` | `checkpoint` | `resilient` |
 |---|---:|---:|---|---|---|
 | `rewind` | 85 | 0 | **30 order changes twice, revenue +1,808.29** | right, 85 skipped by offset | right, 85 skipped by offset |
 | `reemission` | 0 | 56 | **20 order changes twice, revenue +3,847.29** | **the same damage** | right, 56 skipped by LSN |
 
 - **`checkpoint` fails in `reemission`, without a trace.** It never read a record twice, its position was exact, and its
   revenue is wrong.
+- The 85 records of `rewind` are 72 changes and 13 tombstones, and 30 of those changes are of orders. The 56 changes of
+  `reemission` include 20 of orders. Only these are counted twice in the history and in the revenue.
 - `orders` and `order_items` ended up right in every run, because they are written by key. The history and the revenue
   did not.
 - **Exposure:** in `reemission`, 18 of 24 states that readers could see were wrong in the first three strategies, and
