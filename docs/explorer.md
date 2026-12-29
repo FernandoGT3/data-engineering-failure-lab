@@ -46,6 +46,16 @@ On a narrow screen, wide tables turn into blocks:
 | `≠` | Wrong: it was never the right state at any moment |
 | `?` | Not evaluated |
 
+The Overview has one row for each case. If a strategy has no result there, it says why:
+
+| Text | Meaning |
+|---|---|
+| `n/a` | This strategy is not part of the comparison |
+| `not run` | It is, but there is no run of it in this table |
+| `unclear` | The configuration of a damaged run cannot be read, so its case is unknown |
+
+- **Cases have a fixed order:** by incident, variant, data and strategy. When they ran does not matter, except in the
+  lists of runs, which begin with the newest.
 - **The main matrix and additional cases are counted separately.** A run belongs to the matrix if
   `failure-lab evaluate` made it. [Why that matters](evaluation.md#which-runs-are-counted).
 - **A confirmed hypothesis is not correct data,** so the Overview counts both.
@@ -107,6 +117,6 @@ installed, except on CI, where that is an error.
 
 - It does not update itself. Build the report again after new runs.
 - Every run in the report is listed on one page. It was used with 108 runs, not with thousands.
-- Tested automatically in Chrome. For version 0.1.0, every view was also opened by hand in WebKitGTK 2.52, at two
+- Tested automatically in Chrome. For version 0.1.1, every view was also opened by hand in WebKitGTK 2.52, at two
   sizes. Firefox was not tried.
-- Error messages are part of the report. See below before you share one.
+- Error messages are part of the report. See above before you share one.
