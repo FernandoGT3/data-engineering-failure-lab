@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 import psycopg
+from confluent_kafka import KafkaException
 from confluent_kafka.admin import AdminClient
 
 from failure_lab.paths import DEFAULT_ARTIFACTS_DIR, REPO_ROOT
@@ -164,7 +165,12 @@ def wait_until[T](what: str, condition: Callable[[], T], seconds: float = 90) ->
         try:
             if value := condition():
                 return value
-        except (ServicesError, OSError, psycopg.Error) as error:  # it may be starting
+        except (
+            ServicesError,
+            OSError,
+            psycopg.Error,
+            KafkaException,
+        ) as error:  # it may be starting
             problem = f" ({error})"
         time.sleep(0.1)
     raise ServicesError(f"gave up after {seconds:.0f} s waiting until {what}{problem}")

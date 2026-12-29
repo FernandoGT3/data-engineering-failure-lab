@@ -303,6 +303,7 @@ rows. One lost change can make three rows wrong, and a change that is applied tw
 | Changes, transactions and their content | Offsets between topics, positions in the log of PostgreSQL |
 | Outcome, exit code and lag of every documented case | Durations |
 | Lost and repeated changes, revenue, and every difference with the reference | In `healthy`, whose consumers read while the source writes: how many states were seen or torn, and how many changes waited |
+| – | In `snapshot-repeated`, the revenue of `resilient`: +7,462.57 or +7,477.33, [wrong either way](incidents/F11-snapshot.md#a-change-at-the-very-position-of-a-snapshot) |
 | What was held back, in changes and transactions, except in `healthy` | The same in bytes, by about 1%, because internal numbers have other digits |
 
 Three evaluations of the 92 experiments, one of them in another checkout, agreed on the left side field by field. Tests

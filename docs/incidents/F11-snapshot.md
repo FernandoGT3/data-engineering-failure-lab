@@ -69,7 +69,7 @@ Seed 42, 20 orders. In all runs the lag was 0.
 | | `snapshot` | `snapshot-interrupted` | `snapshot-repeated` |
 |---|---|---|---|
 | `commit-first`, `persist-first`, `checkpoint` | right | **success, revenue +7,662.99** | **success, revenue +7,477.33** |
-| `resilient` | right | **success, revenue +7,648.23** | **success, revenue +7,462.57** |
+| `resilient` | right | **success, revenue +7,648.23** | **success, revenue +7,462.57**, or [+7,477.33](#a-change-at-the-very-position-of-a-snapshot) |
 | `complete` | incomplete | incomplete | incomplete |
 | `ordered` | right | right | right |
 
@@ -86,6 +86,20 @@ Seed 42, 20 orders. In all runs the lag was 0.
   commit has to be compared, and only `END` has it.
 - `ordered` showed no state that the source did not have.
 
+### A change at the very position of a snapshot
+
+A snapshot has the position at which the log ended, so the next change can begin exactly there. In the first captures it
+never did, because something else had been written to the log in between. When Kafka Connect was made to start in 4 seconds
+instead of 26, it happened in some captures, on two machines.
+
+`resilient` then had a row of the snapshot and a change with the same topic, key and LSN. It took them for two versions of
+one change, ignored the later one, and stopped with exit code 4. It lost a real change, although it said so. **This was a
+defect of the strategy, found by repeating the experiment and not by a hypothesis.** The change is the later one, and is
+written now. The records are part of the tests.
+
+The outcomes and the hypotheses are the same as before. The amount is not always: the update worth 14.76 is only ignored if
+its position is before that of the snapshot. If it is not, `resilient` is as wrong as the other three.
+
 ### Do the identities of a change also work for a row?
 
 No. Each candidate was compared on the log of `snapshot-repeated`, where 63 rows or changes are there twice:
@@ -95,6 +109,8 @@ No. Each candidate was compared on the log of `snapshot-repeated`, where 63 rows
 | Topic, key, LSN | 0 | 63 |
 | `txId`, table, position | 0 | 63 |
 | Highest LSN per topic and key | **2** | 63 |
+
+In a log in which a change begins at the position of the snapshot, the first identifier also hides that change.
 
 They take every row of a second snapshot for news, which is harmless for a table that is written by key and wrong for
 anything that accumulates. And the third one, which was right in F08, now hides real changes. Rows need a policy of

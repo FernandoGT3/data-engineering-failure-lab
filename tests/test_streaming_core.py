@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 from itertools import pairwise
 from pathlib import Path
@@ -345,6 +345,33 @@ def test_the_services_are_pinned_private_and_isolated():
         assert service["mem_limit"] and service["healthcheck"]
         assert not {"container_name", "volumes", "network_mode", "privileged"} & service.keys()
     assert "STREAMING_PASSWORD:-" not in text  # no password by default
+
+
+def test_a_change_at_the_very_position_of_a_snapshot_is_not_a_contradiction(tmp_path):
+    """Real records. Found when Kafka Connect began to start faster: until then, something else had
+    always been written to the log between the snapshot and the next change."""
+    records = recorded("snapshot-boundary")
+    row = next(r for r in reversed(records) if r.value["op"] == "r")
+    change = next(r for r in records if r.value["op"] == "u" and r.lsn == row.lsn)
+    assert row.offset < change.offset and row.value["after"] != change.value["after"]
+
+    sink = Sink(tmp_path / "sink.duckdb", STRATEGIES["resilient"])
+    sink.begin()
+    sink.write(records)
+    sink.commit()
+    (item,) = sink.state()["order_items"]
+    assert (
+        item[RELATIONS["order_items"].columns.index("version")] == change.value["after"]["version"]
+    )
+    assert sink.unproven() == {}
+    # The same position does contradict itself if two changes, or two rows, claim it.
+    for claimed in (change, row):
+        after = claimed.value["after"] | {"quantity": 99}
+        sink.begin()
+        sink.write([replace(claimed, offset=1000, value=claimed.value | {"after": after})])
+        sink.commit()
+        assert sink.unproven()["conflicts"]
+    sink.close()
 
 
 @pytest.mark.parametrize(("broken", "pulls", "ups"), [(2, 3, 1), (3, 3, 0)])

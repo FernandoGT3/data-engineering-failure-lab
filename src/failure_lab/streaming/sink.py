@@ -49,6 +49,15 @@ create table if not exists conflicts (identity text, known text, found text);
 """
 
 
+def _follows_a_row(known: str, op: str) -> bool:
+    """Whether a change stands at the very position of a snapshot that has the row before it.
+
+    A snapshot has the position at which the log ended, so the next change may begin exactly there.
+    They are not two versions of one change, and the change is the later one.
+    """
+    return json.loads(known)[0] == "r" and op != "r"
+
+
 def _create(path: Path) -> None:
     """With small blocks. The default ones would make each of these tiny files 4 MB."""
     with duckdb.connect() as db:
@@ -147,6 +156,8 @@ class Sink:
             "select lsn, said from entity_positions where topic = ? and entity = ?",
             [record.topic, entity],
         ).fetchone()
+        if known is not None and record.lsn == known[0] and _follows_a_row(known[1], value["op"]):
+            known = None
         if known is not None and record.lsn <= known[0]:
             if record.lsn == known[0] and said != known[1]:
                 self._conflict(f"{record.topic} {entity} {record.lsn}", known[1], said)
