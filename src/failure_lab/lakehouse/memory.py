@@ -43,10 +43,7 @@ def recall(memory: str, table: Table, operation: str) -> Known | None:
         case "any-snapshot":
             return _named(metadata.snapshots, operation)
         case "carried":
-            for snapshot in ancestors(metadata):
-                if through := snapshot.summary.additional_properties.get(THROUGH):
-                    return Known(str(snapshot.snapshot_id)) if operation <= through else None
-            return None
+            return Known() if operation <= carried(metadata).get(THROUGH, "") else None
         case "ledger":
             return Known() if LEDGER + operation in metadata.properties else None
         case "decided":
@@ -79,16 +76,19 @@ def remember(memory: str, metadata: TableMetadata, operation: str) -> dict[str, 
     """For the summary of the new snapshot. ``metadata`` is that of the table before it."""
     properties = {OPERATION_ID: operation}
     if memory == "carried":
-        before = next(
-            (
-                through
-                for snapshot in ancestors(metadata)
-                if (through := snapshot.summary.additional_properties.get(THROUGH))
-            ),
-            "",
-        )
-        properties[THROUGH] = max(before, operation)
+        properties[THROUGH] = max(carried(metadata).get(THROUGH, ""), operation)
     return properties
+
+
+def carried(metadata: TableMetadata) -> dict[str, str]:
+    """For everybody who adds a snapshot without being the producer: what it has to carry on.
+
+    Otherwise the mark is only in an ancestor, and gone when that one is expired.
+    """
+    for snapshot in ancestors(metadata):
+        if through := snapshot.summary.additional_properties.get(THROUGH):
+            return {THROUGH: through}
+    return {}
 
 
 def in_ledger(staged: TableMetadata, operation: str, state: str = DONE) -> dict[str, str]:

@@ -97,3 +97,14 @@ FOLLOWED = table(
 #     repeat it, unlike an append.
 #   * rollback_to_snapshot accepts a snapshot that was never current, and so publishes for the first
 #     time a state that nobody meant.
+
+# --- found out since then -------------------------------------------------------------------------
+#
+# A table counts its snapshots, and a rollback does not count back. An attempt from before the
+# rollback comes with a number that has been used, and PyIceberg refuses it. So the comparison of
+# snapshots finds nothing, as predicted, but there is a second one, which the prediction overlooked.
+# The writer ends with a ValueError. That looks like a mistake in the program, not like a conflict.
+#   * failed: it ended with an error, and changed nothing.
+RESENT["hung-writer"].refuted.update(
+    dict.fromkeys(("any-snapshot", "lineage", "carried", "ledger"), "failed")
+)

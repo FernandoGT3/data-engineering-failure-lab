@@ -41,26 +41,28 @@ class Inspection:
     @cached_property
     def _files(self) -> dict[str, dict[str, set[str]]]:
         """By snapshot, the names of the files that it consists of."""
-        found = {}
-        for snapshot in self.table.snapshots():
-            manifests = snapshot.manifests(self.table.io)
-            if any(manifest.content != ManifestContent.DATA for manifest in manifests):
-                raise ValueError("there are delete files, which this lab cannot judge")
-            found[str(snapshot.snapshot_id)] = {
-                "data": {
-                    _name(entry.data_file.file_path)
-                    for manifest in manifests
-                    for entry in manifest.fetch_manifest_entry(self.table.io, discard_deleted=True)
-                },
-                "manifest": {_name(manifest.manifest_path) for manifest in manifests},
-                "manifest-list": {_name(snapshot.manifest_list)},
-            }
-        return found
+        return {str(s.snapshot_id): self._files_of(s) for s in self.table.snapshots()}
+
+    def _files_of(self, snapshot: Snapshot) -> dict[str, set[str]]:
+        manifests = snapshot.manifests(self.table.io)
+        if any(manifest.content != ManifestContent.DATA for manifest in manifests):
+            raise ValueError("there are delete files, which this lab cannot judge")
+        return {
+            "data": {
+                _name(entry.data_file.file_path)
+                for manifest in manifests
+                for entry in manifest.fetch_manifest_entry(self.table.io, discard_deleted=True)
+            },
+            "manifest": {_name(manifest.manifest_path) for manifest in manifests},
+            "manifest-list": {_name(snapshot.manifest_list)},
+        }
 
     def state(self, snapshot: str | None) -> State:
         """What a report on this snapshot says, read by DuckDB from exactly its files."""
         if snapshot not in self._states:
-            files = self._files[snapshot]["data"] if snapshot else ()
+            # Only this one, for others may have lost their files.
+            found = self.table.metadata.snapshot_by_id(int(snapshot)) if snapshot else None
+            files = self._files_of(found)["data"] if found else ()
             paths = [str(self.directory / "data" / name) for name in sorted(files)]
             self._states[snapshot] = _state(paths)
         return self._states[snapshot]
@@ -161,9 +163,39 @@ class Inspection:
             "storage": self.storage(),
         }
 
+    def damage(self) -> dict[str, list[str]]:
+        """By snapshot that the metadata still has, what is missing to read it. Finds nothing twice:
+        without a manifest list, nobody can say which data files are missing as well."""
+        found = {}
+        for snapshot in self.table.snapshots():
+            if missing := self._missing(snapshot):
+                found[str(snapshot.snapshot_id)] = sorted(missing)
+        return found
+
+    def _missing(self, snapshot: Snapshot) -> set[str]:
+        if not _path(snapshot.manifest_list).exists():
+            return {_name(snapshot.manifest_list)}
+        missing = set()
+        for manifest in snapshot.manifests(self.table.io):
+            if not _path(manifest.manifest_path).exists():
+                missing.add(_name(manifest.manifest_path))
+                continue
+            for entry in manifest.fetch_manifest_entry(self.table.io, discard_deleted=True):
+                if not _path(entry.data_file.file_path).exists():
+                    missing.add(_name(entry.data_file.file_path))
+        return missing
+
 
 def revenue(state: State) -> int:
     return sum(row[2] for row in state["daily_revenue"])
+
+
+def rows_of(files: list[str]) -> list[tuple]:
+    return _state(files)["orders"]
+
+
+def _path(location: str) -> Path:
+    return Path(location.removeprefix("file://"))
 
 
 def _name(location: str) -> str:

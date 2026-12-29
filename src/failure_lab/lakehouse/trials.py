@@ -18,9 +18,9 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class Trial:
     description: str
-    expected: Mapping[str, str]  # by strategy
+    expected: dict[str, str]  # by strategy
     # What happens instead, where an experiment refuted the hypothesis. That one stays as it was.
-    refuted: Mapping[str, str] = field(default_factory=dict)
+    refuted: dict[str, str] = field(default_factory=dict)
     postgres_only: bool = False
 
     def documented(self, strategy: str) -> str:

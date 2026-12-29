@@ -85,6 +85,7 @@ class Stage:
         self.name = f"{root.name}.{title.replace('--', '.')}"
         self.journal = self.directory / "journal.jsonl"
         self.catalog = catalogs.prepare(self.name, kind, self.directory, properties)
+        self.luck = title  # so that an experiment has the same pauses each time
         self.attempts: list[dict] = []
         self.looks: list[dict] = []
         self.reads: list[dict] = []
@@ -97,14 +98,16 @@ class Stage:
         operations: Sequence[Operation],
         strike: dict | None = None,
         port: int | None = None,
-        strategy: str | None = None,
+        register: bool = False,
     ) -> Process:
         """A writer."""
         return self.launch(
             "writer",
             name,
             {
-                "strategy": strategy or self.strategy_name,
+                "strategy": self.strategy_name,
+                "register": register,
+                "luck": self.luck,
                 "marks": str(self.directory / f"marks-{name}.json"),
                 "strike": strike,
                 "operations": [operation.as_dict() for operation in operations],
