@@ -5,8 +5,10 @@ after a look at which files a commit writes. No writer had been interrupted, and
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from failure_lab.lakehouse.contention import Limits
+from failure_lab.lakehouse.history import MEMORIES
 from failure_lab.lakehouse.workload import ADDITION, CHANGE
 
 # The moments of one operation. Each is a real event in the process of the writer, see observed.py.
@@ -41,6 +43,9 @@ class Strategy:
     conflict: str = "library"  # "library", "resubmit" or "plan again"
     fresh_handle: bool = False  # loads the table again between planning and writing
     split: bool = False  # replaces rows with two commits instead of one
+    # Since F17, for those that act like ``conditional``.
+    memory: str = "lineage"  # where the name of an operation is looked for, see history.py
+    limits: Limits | None = None  # when to give up, see contention.py
 
 
 STRATEGIES = {
@@ -80,6 +85,18 @@ STRATEGIES = {
         identity=True,
         split=True,
     ),
+}
+# Variants of ``conditional``, for F17, F19 and contention. The matrix of F15 and F16 has none.
+_CONDITIONAL = STRATEGIES["conditional"]
+VARIANTS = {
+    name: replace(_CONDITIONAL, description=description, memory=name)
+    for name, description in MEMORIES.items()
+} | {
+    "bounded": replace(
+        _CONDITIONAL,
+        description="Like conditional, with limits, pauses and timeouts",
+        limits=Limits(),
+    )
 }
 RECOVERY = (
     "mark-first",

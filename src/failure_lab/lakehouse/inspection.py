@@ -16,9 +16,9 @@ from pyiceberg.manifest import ManifestContent
 from pyiceberg.table import StaticTable, Table
 from pyiceberg.table.snapshots import Snapshot
 
+from failure_lab.lakehouse.memory import OPERATION_ID
 from failure_lab.lakehouse.observed import kind_of
 from failure_lab.lakehouse.tables import RELATIONS, digest
-from failure_lab.lakehouse.writer import OPERATION_ID
 from failure_lab.validation import State
 
 FILE_KINDS = ("data", "manifest", "manifest-list", "metadata")

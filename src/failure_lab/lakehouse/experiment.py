@@ -1,26 +1,21 @@
 """Lets writers fail and meet as a case says, and judges what they leave behind."""
 
 import json
-import os
 import secrets
-import signal
-import subprocess
-import sys
 import time
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 
-from sqlalchemy import text
-
 from failure_lab.journal import read_journal
 from failure_lab.lakehouse import catalogs
 from failure_lab.lakehouse.connection import LosesTheReply
 from failure_lab.lakehouse.inspection import FILE_KINDS, Inspection, revenue
+from failure_lab.lakehouse.memory import OPERATION_ID
 from failure_lab.lakehouse.reference import Outcome, outcome, serial_outcomes
 from failure_lab.lakehouse.scenarios import (
     CASES,
@@ -33,12 +28,11 @@ from failure_lab.lakehouse.scenarios import (
     SWAPPING,
     Options,
 )
+from failure_lab.lakehouse.stage import KILLED, ExperimentError, Process, Stage, wait_until
 from failure_lab.lakehouse.tables import RELATIONS, digest
 from failure_lab.lakehouse.workload import Operation, at_the_same_time, one_after_the_other
 from failure_lab.lakehouse.writer import (
     EXIT_REJECTED,
-    OPERATION_ID,
-    URI_VARIABLE,
     as_arrow,
     make_plan,
     table_properties,
@@ -46,8 +40,6 @@ from failure_lab.lakehouse.writer import (
 from failure_lab.provenance import provenance
 from failure_lab.validation import compare_states
 
-SECONDS = 120  # when to give up waiting for a process
-KILLED = -signal.SIGKILL
 Cell = tuple[str, str]  # case and strategy
 
 # Which files nobody refers to while a writer is stopped at a point. This is how the lab knows that
@@ -62,120 +54,21 @@ LEFT_BEHIND = {
 }
 
 
-class ExperimentError(RuntimeError):
-    """The experiment itself went wrong. It says nothing about the strategy."""
-
-
-class Process:
-    """A writer, seen from outside."""
-
-    def __init__(self, run: "Run", name: str, attempt: int, operations, strike, port) -> None:
-        self.name, self.attempt = name, attempt
-        config = {
-            "writer": name,
-            "attempt": attempt,
-            "strategy": run.strategy_name,
-            "catalog": run.name,
-            "warehouse": catalogs.warehouse(run.directory),
-            "journal": str(run.journal),
-            "marks": str(run.directory / f"marks-{name}.json"),
-            "strike": strike,
-            "operations": [operation.as_dict() for operation in operations],
-        }
-        path = run.directory / f"{name}-{attempt}.json"
-        path.write_text(json.dumps(config, indent=2) + "\n")
-        self._log = path.with_suffix(".log")
-        address = catalogs.uri(run.kind, run.directory, port or catalogs.PORT)
-        with self._log.open("w") as log:
-            self._process = subprocess.Popen(
-                [sys.executable, "-W", "ignore", "-m", "failure_lab.lakehouse.writer", str(path)],
-                env={**os.environ, URI_VARIABLE: address},
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            )
-
-    @property
-    def running(self) -> bool:
-        return self._process.poll() is None
-
-    def wait_until_frozen(self) -> None:
-        """Until the kernel says that the whole process is stopped."""
-        stat = Path(f"/proc/{self._process.pid}/stat")
-
-        def stopped() -> bool:
-            if not self.running:
-                raise ExperimentError(f"{self.name} ended before it was stopped: {self.output()}")
-            return stat.read_text().rpartition(")")[2].split()[0] == "T"
-
-        wait_until(f"{self.name} is stopped", stopped)
-
-    def go_on(self) -> None:
-        self._process.send_signal(signal.SIGCONT)
-
-    def kill(self) -> None:
-        self._process.kill()
-
-    def finish(self) -> int:
-        try:
-            return self._process.wait(SECONDS)
-        finally:
-            self._process.kill()
-
-    def output(self) -> str:
-        return self._log.read_text()[-2000:]
-
-
-class Run:
-    """One case with one strategy, with a table, a catalog entry and a directory of its own."""
+class Run(Stage):
+    """One case with one strategy."""
 
     def __init__(self, case: str, strategy: str, options: Options, kind: str, root: Path) -> None:
-        self.case_name, self.strategy_name, self.kind = case, strategy, kind
-        self.case, self.strategy, self.options = CASES[case], STRATEGIES[strategy], options
-        self.directory = root / f"{case}--{strategy}"
-        self.directory.mkdir(parents=True)
-        self.name = f"{root.name}.{case}.{strategy}"
-        self.journal = self.directory / "journal.jsonl"
-        self.catalog = catalogs.prepare(self.name, kind, self.directory, self._properties())
-        self.attempts: list[dict] = []
-        self.looks: list[dict] = []
-        self.reads: list[dict] = []
-        self.problems: list[str] = []  # why this was not the experiment that it was meant to be
-        self.started = time.monotonic()
-
-    def _properties(self) -> dict[str, str]:
-        return table_properties(self.strategy)
-
-    def start(
-        self, name: str, operations: Sequence[Operation], strike: dict | None = None, port=None
-    ) -> Process:
-        attempt = 1 + sum(attempt["writer"] == name for attempt in self.attempts)
-        self.attempts.append({"writer": name, "attempt": attempt, "exit_code": None})
-        return Process(self, name, attempt, operations, strike, port)
+        self.case_name, self.case = case, CASES[case]
+        self.strategy = STRATEGIES[strategy]
+        self.options = options
+        properties = table_properties(self.strategy)
+        super().__init__(f"{case}--{strategy}", strategy, kind, root, properties)
 
     def finish(self, process: Process) -> int:
-        code = process.finish()
-        key = {"writer": process.name, "attempt": process.attempt}
-        next(a for a in self.attempts if key.items() <= a.items())["exit_code"] = code
+        code = super().finish(process)
         if code not in (0, EXIT_REJECTED, KILLED) and not self.case.reply_lost:
             self.problems.append(f"{process.name} failed: {process.output()}")
         return code
-
-    def inspect(self) -> Inspection:
-        """Through the catalog's own table, so that PyIceberg cannot hide what is there."""
-        with self.catalog.engine.connect() as db:
-            found = db.execute(
-                text("select metadata_location from iceberg_tables where catalog_name = :name"),
-                {"name": self.name},
-            )
-            return Inspection(found.scalar_one())
-
-    def look(self, label: str) -> dict:
-        self.looks.append(self.inspect().look(label))
-        return self.looks[-1]
-
-    def check(self, what: str, true: bool) -> None:
-        if not true:
-            self.problems.append(what)
 
     def check_stop(self, before: dict, here: dict, point: str) -> None:
         """The journal says that the process stopped there. Do the files and the catalog agree?"""
@@ -462,12 +355,3 @@ def run_cells(
         return list(
             pool.map(lambda cell: _run(cell, options, kind, directory), cells_for(kind, cells))
         )
-
-
-def wait_until(what: str, condition, seconds: float = SECONDS) -> None:
-    """Wait for something that can be observed. Time only decides when to give up."""
-    deadline = time.monotonic() + seconds
-    while not condition():
-        if time.monotonic() > deadline:
-            raise ExperimentError(f"gave up after {seconds:.0f} s waiting until {what}")
-        time.sleep(0.02)
