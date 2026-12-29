@@ -23,11 +23,11 @@ You need Docker Engine 25 and Compose 2.20.2 or later, and about 2.5 GB of disk 
 
 ```bash
 uv sync --locked --extra streaming
-uv run --extra streaming failure-lab streaming up         # about 30 seconds, once the images are there
+uv run --extra streaming failure-lab streaming up         # under a minute, once the images are there
 uv run --extra streaming failure-lab streaming compare healthy
 uv run --extra streaming failure-lab streaming compare consumer-crash
 uv run --extra streaming failure-lab streaming compare cdc-replay
-uv run --extra streaming failure-lab streaming evaluate   # everything: 28 runs, about one minute
+uv run --extra streaming failure-lab streaming evaluate   # everything: 28 runs, one or two minutes
 uv run --extra streaming failure-lab streaming down
 ```
 
@@ -47,7 +47,7 @@ The evidence is under `artifacts/streaming/<capture>/`:
 | `runs/<case>--<strategy>/result.json` | Attempts, exit codes, lag, progress, divergences, verdict |
 | `runs/<case>--<strategy>/sink.duckdb` | The sink itself |
 
-A complete evaluation takes about 100 MB, mostly DuckDB files. Nothing deletes them by itself.
+Most of its size is DuckDB files. Nothing deletes them by itself.
 
 ## Technologies
 
@@ -71,8 +71,9 @@ Python packages are an extra, so the batch lab does not install them, and it nev
 last committed state, and one consumer needs only one writer. It would not be for several consumers writing at once
 (F13).
 
-**Resources**, measured during `evaluate` on a machine with 22 threads: about MEMORY_TOTAL of memory in total
-(MEMORY_PARTS). The limits in the Compose file add up to 2.3 GB. Smaller machines were not tried.
+**Resources**, measured during `evaluate` on a machine with 22 threads: at most 1.3 GB of memory in total (Kafka
+Connect 0.8, Kafka 0.4, PostgreSQL 0.1), and 100 MB of evidence per evaluation. The limits in the Compose file add up
+to 2.3 GB. Smaller machines were not tried.
 
 ## Architecture
 
@@ -166,10 +167,11 @@ information for monitoring, which may be old without doing harm.
 This gives each record one *effect* in this sink. It is not exactly-once delivery: records do arrive more than once,
 and an effect outside of the DuckDB transaction, such as an e-mail, would be repeated.
 
-**The transactions of the source do not survive.** Their changes are spread over partitions, and the consumer puts them
-together as they come. In a healthy run of the resilient strategy, 65 of 68 states that a reader could see were
-states that the source never had, such as an order without its items. The figure varies a little with the timing. Each of them was the correct effect of the
-records so far, and the last one was right. The batch lab publishes complete states; this one does not, yet.
+**The transactions of the source do not survive.** Their changes are spread over partitions, and the consumer puts
+them together as they come. In a healthy run of the resilient strategy, 54 of 56 states that a reader could see were
+states that the source never had, such as an order without its items. The exact figures vary with the timing. Each of
+them was the correct effect of the records so far, and the last one was right. The batch lab publishes complete
+states; this one does not, yet.
 
 ## Observability
 

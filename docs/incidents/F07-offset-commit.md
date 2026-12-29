@@ -79,13 +79,13 @@ What the sink and Kafka said right after the crash, before the restart:
   `persist-first`. None were for the other two. The data was still right at the moment of the crash.
 - **Detection:** the consumer noticed nothing. Checks on the sink, which are not part of any strategy, would have
   noticed both kinds of damage in these runs, but [not always](#what-the-checks-cannot-see).
-- With seed 7, the same strategies failed in the same cases. The revenue was right by chance, and the history was not.
+- With seed 7, the same strategies failed in the same cases, with 1,296.61 too little or too much.
 
 ### Hypotheses that were refuted
 
 With groups of one record, killed at the first one, hypotheses 1 and 2 were **refuted** in all three cases that they
 predict as wrong. The record created an item, which is written by key. Writing it twice changed nothing, and its loss
-was repaired by a later change of the same item.
+was repaired by a later change of the same item. Until then, 30 of 168 states of `commit-first` were wrong.
 
 ```bash
 uv run --extra streaming failure-lab streaming compare consumer-crash --group-size 1 --kill-group 1
