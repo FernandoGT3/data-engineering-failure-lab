@@ -1,6 +1,6 @@
 [project]
 name = "data-engineering-failure-lab"
-version = "0.1.0"
+version = "0.1.1"
 description = "A reproducible laboratory for studying data pipeline failures, silent corruption, detection and recovery."
 readme = "README.md"
 license = "Apache-2.0"
