@@ -1,7 +1,7 @@
 # Lakehouse reliability lab
 
-Optional and experimental, in development for version 0.3.0. The [Explorer](explorer.md) shows its runs. The public demo
-does not yet.
+Optional and experimental, since version 0.3.0. The [Explorer](explorer.md) shows its runs, also in the [public
+demo](https://fernandogt3.github.io/data-engineering-failure-lab/#lakehouse).
 
 ```
 Workload → writer → data files → Iceberg metadata → catalog → snapshot → reader → validation
@@ -59,7 +59,9 @@ The table above is true for a table that nobody maintains. More trials ask what 
 | [Its partitions changed](incidents/F18-schema-partition-evolution.md#the-partitions-change) while files were ready | The library repeated the commit, and six orders got the value of another column | No repetition by the library |
 | [Its catalog was away, or locked](incidents/F16-concurrent-writers.md#with-an-end) | Writers waited without an end, or gave up too soon | Limits for conflicts and for time, and the answer "I do not know" |
 
-These are counted by question, and [not added up](explorer.md#how-to-read-it) to a rate:
+These are counted by question, and [not added up](explorer.md#how-to-read-it) to a rate. There are 98 experiments in the
+main matrix and 316 trials, so **414** that were planned. Two more populations stand beside them and are part of no total:
+371 of the 414 were repeated with SQLite, and 27 races measure what giving up costs.
 
 | `trial` | Trials | As predicted | Refuted | |
 |---|---:|---:|---:|---|
@@ -234,6 +236,20 @@ is repeated after a [change of the partitions](incidents/F18-schema-partition-ev
 something else about its files than the files do. In the evidence of the earlier phases, which it only reads, it agreed
 about all tables that can still be opened. In 11 trials of F19, an unsafe cleaning had deleted the current version of
 the metadata, and nobody can compare those.
+
+Of the 414 experiments with PostgreSQL, both agree about 398 tables. The other 16 are all known:
+
+| | Experiments | Why |
+|---|---:|---|
+| They differ | 1 | F18, `string-to-binary`: the type of a column was changed, and the rows are read as another type |
+| They differ | 1 | F18, `refined-and-repeated` with `operation-id`: files say `paid` for a column that they lack |
+| They differ | 2 | F18, `names-exchanged`: files are listed under the partition of another column |
+| Not compared | 11 | F19: an unsafe cleaning deleted the current version of the metadata |
+| Not compared | 1 | F18, `add-required-with-default`: default values, which the second reader does not know |
+
+**That both agree does not make a table right.** In 89 of those 398 experiments the outcome is wrong: an operation is
+missing or there twice, and both readers see that very table. They agree about what is stored. Whether it is what the
+business meant is a question for the reference.
 
 What it does not show: that the specification was understood correctly in the first place, by a reader that was written
 by the same people who had read the library. A second engine would be stronger.

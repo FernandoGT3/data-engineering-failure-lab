@@ -168,10 +168,14 @@ function secondReadings() {
   const differ = LAKE_RUNS.filter((r) => r.second_reading === false);
   const open = LAKE_RUNS.filter((r) => r.second_reading === null);
   const agree = LAKE_RUNS.length - differ.length - open.length;
+  const wrong = LAKE_RUNS.filter((r) => r.second_reading && r.outcome === "wrong").length;
+  const list = (runs) => h("ul", null, runs.map((r) => h("li", null, h("a", { href: lakeAddress(r) }, `${lakeName(r)}, ${r.strategy}`), `: ${r.outcome}`)));
   return section("Read a second time, without PyIceberg",
     h("p", null, "After each run, a small reader of this lab opens the metadata, the lists of files and the files themselves, and compares snapshots, files, partitions, statistics and rows with what PyIceberg says. It takes no part in any strategy."),
     h("p", { id: "second-readings" }, badge(agree ? "good" : "none", "=", `${count(agree)} agree`), " ", badge(differ.length ? "bad" : "none", "≠", `${count(differ.length)} differ`), " ", badge(open.length ? "warn" : "none", "?", `${count(open.length)} not compared, which says nothing about them`)),
-    differ.length ? h("ul", null, differ.map((r) => h("li", null, h("a", { href: lakeAddress(r) }, `${lakeName(r)}, ${r.strategy}`)))) : null);
+    h("p", { id: "agree-about-wrong" }, `Two readers that agree have read the same table. That does not make it right: in ${count(wrong)} of the runs about which they agree, the outcome is wrong.`),
+    differ.length ? [h("h3", null, "Where they differ"), list(differ)] : null,
+    open.length ? h("details", { id: "not-compared" }, h("summary", null, `Not compared (${count(open.length)})`), h("p", null, "Either there is no current version of the table left to read, or the second reader does not know something in it. Each run gives its reason."), list(open)) : null);
 }
 
 // ---------------------------------------------------------------- One run

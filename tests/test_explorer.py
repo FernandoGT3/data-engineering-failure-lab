@@ -688,6 +688,33 @@ def test_what_nobody_compared_or_recorded_is_not_shown_as_success(varied_history
     assert "Its outcome proves nothing" in text and "the fault did not happen" in text
 
 
+def test_agreement_of_two_readers_is_not_shown_as_a_right_result(site, visit):
+    runs = _lake(site)["runs"]
+    main = visit("lakehouse")
+    wrong = [r for r in runs if r["second_reading"] is True and r["outcome"] == "wrong"]
+    said = main.one(id="agree-about-wrong").text
+    assert (
+        wrong
+        and f"in {len(wrong)} of the runs about which they agree, the outcome is wrong" in said
+    )
+    counted = main.one(id="second-readings").text
+    for found, word in ((True, "agree"), (False, "differ"), (None, "not compared")):
+        assert f"{sum(r['second_reading'] is found for r in runs)} {word}" in counted
+    # Every run without agreement can be reached from here, with its outcome.
+    open_ = [r for r in runs if r["second_reading"] is None]
+    assert open_ and len(list(main.one(id="not-compared").all("li"))) == len(open_)
+    links = {a.attributes["href"] for a in main.all("a")}
+    for run in runs:
+        if run["second_reading"] is not True:
+            assert any(run["id"] in link for link in links), run["id"]
+
+
+def test_the_images_of_the_streaming_runs_are_named(site, visit):
+    versions = json.loads((site / "data" / "streaming.json").read_text())["versions"]
+    text = visit("streaming").text
+    assert versions["images"] and all(image in text for image in versions["images"])
+
+
 def test_a_report_without_the_lakehouse_says_so(batch_only, visit):
     for view in LAKEHOUSE_VIEWS:
         assert "failure-lab lakehouse" in visit(view, output=batch_only).text
