@@ -144,6 +144,8 @@ def test_runs_with_other_data_are_not_counted_with_the_documented_ones(evidence)
     overview = collect(evidence)[0]
     assert cell(overview, *CHECKED)["options"] == {"seed": 7, "orders": 9}
     assert "matrix zombie-writer conditional: not run" in undocumented(overview)
+    assert population(overview, "matrix")["recorded"] == 0
+    assert population(overview, "matrix")["outcomes"] == {}
     assert len(collect(evidence, matrix_only=True)[0]["runs"]) < len(overview["runs"])
 
 

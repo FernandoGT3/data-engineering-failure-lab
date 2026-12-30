@@ -86,8 +86,17 @@ Checked on 2026-12-28. Debezium 3.8 was
 | psycopg | 3.3 | LGPL-3.0 | Writes the workload; used as it is, and not redistributed |
 | DuckDB | as in the batch lab | MIT | See below |
 
-Images are pinned by digest: the tags of Debezium are published again, and one changed on the day of this check. The
-Python packages are an extra, so the batch lab does not install them, and it never starts a container.
+Images are pinned by digest, so nobody gets another one without noticing. **For Debezium, that does not make them
+last.** On 2026-12-30, its registry had built the tag `3.8.0.Final` anew almost every night, and no longer had any of
+the earlier digests. A machine that has the image already is not affected. A new one can only start this lab as long as
+the digest is there, and that of version 0.2.0 is gone. Until there is [a way that lasts](limitations.md#streaming),
+put the digest of the day into `infra/streaming/compose.yaml`:
+
+```bash
+docker buildx imagetools inspect quay.io/debezium/connect:3.8.0.Final --format '{{.Manifest.Digest}}'
+```
+
+The Python packages are an extra, so the batch lab does not install them, and it never starts a container.
 
 **DuckDB as the sink** is adequate for what is studied here. Its transactions are durable, a killed writer leaves the
 last committed state, and one consumer needs only one writer. It would not be for several consumers writing at once

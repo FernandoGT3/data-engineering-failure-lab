@@ -61,7 +61,7 @@ services:
       start_period: 90s
 
   connect:
-    image: quay.io/debezium/connect:3.8.0.Final@sha256:269e1be6a99f5a76a9e9d8519334c16c3ef03d54128a2ba01f3b65f6d7a280b0
+    image: quay.io/debezium/connect:3.8.0.Final@sha256:345d0439a267fe49250d17736adef3462ef3716591b5f9b4ddffb1b07c6a586c
     depends_on:
       kafka: { condition: service_healthy }
       postgres: { condition: service_healthy }
