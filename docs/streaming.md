@@ -117,7 +117,8 @@ repeat an experiment in years.
 
 **What ran.** The name of the image is `failure-lab-connect:` and the start of the SHA-256 of that Dockerfile, and
 `capture.json` has it. A changed file is another image, and never the old one under the same name. The file is the only
-thing that the build gets from your machine. It contains no password: the worker reads it from its environment.
+thing that the build gets from your machine. It contains no password: the worker reads it from its environment. Two
+builds have the same files, and another image ID, because it includes the time of the build.
 
 **No image is published.** GitHub's registry was considered. It would save some seconds, and add an account that has to
 exist, a package with software of others to look after, and nothing that lasts longer than its parts.
