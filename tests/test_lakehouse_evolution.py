@@ -1,6 +1,5 @@
 """F18, taken apart: how a writer finds its columns, and how that is judged. With SQLite."""
 
-import json
 from datetime import date
 
 import pytest
@@ -11,17 +10,18 @@ pytest.importorskip("pyiceberg", reason="needs: uv sync --extra lakehouse")
 from failure_lab.journal import read_journal
 from failure_lab.lakehouse import evolution_experiment as f18
 from failure_lab.lakehouse.catalogs import SCHEMA
+from failure_lab.lakehouse.description import describe
 from failure_lab.lakehouse.evolution import CHANGED, LATER, PARTITIONED, READ, WRITTEN
 from failure_lab.lakehouse.evolution_experiment import (
     AMOUNT,
     NEW,
     ORDER,
     STATUS,
+    _reason,
     contents,
     differing,
     partition_by,
     same,
-    shape,
 )
 from failure_lab.lakehouse.independent import _fits
 from failure_lab.lakehouse.scenarios import METADATA, PLANNED
@@ -201,8 +201,12 @@ def test_files_of_three_specs_are_one_table(lab):
     partition_by("order_date", without=("status",))(lab.load())
     do(lab, "lineage", change("op-4", "reprice", "b", 1))
     table = lab.load()
-    found = shape(table)
-    assert [list(fields) for fields in found["specs"].values()] != []
+    found = describe(table.metadata_location)
+    assert [[f["name"] for f in spec["fields"]] for spec in found["specs"]] == [
+        [],
+        ["status"],
+        ["order_date"],
+    ]
     assert found["snapshots"][-1]["files_by_spec"] == {1: 1, 2: 1}
     for question in ("status = 'paid'", "order_date = '2026-01-05' and status = 'paid'"):
         assert table.scan(row_filter=question).to_arrow()["order_id"].to_pylist() == ["a"]
@@ -285,19 +289,6 @@ def test_reasons_do_not_say_where_the_lab_was_run():
     assert f18._reason("") is None
 
 
-def test_the_shape_of_a_table_has_no_place_either(lab):
-    f18.add_channel(lab.load())
-    partition_by("order_date")(lab.load())
-    do(lab, "by-id", CHEAPER)
-    text = json.dumps(shape(lab.load()))
-    assert str(lab.directory) not in text and "file:" not in text
-    found = json.loads(text)
-    # PyIceberg replaces rows with two snapshots in one commit.
-    assert (found["schema"], found["spec"], len(found["snapshots"])) == (1, 1, 4)
-    assert found["snapshots"][-1]["schema"] == 1
-    assert found["specs"]["1"] == [{"column": 4, "name": "order_date", "how": "identity"}]
-
-
 def test_every_trial_has_something_that_does_it():
     assert set(f18.ATTEMPTS) == set(CHANGED)
     assert set(f18.TURNS) == set(WRITTEN)
@@ -317,3 +308,12 @@ def test_a_refuted_hypothesis_is_still_there():
     assert len(refuted) == 6
     assert all(expected != instead for _, _, expected, instead in refuted)
     assert sum(len(trial.expected) for family in trials for trial in family.values()) == 114
+
+
+def test_the_reason_is_the_error_and_not_what_is_drawn_below_it():
+    drawn = (
+        "Traceback (most recent call last):\n  File x\nValueError: Mismatch in fields:\n┏━━┓\n└──┘"
+    )
+    assert _reason(drawn) == "ValueError: Mismatch in fields:"
+    assert _reason("cannot open file:///home/x") == "cannot open "
+    assert _reason("") is None

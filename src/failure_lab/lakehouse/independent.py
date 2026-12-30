@@ -85,6 +85,7 @@ class Snapshot:
     operation: str
     schema: int
     manifest_list: str
+    summary: dict
 
 
 class Reading:
@@ -101,6 +102,7 @@ class Reading:
         self._found = found
         self.root = local(found["location"])
         self.uuid: str = found["table-uuid"]
+        self.properties: dict[str, str] = found.get("properties", {})
         self.current = _identity(found.get("current-snapshot-id"))
         self.schema: int = found["current-schema-id"]
         self.schemas = {s["schema-id"]: tuple(map(_column, s["fields"])) for s in found["schemas"]}
@@ -125,6 +127,7 @@ class Reading:
             found["summary"]["operation"],
             found["schema-id"],
             self._key(found["manifest-list"]),
+            found["summary"],
         )
 
     def _key(self, location: str) -> str:
@@ -227,10 +230,15 @@ class Reading:
                 files[file.path] = file
         return files
 
+    def files_of(self, snapshot: str) -> set[str]:
+        """Everything that a reader of this snapshot needs, except the metadata itself."""
+        found = {self.snapshots[snapshot].manifest_list, *(self.manifests[snapshot] or {})}
+        return found | (self.files[snapshot] or {}).keys()
+
     # --- storage
 
     @cached_property
-    def _known(self) -> set[str]:
+    def known(self) -> set[str]:
         """Everything that the metadata names, as far as it can still be followed."""
         known = {*self.versions, *(s.manifest_list for s in self.snapshots.values())}
         for key, content in self._contents.items():
@@ -243,11 +251,11 @@ class Reading:
 
     @property
     def missing(self) -> list[str]:
-        return sorted(self._known - self._there)
+        return sorted(self.known - self._there)
 
     @property
     def unreferenced(self) -> list[str]:
-        return sorted(self._there - self._known)
+        return sorted(self._there - self.known)
 
     # --- rows
 

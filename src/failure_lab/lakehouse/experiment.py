@@ -15,6 +15,7 @@ from failure_lab.journal import read_journal
 from failure_lab.lakehouse import catalogs
 from failure_lab.lakehouse.connection import LosesTheReply
 from failure_lab.lakehouse.crosscheck import problems_of, second_reading
+from failure_lab.lakehouse.description import describe
 from failure_lab.lakehouse.inspection import FILE_KINDS, Inspection, revenue
 from failure_lab.lakehouse.memory import OPERATION_ID
 from failure_lab.lakehouse.precedence import known_precedence
@@ -291,6 +292,7 @@ def _judge(run: Run, before: list[Operation], concurrent: list[Operation]) -> di
         "snapshots": snapshots,
         "versions": final.versions,
         "second_reading": reading,
+        "table": describe(final.location),
         "metadata": f"warehouse/{'/'.join(final.location.rsplit('/', 4)[1:])}",
         "seconds": round(time.monotonic() - run.started, 2),
     }

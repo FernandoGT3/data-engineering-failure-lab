@@ -7,6 +7,7 @@ against what the business meant. Neither of them knows how a writer finds its co
 
 import json
 import random
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
@@ -188,52 +189,14 @@ def _text(row: dict | None) -> dict | None:
     return row and {str(number): str(value) for number, value in sorted(row.items())}
 
 
-def shape(table: Table) -> dict:
-    """Which schemas and partitions the table knows, and which of them each snapshot used."""
-    found = Reading(table.metadata_location)
-    chain = found.ancestors
-    return {
-        "schemas": {
-            i: [
-                {"id": c.number, "name": c.name, "type": c.type.lower(), "required": c.required}
-                for c in columns
-            ]
-            for i, columns in found.schemas.items()
-        },
-        "schema": found.schema,
-        "specs": {
-            i: [
-                {"column": f["source-id"], "name": f["name"], "how": f["transform"]} for f in fields
-            ]
-            for i, fields in found.specs.items()
-        },
-        "spec": found.spec,
-        "snapshots": [
-            {
-                "id": i,
-                "parent": s.parent,
-                "operation": s.operation,
-                "schema": s.schema,
-                "current": i == found.current,
-                "ancestor": i in chain,
-                "files_by_spec": _count(file.spec for file in (found.files[i] or {}).values()),
-            }
-            for i, s in found.snapshots.items()
-        ],
-    }
-
-
-def _count(specs) -> dict[int, int]:
-    counts: dict[int, int] = {}
-    for spec in specs:
-        counts[spec] = counts.get(spec, 0) + 1
-    return dict(sorted(counts.items()))
-
-
 def _reason(output: str) -> str | None:
-    """The last line of a traceback, without the place where the lab was run."""
+    """The error of a traceback, without the place where the lab was run.
+
+    It is not always in the last line. PyIceberg draws a table below some of them.
+    """
     lines = [line for line in output.strip().splitlines() if line and not line.startswith(" ")]
-    return lines[-1].partition("file://")[0][:200] if lines else None
+    errors = [line for line in lines if re.match(r"[A-Za-z_][\w.]*: ", line)] or lines
+    return errors[-1].partition("file://")[0][:200] if errors else None
 
 
 def _stage(title: str, strategy: str, kind: str, root: Path, more: dict | None = None) -> Stage:
@@ -345,7 +308,6 @@ def _outcome(stage: Stage, end: dict, meant: Rows, without: Rows) -> str:
 
 
 def _result(stage, trials, family, name, strategy, outcome, end, meant, without, **more) -> dict:
-    table = stage.catalog.load_table(IDENTIFIER)
     told = [
         entry.get("reason")
         for line in stage.journal.read_text().splitlines()
@@ -360,8 +322,6 @@ def _result(stage, trials, family, name, strategy, outcome, end, meant, without,
         outcome=outcome,
         rows=differing(meant if end["code"] == 0 else without, end["found"]),
         reasons=[reason for reason in [*told, end["reason"]] if reason],
-        shape=shape(table),
-        snapshots=stage.inspect().snapshots(),
         **more,
     ) | {"evidence": stage}
 
@@ -572,8 +532,6 @@ def read(name: str, options: Options, kind: str, root: Path) -> list[dict]:
                 description=READERS[reader],
                 rows=said,
                 reasons=[reason] if reason else [],
-                shape=shape(table),
-                snapshots=stage.inspect().snapshots(),
             )
             | {"evidence": stage}
         )
@@ -925,8 +883,6 @@ def later(name: str, strategy: str, options: Options, kind: str, root: Path) -> 
             outcome="right" if right else "wrong",
             facts=facts,
             looks=stage.looks,
-            shape=shape(table()),
-            snapshots=final.snapshots(),
         )
         | {"evidence": stage}
     ]

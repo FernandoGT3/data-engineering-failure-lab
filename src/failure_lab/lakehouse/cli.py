@@ -22,7 +22,7 @@ from failure_lab.lakehouse.contention_experiment import (
     race,
 )
 from failure_lab.lakehouse.crosscheck import verify
-from failure_lab.lakehouse.experiment import ExperimentError, run_cells
+from failure_lab.lakehouse.experiment import ExperimentError, new_directory, run_cells
 from failure_lab.lakehouse.inspection import Inspection
 from failure_lab.lakehouse.scenarios import CASES, CELLS, SCENARIOS, Options
 from failure_lab.lakehouse.storm import STORM_STRATEGIES, storm
@@ -148,7 +148,10 @@ def _races(args: argparse.Namespace) -> int:
     guesses = check_guesses(results)
     text = races_as_markdown(results, guesses)
     print(text)
-    _save(args.reports_dir, f"races-{args.catalog}", text, {"races": results, "guesses": guesses})
+    found = {"races": results, "guesses": guesses}
+    _save(args.reports_dir, f"races-{args.catalog}", text, found)
+    evidence = new_directory(catalogs.STATE_DIR, args.catalog, Options()) / "races.json"
+    evidence.write_text(json.dumps(found, indent=2, default=str) + "\n")
     # The guesses are about quantities. They may be wrong, and that is no error.
     return EXIT_REFUTED if any(r[key] for r in results for key in MUST_BE_EMPTY) else EXIT_OK
 

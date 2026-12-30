@@ -1,4 +1,4 @@
-"""Every trial of F17, F18, F19 and the others, with both catalogs. As ``test_lakehouse_live.py``."""
+"""Every trial of F17, F18, F19 and the others, with both catalogs. See test_lakehouse_live.py."""
 
 import json
 import os
@@ -82,6 +82,13 @@ def test_the_outcome_is_the_documented_one(kind, family, case, strategy, evaluat
     assert result["hypothesis"]["held"] == (
         strategy not in trial.refuted if trial.predicted else None
     )
+
+
+def test_families_with_a_case_of_the_same_name_can_run_together(tmp_path):
+    case = "taken-back-and-expired"
+    found = run_trials(["forgotten", "continued"], Options(), "sqlite", tmp_path, 4, case)
+    assert len(found) == 11 and all(r["hypothesis"]["as_documented"] for r in found)
+    assert len({r["evidence"] for r in found}) == 11
 
 
 @pytest.mark.parametrize("kind", EACH["cleaned"])

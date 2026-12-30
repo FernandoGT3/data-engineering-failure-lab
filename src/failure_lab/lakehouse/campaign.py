@@ -1,4 +1,4 @@
-"""Runs the trials of F17, F18, F19 and the others, several at once, and keeps the evidence of each."""
+"""Runs the trials of F17, F18, F19 and the others, and keeps the evidence of each."""
 
 import json
 from collections.abc import Callable
@@ -6,17 +6,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from failure_lab.lakehouse import catalogs
-from failure_lab.lakehouse.cleaning import CLEANED, FORGOTTEN, MAINTAINED
 from failure_lab.lakehouse.cleaning_experiment import cleaned
-from failure_lab.lakehouse.contention import TROUBLES
 from failure_lab.lakehouse.contention_experiment import troubled
-from failure_lab.lakehouse.continuity import CONTINUED
 from failure_lab.lakehouse.continuity_experiment import continued
 from failure_lab.lakehouse.crosscheck import problems_of, second_reading
-from failure_lab.lakehouse.evolution import CHANGED, LATER, PARTITIONED, READ, WRITTEN
+from failure_lab.lakehouse.description import describe
 from failure_lab.lakehouse.evolution_experiment import changed, later, partitioned, read, written
 from failure_lab.lakehouse.experiment import new_directory, run_cells
-from failure_lab.lakehouse.history import ASKED, FOLLOWED, RESENT
+from failure_lab.lakehouse.explained import GROUPS, TRIALS
 from failure_lab.lakehouse.history_experiment import asked, followed, resent
 from failure_lab.lakehouse.maintenance_experiment import maintained
 from failure_lab.lakehouse.scenarios import BOUNDED, CASES, Options
@@ -25,30 +22,24 @@ from failure_lab.lakehouse.trials import Trial, cells
 
 Work = Callable[[Options, str, Path], list[dict]]
 
-FAMILIES: dict[str, tuple[dict[str, Trial], Callable, bool]] = {
-    # The last one: whether each strategy needs a table of its own.
-    "resent": (RESENT, resent, True),
-    "asked": (ASKED, asked, False),
-    "followed": (FOLLOWED, followed, False),
-    "cleaned": (CLEANED, cleaned, True),
-    "forgotten": (FORGOTTEN, resent, True),
-    "troubles": (TROUBLES, troubled, True),
-    "maintained": (MAINTAINED, maintained, True),
-    "continued": (CONTINUED, continued, True),
-    "changed": (CHANGED, changed, True),
-    "read": (READ, read, False),
-    "written": (WRITTEN, written, True),
-    "partitioned": (PARTITIONED, partitioned, True),
-    "later": (LATER, later, True),
+# What does the trials of a family, and whether each strategy needs a table of its own.
+_WORK: dict[str, tuple[Callable, bool]] = {
+    "resent": (resent, True),
+    "asked": (asked, False),
+    "followed": (followed, False),
+    "cleaned": (cleaned, True),
+    "forgotten": (resent, True),
+    "troubles": (troubled, True),
+    "maintained": (maintained, True),
+    "continued": (continued, True),
+    "changed": (changed, True),
+    "read": (read, False),
+    "written": (written, True),
+    "partitioned": (partitioned, True),
+    "later": (later, True),
 }
-INCIDENTS = {
-    "F17": ("resent", "asked", "followed"),
-    "F18": ("changed", "read", "written", "partitioned", "later"),
-    "F19": ("cleaned", "forgotten"),
-    "contention": ("troubles",),
-    "maintenance": ("maintained",),
-    "memory": ("continued",),
-}
+FAMILIES = {name: (trials, *_WORK[name]) for name, trials in TRIALS.items()}
+INCIDENTS = GROUPS
 
 
 def families_for(kind: str) -> list[str]:
@@ -77,14 +68,15 @@ def run_trials(
     case: str | None = None,
 ) -> list[dict]:
     catalogs.ensure(kind)
-    directory = new_directory(root, kind, options)
+    # One for each family, because some of their cases have the same name.
+    directories = {family: new_directory(root, kind, options) for family in families}
     tasks = [task for family in families for task in _tasks(family, case, kind)]
 
     def run(task: tuple[str, tuple]) -> list[dict]:
         family, cell = task
         try:
             # The name of the directory becomes a part of the name in the catalog, so it is unique.
-            return _keep(FAMILIES[family][1](*cell, options, kind, directory))
+            return _keep(FAMILIES[family][1](*cell, options, kind, directories[family]))
         except Exception as error:
             raise ExperimentError(f"{family}: {' with '.join(cell)}: {error}") from error
 
@@ -109,6 +101,7 @@ def _keep(results: list[dict]) -> list[dict]:
             result["hypothesis"] |= {"held": False, "as_documented": False}
     kept = {
         "metadata": f"warehouse/{'/'.join(location.rsplit('/', 4)[1:])}",
+        "table": describe(location),
         "results": [{k: v for k, v in r.items() if k != "evidence"} for r in results],
     }
     (stage.directory / "result.json").write_text(json.dumps(kept, indent=1, default=str) + "\n")

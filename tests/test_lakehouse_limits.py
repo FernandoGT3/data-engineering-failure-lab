@@ -197,6 +197,23 @@ def test_the_check_of_races_finds_a_table_in_the_wrong_order(tmp_path):
 # --- the campaign ---------------------------------------------------------------------------------
 
 
+# As in the documentation. Whoever adds a trial or finds a hypothesis refuted has to say so there.
+PLANNED = {"F17": 58, "F18": 114, "F19": 56, "contention": 15, "maintenance": 18, "memory": 36}
+REFUTED = [
+    ("catalog-away", "bounded"),
+    ("hung-writer", "any-snapshot"),
+    ("hung-writer", "carried"),
+    ("hung-writer", "ledger"),
+    ("hung-writer", "lineage"),
+    ("month-to-day", "pyiceberg"),
+    ("name-reused", "by-name"),
+    ("name-reused-and-refused", "by-name"),
+    ("partition-by-month", "pyiceberg"),
+    ("refined-and-repeated", "conditional"),
+    ("remove-partition-source", "pyiceberg"),
+]
+
+
 def test_the_hypotheses_cover_what_is_run():
     for trials, _, _ in campaign.FAMILIES.values():
         for trial in trials.values():
@@ -205,8 +222,12 @@ def test_the_hypotheses_cover_what_is_run():
     refuted = [
         (case, s) for t, _, _ in campaign.FAMILIES.values() for case in t for s in t[case].refuted
     ]
-    assert len(refuted) == 5
-    assert sum(len(cells(trials)) for trials, _, _ in campaign.FAMILIES.values()) == 129
+    assert sorted(refuted) == REFUTED
+    planned = {
+        incident: sum(len(cells(campaign.FAMILIES[name][0])) for name in names)
+        for incident, names in campaign.INCIDENTS.items()
+    }
+    assert planned == PLANNED
     assert {name for names in campaign.INCIDENTS.values() for name in names} == set(
         campaign.FAMILIES
     )
@@ -273,10 +294,12 @@ def test_a_few_trials_end_as_documented(what, case, held, tmp_path, monkeypatch,
         ["trial", "contention", "--catalog", "sqlite"],
         ["trial", "F17", "--case", "old-reader"],
         ["trial", "F17", "--orders", "4"],
-        ["trial", "F18"],
+        ["trial", "F12"],
     ],
 )
-def test_invalid_usage(arguments):
+def test_invalid_usage(arguments, monkeypatch):
+    # A name that becomes valid one day must not run its trials here. It happened with F18.
+    monkeypatch.setattr("failure_lab.lakehouse.cli.run_trials", lambda *a, **k: pytest.fail("ran"))
     with pytest.raises(SystemExit) as error:
         cli(arguments)
     assert error.value.code == 2
