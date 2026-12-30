@@ -652,13 +652,31 @@ def two_with_one_name(lab: Lab) -> tuple[Path, Path]:
     return needed, orphan
 
 
+def test_a_dry_run_that_breaks_leaves_no_plan(lab, monkeypatch):
+    """Half a plan would look like a whole one."""
+    do(lab, "lineage", A)
+    litter(lab)
+
+    def breaks(*_, **__):
+        raise OSError("the storage does not answer")
+
+    monkeypatch.setattr(maintenance, "stored", breaks)
+    with pytest.raises(OSError, match="does not answer"):
+        clean(lab, "unreferenced", dry_run=True)
+    assert not (lab.directory / "inventory.json").exists()
+    assert ended(lab)["state"] == "unknown"
+    assert ended(lab)["reason"] == "OSError"
+
+
 def test_files_with_one_name_in_two_directories_are_two_files(lab):
     needed, _ = two_with_one_name(lab)
     assert {"data/day=1/part-0.parquet", "data/day=2/part-0.parquet"} < set(stored(lab.load()))
     assert lab.inspect().storage()["data"]["unreferenced"] == ["day=2/part-0.parquet"]
     assert clean(lab, "unreferenced") == ["data/day=2/part-0.parquet"]
     assert needed.exists()
-    assert lab.ids() == ["a", "b"]
+    assert sorted(lab.load().scan().to_arrow()["order_id"].to_pylist()) == ["a", "b"]
+    with pytest.raises(ValueError, match="without the numbers"):
+        lab.ids()  # it would look as if everything in this file were empty
 
 
 def test_the_judge_tells_two_files_with_one_name_apart(lab):

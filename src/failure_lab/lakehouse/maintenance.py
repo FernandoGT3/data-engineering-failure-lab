@@ -219,8 +219,11 @@ class Cleaner:
         except Unknown as error:
             reason = str(error)
             raise
+        except Exception as error:
+            reason = type(error).__name__
+            raise
         finally:
-            if self._dry:
+            if self._dry and self.state != "unknown":  # half a plan would look like a whole one
                 self.state = "planned"
                 self._write_plan(reason)
             self._observer.note(
