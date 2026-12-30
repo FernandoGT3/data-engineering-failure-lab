@@ -65,6 +65,8 @@ engines on the same table.
 | OPS-05 | Tests that cost less time | All of them take about 25 minutes on CI, in nine jobs side by side, and most of an hour on a laptop | Python starts often and slowly, and the tests of the Explorer start a browser for each page. [Measure](observability.md) first | P2 |
 | OPS-06 | Try the Explorer in other browsers, for each release | By hand, in [WebKit](explorer.md#limitations) | An automatic run in Firefox and WebKit, on CI | P2 |
 | OPS-07 | **Check the settings that are really in use, in every lab.** What a file or a variable asks for is not what runs, until somebody has asked the running system | Done for Kafka Connect in 0.3.0 | [The rest](#settings-that-are-really-in-use) | P1 |
+| OPS-08 | A report without batch runs | Done in 0.3.1. [See below](#a-report-without-batch-runs) | – | – |
+| OPS-09 | The bar at the side, in a low window | Open. Below a height of about 740 pixels, the choice of the theme and the origin of the report lie over the last views of the menu. The page itself, printing and phones are not affected | Let the bar scroll, or end the menu above it, with a test of the height | P2 |
 
 F12, F13 and F14 are questions of their own, in the [roadmap](roadmap.md#phase-6-streaming-and-cdc-failure-lab).
 
@@ -91,6 +93,21 @@ compare it with what was asked for, keep it with the evidence, and refuse to jud
 Nothing but the first row is implemented. Which settings matter has to be decided for each hypothesis first, or the list
 gets long and says little.
 
+### A report without batch runs
+
+Whoever followed the first steps in the notes of version 0.3.0 ran 43 experiments of the lakehouse lab. Then `report`
+answered "0 runs", and the Overview "There are no runs in this report". All 43 were in the report, below *Lakehouse*.
+
+- **Cause.** The command, the Overview and five other views took the list of batch runs for the whole report. That was right
+  until there was a second lab. Every test of a report had batch runs, so none could notice.
+- **The same mistake in other places.** A report of batch alone did not name the other labs. Streaming and lakehouse runs
+  without a readable result disappeared without a word, so a lab in which everything had been interrupted looked like one
+  that nobody had tried. Races alone looked like nothing.
+- **Correction.** `report.py` counts [what there is of each lab](explorer.md#what-is-not-there), and the command and all
+  pages use that.
+- **Tests.** Each of the eight combinations of labs, in all views and in the terminal. No verdict, hypothesis or evidence
+  was changed.
+
 ## For the external list
 
 Which entries may be the same. Nothing is merged or renamed here. That is a decision for whoever keeps that list:
@@ -109,3 +126,4 @@ Which entries may be the same. Nothing is merged or renamed here. That is a deci
 | OPS-02, OPS-03 | Entries about reproducing old versions | |
 | OPS-05 | An entry about the duration of the tests | |
 | OPS-07 | Entries about evidence, versions or the environment of an experiment | It concerns all three labs, so it may be part of an existing entry |
+| OPS-08, OPS-09 | Entries about the Explorer | OPS-08 is done |

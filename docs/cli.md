@@ -76,7 +76,7 @@ repetitions of the same experiment share it.
 [the streaming lab](streaming.md#run-it). `up`, `status`, `down`, `compare` and `evaluate` also need Docker.
 [`prune`](streaming.md#resources-and-retention) and [`detection`](streaming.md#reconciliation) do not.
 
-Streaming runs are not part of `history`. `report` includes them, from `artifacts/streaming` or `--streaming-dir`, and
+Streaming runs are not part of `history`, which only knows batch. `report` includes them, from `artifacts/streaming` or `--streaming-dir`, and
 needs neither the extra nor Docker for that. `demo --streaming-dir artifacts/streaming` adds the documented matrix to
 the demo, and refuses if it is not complete.
 

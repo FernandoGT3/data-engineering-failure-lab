@@ -6,7 +6,7 @@ answers "what did consumers see, who noticed, and is it right now?".
 ![Two strategies in the same incident](images/explorer-compare-light.png)
 
 The [public demo](https://fernandogt3.github.io/data-engineering-failure-lab/) is the output of `failure-lab demo`,
-built and published by GitHub Actions. It shows 570 recorded runs of version 0.3.0:
+built and published by GitHub Actions. It shows 570 recorded runs of version 0.3.1:
 
 | Lab | Runs | Beside them, and not counted |
 |---|---|---|
@@ -32,7 +32,36 @@ lakehouse runs in `artifacts/lakehouse`. `demo` first runs every batch incident 
 minutes, and reports only those runs. With `--streaming-dir` it adds the documented streaming experiments, and nothing
 else that is in that directory. It refuses if one of the 92 is missing or did not end as documented. `--lakehouse-dir`
 does the same with the 414 documented runs of the lakehouse lab. The public demo has [both, and the
-races](releasing.md#3-publish-the-demo). `report` and `demo` print the address of a page. Open it in a browser: it needs no server and no network.
+races](releasing.md#3-publish-the-demo).
+
+Both commands print what the report has of each lab, and the address of a page. Open it in a browser: it needs no server
+and no network. This is what somebody sees who has only tried the lakehouse lab:
+
+```text
+batch      no runs
+streaming  no runs
+lakehouse  43 runs with a result
+open file:///…/reports/explorer/index.html
+```
+
+## What is not there
+
+The three labs do not depend on each other. A report may have one of them, two, all or none, and each view only speaks for
+its own lab. These are different things, and are shown as such:
+
+| | Batch | Streaming | Lakehouse |
+|---|---|---|---|
+| **No run of this lab** | "Nothing of it is in this report" in the Overview. Its views say how to make some, and where the other runs are | The same | The same. Races alone are shown as races |
+| **No run at all** | "There are no runs in this report", with the first steps of each lab | The same | The same |
+| **A run without a result** | Listed as running, waiting, interrupted, failed or unreadable, and not judged | Counted: it is still running, was interrupted, or failed | The same |
+| **A result that cannot be read** | Listed as unreadable | Counted: it is damaged, or from another version of the lab | The same |
+| **A result that says that it is incomplete** | Batches that are late or missing, or deliveries that were withheld | "Stopped short and said so" (`unproven`) | Words of each question, such as `undecided`, `stuck` or `deferred`. A population names how many of its runs are not there |
+| **A wrong result** | "Ended up wrong or incomplete" | "Wrong at the end, while it reported success" | `wrong`, or `broken` |
+| **A right result** | "Correct at every moment", or only at the end | "Right at the end", with or without states that never existed | `right`, or `accepted` |
+
+`report.py` counts once what there is of each lab. The command and all pages use that. The numbers of different labs are
+never added up, and there is no rate over all of them: the labs ask different questions, and many experiments are meant
+to go wrong.
 
 ## Views
 
@@ -56,7 +85,7 @@ The runs of the optional [streaming lab](streaming.md) have two views of their o
 ![Outcomes of the streaming runs](images/explorer-streaming.png)
 
 `One run` begins with three questions that are easily taken for one: is anything left to read, does the consumer report
-success, and is the data right? A report without streaming runs says how to make some.
+success, and is the data right?
 
 The [lakehouse lab](lakehouse.md) has two views as well:
 
@@ -179,6 +208,7 @@ Publish the output of `demo`, not of `report`: the demo contains a fixed selecti
 Chrome and compares what they show with the same artifacts. It is skipped if Chrome is not installed, except on CI,
 where that is an error. The streaming and lakehouse views are tested with evidence of real runs that is part of the
 repository, without their tables. `tests/test_lakehouse_evidence.py` also damages, removes and changes that evidence.
+All views are opened for each of the eight combinations of labs that a report can have.
 
 ## Limitations
 
@@ -190,4 +220,5 @@ repository, without their tables. `tests/test_lakehouse_evidence.py` also damage
 - Tested automatically in Chrome. For version 0.3.0, all 732 addresses that the pages of the demo link to were also
   opened by a script, in Chrome 159 and in WebKitGTK 2.52, at the size of a desktop, a tablet and a phone. That found two
   views that were wider than a phone. Firefox was not tried.
+- Of repeated streaming and lakehouse runs, only the last one is shown. `lakehouse storm` leaves no evidence that is shown.
 - Error messages are part of the report. See above before you share one.
