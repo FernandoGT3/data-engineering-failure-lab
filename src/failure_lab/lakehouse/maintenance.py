@@ -31,7 +31,7 @@ from failure_lab.journal import Journal, read_journal
 from failure_lab.lakehouse.catalogs import IDENTIFIER, SCHEMA
 from failure_lab.lakehouse.memory import ancestors, carried
 from failure_lab.lakehouse.observed import ObservedCatalog, Observer, Strike, kind_of, watch
-from failure_lab.lakehouse.recovery import plain_expiry
+from failure_lab.lakehouse.recovery import expiry, without_the_mark
 from failure_lab.lakehouse.registry import Registry
 from failure_lab.lakehouse.writer import URI_VARIABLE, classify
 
@@ -318,7 +318,8 @@ class Cleaner:
             kept.add(snapshot.snapshot_id)
             if FENCE not in snapshot.summary.additional_properties:
                 break
-        return [s.snapshot_id for s in table.snapshots() if s.snapshot_id not in kept]
+        going = [s.snapshot_id for s in table.snapshots() if s.snapshot_id not in kept]
+        return without_the_mark(table.metadata, going)
 
     def _expire(self) -> None:
         def expire() -> None:
@@ -330,7 +331,7 @@ class Cleaner:
                 self._expired |= set(going)
             else:
                 self._committing = True
-                plain_expiry(table, going)
+                expiry(table, going)
             self.changes.append("expired")
             self._gone += map(str, going)
             self._observer.note("would expire" if self._dry else "expired", snapshots=self._gone)

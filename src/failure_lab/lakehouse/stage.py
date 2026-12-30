@@ -99,13 +99,14 @@ class Stage:
         strike: dict | None = None,
         port: int | None = None,
         register: bool = False,
+        strategy: str | None = None,
     ) -> Process:
         """A writer."""
         return self.launch(
             "writer",
             name,
             {
-                "strategy": self.strategy_name,
+                "strategy": strategy or self.strategy_name,
                 "register": register,
                 "luck": self.luck,
                 "marks": str(self.directory / f"marks-{name}.json"),

@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
 from failure_lab.lakehouse.contention import Limits
+from failure_lab.lakehouse.continuity import CHECKED
 from failure_lab.lakehouse.history import MEMORIES
 from failure_lab.lakehouse.workload import ADDITION, CHANGE
 
@@ -45,6 +46,7 @@ class Strategy:
     split: bool = False  # replaces rows with two commits instead of one
     # Since F17, for those that act like ``conditional``.
     memory: str = "lineage"  # where the name of an operation is looked for, see history.py
+    checked: bool = False  # does nothing if the memory contradicts the table, see continuity.py
     limits: Limits | None = None  # when to give up, see contention.py
 
 
@@ -88,21 +90,33 @@ STRATEGIES = {
 }
 # Variants of ``conditional``, for F17, F19 and contention. The matrix of F15 and F16 has none.
 _CONDITIONAL = STRATEGIES["conditional"]
-VARIANTS = {
-    name: replace(_CONDITIONAL, description=description, memory=name)
-    for name, description in MEMORIES.items()
-} | {
-    "bounded": replace(
-        _CONDITIONAL,
-        description="Like conditional, with limits, pauses and timeouts",
-        limits=Limits(),
-    ),
-    "patient": replace(
-        _CONDITIONAL,
-        description="Like bounded, but an outage does not use up the attempts",
-        limits=Limits(outages_count=False),
-    ),
-}
+VARIANTS = (
+    {
+        name: replace(_CONDITIONAL, description=description, memory=name)
+        for name, description in MEMORIES.items()
+    }
+    | {
+        name: replace(
+            _CONDITIONAL,
+            description=description,
+            memory=name.removesuffix("-checked"),
+            checked=True,
+        )
+        for name, description in CHECKED.items()
+    }
+    | {
+        "bounded": replace(
+            _CONDITIONAL,
+            description="Like conditional, with limits, pauses and timeouts",
+            limits=Limits(),
+        ),
+        "patient": replace(
+            _CONDITIONAL,
+            description="Like bounded, but an outage does not use up the attempts",
+            limits=Limits(outages_count=False),
+        ),
+    }
+)
 BOUNDED = "bounded"
 RECOVERY = (
     "mark-first",

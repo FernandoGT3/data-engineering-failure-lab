@@ -27,7 +27,9 @@ from failure_lab.lakehouse import observed
 from failure_lab.lakehouse.catalogs import IDENTIFIER, SCHEMA
 from failure_lab.lakehouse.contention import Limits
 from failure_lab.lakehouse.memory import (
+    Known,
     Undecided,
+    breaches,
     in_ledger,
     recall,
     remember,
@@ -164,9 +166,7 @@ class Writer:
     def _attempt(self, operation: Operation, mark: str | None = None) -> bool:
         """Look, plan and commit. False if somebody else was faster, and it has to be done again."""
         table = self._load()
-        if self._strategy.identity and (
-            known := recall(self._strategy.memory, table, operation.id)
-        ):
+        if self._strategy.identity and (known := self._recall(table, operation)):
             if known.dropped:
                 return self._done("not repeated, as decided")
             return self._done("found in the snapshots", snapshot=known.snapshot)
@@ -193,6 +193,12 @@ class Writer:
         if self._strategy.mark == "after":
             self._marks.set(operation.id, "done")
         return self._done("committed", effects=plan.effects)
+
+    def _recall(self, table: Table, operation: Operation) -> Known | None:
+        memory = self._strategy.memory
+        if self._strategy.checked and (found := breaches(memory, table.metadata)):
+            raise Undecided(f"the memory of the table cannot be trusted: {'; '.join(found)}")
+        return recall(memory, table, operation.id)
 
     def _within(self, limits: Limits, operation: Operation) -> None:
         """The same with an end, and with pauses. Never says more than it knows."""
@@ -239,7 +245,7 @@ class Writer:
         if self._doubt:
             try:
                 table = self._load()
-                if known := recall(self._strategy.memory, table, operation.id):
+                if known := self._recall(table, operation):
                     self._done("found in the snapshots", snapshot=known.snapshot)
                     return
                 self._settle(table)

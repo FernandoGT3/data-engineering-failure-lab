@@ -609,14 +609,14 @@ def test_a_reader_who_comes_while_the_fence_is_built_is_noticed(lab, monkeypatch
 @pytest.mark.parametrize("landed", [True, False])
 def test_it_does_not_say_more_about_a_lost_answer_than_it_knows(lab, monkeypatch, landed):
     do(lab, "lineage", A, C)
-    orphan, really = litter(lab), recovery.plain_expiry
+    orphan, really = litter(lab), recovery.expiry
 
     def expire(table, snapshots) -> None:
         if landed:
             really(table, snapshots)
         raise ConnectionError("the server closed the connection")
 
-    monkeypatch.setattr(maintenance, "plain_expiry", expire)
+    monkeypatch.setattr(maintenance, "expiry", expire)
     with pytest.raises(maintenance.Unknown, match="nobody has said"):
         clean(lab, "unreferenced", expire=True)
     assert orphan.exists()

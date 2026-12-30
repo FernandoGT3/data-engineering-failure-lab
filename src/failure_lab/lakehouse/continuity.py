@@ -67,3 +67,12 @@ CONTINUED = table(
 #     repeats a later one cannot be expressed, and the tool refuses it for such a table.
 #   * If the snapshot that broke the contract is the only one left, and the table does not say which
 #     memory it has, nothing in the table tells it from a table that has never seen an operation.
+
+# --- found out since then -------------------------------------------------------------------------
+#
+#   * The second of these is wrong, and was noticed while the tool was written. The mark can say
+#     that 6 is done with, while 7 and 8 are still to come: "all up to 6". What it cannot say is the
+#     opposite: 6 is to be done again, and 7 is not. That is what the tool refuses.
+#   * An expiry by our own tool changed the entries of ``ledger`` to ``kept``. The first version of
+#     the check took that for a breach. It was a mistake of the check: ``kept`` says that it is
+#     done.

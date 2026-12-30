@@ -10,6 +10,8 @@ from failure_lab.lakehouse.cleaning import CLEANED, FORGOTTEN, MAINTAINED
 from failure_lab.lakehouse.cleaning_experiment import cleaned
 from failure_lab.lakehouse.contention import TROUBLES
 from failure_lab.lakehouse.contention_experiment import troubled
+from failure_lab.lakehouse.continuity import CONTINUED
+from failure_lab.lakehouse.continuity_experiment import continued
 from failure_lab.lakehouse.experiment import new_directory, run_cells
 from failure_lab.lakehouse.history import ASKED, FOLLOWED, RESENT
 from failure_lab.lakehouse.history_experiment import asked, followed, resent
@@ -29,12 +31,14 @@ FAMILIES: dict[str, tuple[dict[str, Trial], Callable, bool]] = {
     "forgotten": (FORGOTTEN, resent, True),
     "troubles": (TROUBLES, troubled, True),
     "maintained": (MAINTAINED, maintained, True),
+    "continued": (CONTINUED, continued, True),
 }
 INCIDENTS = {
     "F17": ("resent", "asked", "followed"),
     "F19": ("cleaned", "forgotten"),
     "contention": ("troubles",),
     "maintenance": ("maintained",),
+    "memory": ("continued",),
 }
 
 
