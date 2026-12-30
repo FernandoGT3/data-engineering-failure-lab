@@ -117,18 +117,18 @@ jobs:
       - run: uv sync --extra lakehouse
       - run: uv run --extra lakehouse failure-lab lakehouse up
         timeout-minutes: 5
-      - run: uv run --extra lakehouse pytest tests/test_lakehouse_live.py tests/test_lakehouse_tables.py tests/test_lakehouse_core.py tests/test_lakehouse_recovery.py tests/test_lakehouse_limits.py
+      - run: uv run --extra lakehouse pytest tests/test_lakehouse_live.py tests/test_lakehouse_tables.py tests/test_lakehouse_core.py tests/test_lakehouse_recovery.py tests/test_lakehouse_limits.py tests/test_lakehouse_continuity.py tests/test_lakehouse_independent.py tests/test_lakehouse_evolution.py tests/test_lakehouse_description.py
         timeout-minutes: 20
         env:
           FAILURE_LAB_LAKEHOUSE: "1"
       - if: always()
         run: uv run --extra lakehouse failure-lab lakehouse down
 
-  # Rollback, expiry, cleaning, outages and races, with both catalogs. Deletes files only in warehouses
-  # that it has made itself.
+  # Rollback, evolution, expiry, cleaning, outages and races, with both catalogs. Deletes files only in
+  # warehouses that it has made itself.
   lakehouse-trials:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,11 +138,40 @@ jobs:
       - run: uv run --extra lakehouse failure-lab lakehouse up
         timeout-minutes: 5
       - run: uv run --extra lakehouse pytest tests/test_lakehouse_trials_live.py
-        timeout-minutes: 20
+        timeout-minutes: 35
         env:
           FAILURE_LAB_LAKEHOUSE: "1"
       - if: always()
         run: uv run --extra lakehouse failure-lab lakehouse down
+
+  # Every lakehouse experiment with the documented data, and then the Explorer with them. Fails if one
+  # of them is missing or did not end as documented. pages.yml does not publish this.
+  lakehouse-experiments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --extra lakehouse
+      - run: uv run --extra lakehouse failure-lab lakehouse up
+        timeout-minutes: 5
+      - run: uv run --extra lakehouse failure-lab lakehouse evaluate
+        timeout-minutes: 15
+      - run: uv run --extra lakehouse failure-lab lakehouse trial all
+        timeout-minutes: 20
+      - run: uv run --extra lakehouse failure-lab lakehouse races
+        timeout-minutes: 10
+      - if: always()
+        run: uv run --extra lakehouse failure-lab lakehouse down
+      - run: uv run --extra lakehouse failure-lab demo --lakehouse-dir artifacts/lakehouse
+      - run: uv run --extra lakehouse failure-lab check-export reports/demo
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: explorer-with-lakehouse
+          path: reports/demo
+          retention-days: 7
 
   # Runs all experiments, and fails if any does not behave as documented.
   demo:
