@@ -3,6 +3,7 @@
 Everything here names that project. No command can reach a container, volume or network of another.
 """
 
+import hashlib
 import json
 import os
 import secrets
@@ -22,6 +23,7 @@ from failure_lab.paths import DEFAULT_ARTIFACTS_DIR, REPO_ROOT
 
 PROJECT = "failure-lab-streaming"
 COMPOSE_FILE = REPO_ROOT / "infra" / "streaming" / "compose.yaml"
+CONNECT_FILE = REPO_ROOT / "infra" / "streaming" / "connect.Dockerfile"
 STATE_DIR = DEFAULT_ARTIFACTS_DIR / "streaming"
 PASSWORD_FILE = STATE_DIR / "services.password"
 PORTS = {
@@ -45,12 +47,25 @@ def _password() -> str:
     return PASSWORD_FILE.read_text()
 
 
+def connect_image() -> str:
+    """The image of Kafka Connect, named after the file that it is built from.
+
+    Everything in that file is fixed by a hash. So the name in the evidence says what ran, and a
+    changed file is another image instead of the old one under the same name.
+    """
+    return f"failure-lab-connect:{hashlib.sha256(CONNECT_FILE.read_bytes()).hexdigest()[:16]}"
+
+
 def compose(*arguments: str, capture: bool = False, quiet: bool = False) -> str:
     # The file goes through standard input, because Docker from a snap cannot read every directory.
     done = subprocess.run(
         ["docker", "compose", "--project-name", PROJECT, "--file", "-", *arguments],
         input=COMPOSE_FILE.read_text(),
-        env={**os.environ, "STREAMING_PASSWORD": _password()},
+        env={
+            **os.environ,
+            "STREAMING_PASSWORD": _password(),
+            "STREAMING_CONNECT_IMAGE": connect_image(),
+        },
         stdout=subprocess.PIPE if capture else None,
         stderr=subprocess.PIPE if quiet else None,
         text=True,
@@ -69,22 +84,35 @@ def up() -> None:
                 "services with another password are running, probably started from another "
                 "checkout. Remove them first with: failure-lab streaming down"
             ) from None
-    _download()
+    _get_images()
     compose("up", "--detach", "--wait", "--wait-timeout", "240")
 
 
-def _download(attempts: int = 3, pause: float = 15) -> None:
+def _get_images(attempts: int = 3, pause: float = 15) -> None:
     """Get the images that are missing. Only this is tried again, because a registry that does not
     answer says nothing about the lab. Services that do not become healthy are a failure at once."""
     for left in reversed(range(attempts)):
         try:
-            compose("pull", "--policy", "missing")
+            # By name, because a pull of everything would ask a registry for the image made here.
+            compose("pull", "--policy", "missing", "postgres", "kafka")
+            _build_connect()
             return
         except ServicesError as error:
             if not left:
                 raise
             print(f"{error} Trying again.", file=sys.stderr)
             time.sleep(pause)
+
+
+def _build_connect() -> None:
+    image = connect_image()
+    known = ["docker", "image", "inspect", "--format", "{{.Id}}", image]
+    if not subprocess.run(known, capture_output=True).returncode:
+        return
+    # Through standard input as well. So the build sees that file, and nothing else of this machine.
+    build = ["docker", "build", "--load", "--tag", image, "-"]
+    if subprocess.run(build, input=CONNECT_FILE.read_bytes()).returncode:
+        raise ServicesError("docker build of Kafka Connect failed.")
 
 
 def down() -> None:

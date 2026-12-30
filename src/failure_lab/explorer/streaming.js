@@ -90,7 +90,7 @@ function streaming(params) {
     refuted.length ? section(`Refuted hypotheses (${refuted.length})`,
       h("p", null, "They were written down before the first run, and stay as they were."),
       h("ul", { id: "stream-refuted" }, refuted.map((r) => h("li", null, h("a", { href: address("stream-run", { run: r.id }) }, `${caseText(r)}, ${r.strategy}`), `: expected ${r.hypothesis.outcome}, found ${r.outcome}`)))) : null,
-    versions ? section("What ran", h("p", { class: "quiet" }, `PostgreSQL ${versions.postgres}, Debezium ${versions.debezium}, Kafka Connect ${versions.kafka_connect}. The images are pinned by digest.`),
+    versions ? section("What ran", h("p", { class: "quiet" }, `PostgreSQL ${versions.postgres}, Debezium ${versions.debezium}, Kafka Connect ${versions.kafka_connect}, from these images: `, versions.images.flatMap((image, i) => [i ? ", " : "", h("code", null, image)]), "."),
       h("p", { class: "quiet", id: "stream-origin" }, `Recorded ${when(STREAMING.origin.first)} to ${when(STREAMING.origin.last)}, not live. Made by `, STREAMING.origin.code.flatMap((code, i) => [i ? "; " : "", codeText(code)]), ". One broker, one partitioned topic for each table, and one consumer for each run. Kafka Connect saves its positions every hour instead of every minute, which decides how much is sent again.")) : null,
   ];
 }

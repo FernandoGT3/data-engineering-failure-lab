@@ -29,9 +29,12 @@ streaming and the lakehouse lab were added:
 
 The lakehouse lab uses the image of PostgreSQL that the streaming lab uses.
 
-The streaming lab also downloads three container images: PostgreSQL (PostgreSQL License), Apache Kafka and Debezium
-(both Apache-2.0). They contain other software under other licenses, such as an operating system and Java. The project
-refers to them by digest, and does not redistribute them.
+The streaming lab also downloads two container images: PostgreSQL (PostgreSQL License) and Apache Kafka (Apache-2.0).
+They contain other software under other licenses, such as an operating system and Java. From the second one and
+Debezium's connector for PostgreSQL (Apache-2.0, from Maven Central), it [builds a third](streaming.md#the-image-of-kafka-connect)
+on your machine. The archive of the connector has its license and notices, and three libraries: the JDBC driver of
+PostgreSQL (BSD-2-Clause), Protocol Buffers (BSD-3-Clause) and `sketches-java` (Apache-2.0). The project refers to all of
+them by hash, and does not redistribute them.
 
 This matters to anyone who redistributes an environment with these packages in it, such as a container image. The
 project does not do that. This is a review of metadata, not legal advice.

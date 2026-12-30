@@ -49,6 +49,10 @@ are written separately, which is the default. With `exactly.once.source.support`
 That mode was not tested. How much falls into the gap is a setting of this experiment, and says nothing about other
 installations.
 
+**Corrected on 2026-12-30.** Until version 0.2.0 this was not true: the image [replaced the setting](../streaming.md#the-image-of-kafka-connect)
+by its default of a minute. A position could have been saved between the stop and the crash, some seconds later. In all
+captures of `reemission` with this data that were kept, 56 records were sent again, so it did not happen in any of them.
+
 ## Strategies
 
 Those of [F07](F07-offset-commit.md#strategies). For each topic and key, `resilient` also keeps the LSN of the last

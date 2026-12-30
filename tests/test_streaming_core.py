@@ -335,12 +335,69 @@ def test_without_the_extra_the_command_says_what_to_install(monkeypatch, capsys)
     assert "uv sync --extra streaming" in capsys.readouterr().err
 
 
+PINNED = re.compile(r":[\w.-]+@sha256:[0-9a-f]{64}$")
+CONNECT_FILE = REPO_ROOT / "infra" / "streaming" / "connect.Dockerfile"
+
+
+def test_everything_in_the_image_of_kafka_connect_is_fixed_by_a_hash():
+    """Its name is a hash of this file. That says what ran only if the file leaves nothing open."""
+    text = CONNECT_FILE.read_text()
+    text, settings = re.sub(r"<<'EOF'.*?\nEOF\n", "SETTINGS\n", text, flags=re.DOTALL), text
+    steps = [line.split() for line in text.replace("\\\n", " ").splitlines() if line[:1].isalpha()]
+    bases = {step[1] for step in steps if step[0] == "FROM"}
+    broker = yaml.safe_load((CONNECT_FILE.parent / "compose.yaml").read_text())["services"]["kafka"]
+    assert bases == {broker["image"]} and PINNED.search(broker["image"])
+    for name, *arguments in steps:
+        if name == "ADD":
+            assert re.fullmatch(r"--checksum=sha256:[0-9a-f]{64}", arguments[0])
+            assert arguments[1].startswith("https://repo1.maven.org/maven2/")
+        if name == "COPY":  # nothing from the machine that builds it
+            assert arguments[0] == "--from=connector" or arguments[0] == "SETTINGS"
+        assert name not in ("ARG", "ENV", "SECRET")
+    (run,) = [step for step in steps if step[0] == "RUN"]
+    assert not {"apk", "curl", "wget", "sh", "bash"} & set(run)
+    assert "password" not in settings.lower().replace("refer to the password by name", "")
+
+
+def test_the_image_of_kafka_connect_is_named_after_what_it_is_made_from(monkeypatch, tmp_path):
+    services = pytest.importorskip("failure_lab.streaming.services")
+    before = services.connect_image()
+    assert re.fullmatch(r"failure-lab-connect:[0-9a-f]{16}", before)
+    changed = tmp_path / "connect.Dockerfile"
+    changed.write_text(CONNECT_FILE.read_text().replace("=3600000", "=60000"))
+    monkeypatch.setattr(services, "CONNECT_FILE", changed)
+    assert services.connect_image() != before
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_the_image_of_kafka_connect_is_built_from_that_file_alone(monkeypatch, known):
+    services = pytest.importorskip("failure_lab.streaming.services")
+    commands = []
+
+    def run(command, **options):
+        commands.append(command)
+        if command[1] == "build":
+            assert options["input"] == CONNECT_FILE.read_bytes()
+        found = known or command[1] == "build"
+        return subprocess.CompletedProcess(command, 0 if found else 1)
+
+    monkeypatch.setattr(services.subprocess, "run", run)
+    services._build_connect()
+    assert [command[1] for command in commands] == (["image"] if known else ["image", "build"])
+    if not known:
+        assert commands[1][-1] == "-"  # no directory, only standard input
+        assert services.connect_image() in commands[1]
+
+
 def test_the_services_are_pinned_private_and_isolated():
     text = Path(REPO_ROOT / "infra" / "streaming" / "compose.yaml").read_text()
     compose = yaml.safe_load(text)
     assert compose["name"] == "failure-lab-streaming"
+    made_here = compose["services"]["connect"]
+    assert made_here["image"].startswith("${STREAMING_CONNECT_IMAGE:?")  # no image by default
+    assert made_here["pull_policy"] == "never"
     for service in compose["services"].values():
-        assert re.search(r":[\w.-]+@sha256:[0-9a-f]{64}$", service["image"])
+        assert service is made_here or PINNED.search(service["image"])
         assert all(port.startswith("127.0.0.1:") for port in service["ports"])
         assert service["mem_limit"] and service["healthcheck"]
         assert not {"container_name", "volumes", "network_mode", "privileged"} & service.keys()
@@ -374,24 +431,31 @@ def test_a_change_at_the_very_position_of_a_snapshot_is_not_a_contradiction(tmp_
     sink.close()
 
 
-@pytest.mark.parametrize(("broken", "pulls", "ups"), [(2, 3, 1), (3, 3, 0)])
-def test_only_the_download_of_images_is_tried_again(monkeypatch, broken, pulls, ups):
+@pytest.mark.parametrize("breaks", ["pull", "build"])
+@pytest.mark.parametrize(("broken", "tries", "ups"), [(2, 3, 1), (3, 3, 0)])
+def test_only_getting_the_images_is_tried_again(monkeypatch, breaks, broken, tries, ups):
     services = pytest.importorskip("failure_lab.streaming.services")
     calls = []
 
-    def compose(command, *arguments, **options):
+    def does(command):
         calls.append(command)
-        if command == "pull" and calls.count("pull") <= broken:
+        if command == breaks and calls.count(breaks) <= broken:
             raise services.ServicesError("the registry does not answer")
+
+    def compose(command, *arguments, **options):
+        does(command)
+        if command == "pull":  # a registry is never asked for the image that is made here
+            assert set(arguments[-2:]) == {"postgres", "kafka"}
         if command == "up":
             raise services.ServicesError("unhealthy")
         return ""
 
     monkeypatch.setattr(services, "compose", compose)
+    monkeypatch.setattr(services, "_build_connect", lambda: does("build"))
     monkeypatch.setattr(services.time, "sleep", lambda seconds: None)
     with pytest.raises(services.ServicesError, match="unhealthy" if ups else "registry"):
         services.up()
-    assert (calls.count("pull"), calls.count("up")) == (pulls, ups)
+    assert (calls.count(breaks), calls.count("up")) == (tries, ups)
 
 
 def test_only_a_whole_and_documented_matrix_is_published(tmp_path):

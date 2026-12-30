@@ -36,7 +36,7 @@ wrong data.** 89 hypotheses held, and 3 were [refuted](incidents/F11-snapshot.md
 
 ## Run it
 
-You need Docker Engine 25 and Compose 2.20.2 or later, and about 2.5 GB of disk for three images.
+You need Docker Engine 25 and Compose 2.20.2 or later, and about 1 GB of disk for three images.
 
 ```bash
 uv sync --locked --extra streaming
@@ -63,7 +63,7 @@ The evidence is under `artifacts/streaming/<capture>/`:
 | `workload.jsonl` | What the application meant to change, in the order of the commits |
 | `log.jsonl` | Every record of the topics, complete, as Debezium wrote it |
 | `point-*.json` | A position in the log, and what PostgreSQL contained exactly there |
-| `capture.json` | Versions, image digests, end offsets, and the proof that the capture is complete |
+| `capture.json` | Versions, names of the images, end offsets, and the proof that the capture is complete |
 | `identities.json` | [Which identifiers work](incidents/F08-cdc-replay.md#which-identifier) on this log |
 | `runs/<case>--<strategy>/journal.jsonl` | Each step of the consumer, with offsets received and confirmed |
 | `runs/<case>--<strategy>/result.json` | Attempts, exit codes, lag, progress, divergences, verdict |
@@ -86,15 +86,8 @@ Checked on 2026-12-28. Debezium 3.8 was
 | psycopg | 3.3 | LGPL-3.0 | Writes the workload; used as it is, and not redistributed |
 | DuckDB | as in the batch lab | MIT | See below |
 
-Images are pinned by digest, so nobody gets another one without noticing. **For Debezium, that does not make them
-last.** On 2026-12-30, its registry had built the tag `3.8.0.Final` anew almost every night, and no longer had any of
-the earlier digests. A machine that has the image already is not affected. A new one can only start this lab as long as
-the digest is there, and that of version 0.2.0 is gone. Until there is [a way that lasts](limitations.md#streaming),
-put the digest of the day into `infra/streaming/compose.yaml`:
-
-```bash
-docker buildx imagetools inspect quay.io/debezium/connect:3.8.0.Final --format '{{.Manifest.Digest}}'
-```
+The images of PostgreSQL and Kafka are pinned by digest, so nobody gets another one without noticing. That of Kafka
+Connect is [made here](#the-image-of-kafka-connect).
 
 The Python packages are an extra, so the batch lab does not install them, and it never starts a container.
 
@@ -102,13 +95,86 @@ The Python packages are an extra, so the batch lab does not install them, and it
 last committed state, and one consumer needs only one writer. It would not be for several consumers writing at once
 (F13).
 
+## The image of Kafka Connect
+
+`failure-lab streaming up` builds it from
+[`infra/streaming/connect.Dockerfile`](../infra/streaming/connect.Dockerfile), which takes some seconds the first time.
+Until version 0.2.0, the lab used `quay.io/debezium/connect`, pinned by digest. **That registry deletes an image when it
+builds the tag again, which it does almost every night.** On 2026-12-30, none of the last five digests that `3.8.0.Final`
+had had before existed any more, among them that of 0.2.0.
+
+| Part | From | Fixed by |
+|---|---|---|
+| Kafka, Kafka Connect, Java, Alpine Linux | [`apache/kafka:4.4.0`](https://hub.docker.com/r/apache/kafka), the image that the broker uses | Digest |
+| The connector and its three libraries | [Maven Central](https://repo1.maven.org/maven2/io/debezium/debezium-connector-postgres/3.8.0.Final/), as Debezium publishes it | SHA-256. The build stops if it is another file |
+| Settings of the worker | The same Dockerfile | Git |
+
+**Why this lasts longer.** Maven Central does not change or delete what was published. Docker Hub keeps a digest whose
+tag has moved on: on 2026-12-30, it still had all of seven digests that `postgres:17-alpine` had had since January. The
+broker comes from there as well, so the image adds no registry that the lab did not need. It is a habit of these
+services and not a promise to this project, so a copy (`docker save`) is still a good idea for anybody who has to
+repeat an experiment in years.
+
+**What ran.** The name of the image is `failure-lab-connect:` and the start of the SHA-256 of that Dockerfile, and
+`capture.json` has it. A changed file is another image, and never the old one under the same name. The file is the only
+thing that the build gets from your machine. It contains no password: the worker reads it from its environment.
+
+**No image is published.** GitHub's registry was considered. It would save some seconds, and add an account that has to
+exist, a package with software of others to look after, and nothing that lasts longer than its parts.
+
+**The same as before?** The 110 libraries of Kafka and the 20 files of the connector are the same, byte by byte. So are 134
+of the 138 settings of the worker. The other four:
+
+| Setting | Until 0.2.0 | Now |
+|---|---|---|
+| `offset.flush.interval.ms` | **60,000**, although this lab asked for an hour | 3,600,000 |
+| `plugin.path` | `/kafka/connect`, with 14 connectors | `/opt/connect-plugins`, with one |
+| `rest.advertised.host.name`, `.port` | The address of the container | Not set. Only several workers would use it |
+
+The first one was a **mistake of the lab**. The old image had a variable of its own for this setting, and replaced ours by
+its default. Nobody noticed, and the documentation said an hour. It made no difference to any evidence: how much was
+sent again was the same in every capture of a case, except for one of F11, in which more rows had left before the crash.
+A test now reads the settings that the worker really uses.
+
+The 92 experiments ended as before, with the hour and with the minute. What changed from capture to capture had done so
+[before](#what-can-differ-from-one-capture-to-the-next). A change [at the very position of a
+snapshot](incidents/F11-snapshot.md#a-change-at-the-very-position-of-a-snapshot) seems to be more common: it was in both
+matrices with this image, and in none of the last four with the old one.
+
+**To change a version,** read the release notes of Debezium for the versions of Kafka that it was tested with, and then:
+
+```bash
+V=3.8.0.Final
+A=https://repo1.maven.org/maven2/io/debezium/debezium-connector-postgres/$V/debezium-connector-postgres-$V-plugin.tar.gz
+curl -fsSLO $A && curl -fsSLO $A.asc && gpg --verify *.asc && sha256sum *.tar.gz
+docker buildx imagetools inspect apache/kafka:4.4.0 --format '{{.Manifest.Digest}}'
+```
+
+Releases of Debezium are signed with the key `F01F 864A BD9A D456 8F8C B744 D420 4D74 8DCD C40D`, the same since at least
+version 1.0. Put the hash and the digest into the Dockerfile, the digest also into `compose.yaml`, run `streaming
+evaluate`, and compare the results with the documented ones before anything else.
+
+**Version 0.2.0** stays as it was released, so its own references are broken, and a new clone of that tag cannot start
+the streaming lab. The maintainer keeps a copy of the old image. With it, and with one changed line, the 92 experiments of
+the tag ended as documented on 2026-12-30.
+
+### What can differ from one capture to the next
+
+Outcomes, exit codes, lost and repeated changes and the amounts are the same each time, with
+[one exception](incidents/F11-snapshot.md#a-change-at-the-very-position-of-a-snapshot). These are not:
+
+- Positions in the log of PostgreSQL, transaction numbers and names
+- In `healthy`, how often readers looked, because they read while the source is still changing. So also what they saw
+  and how much `ordered` held back
+- How many rows of a snapshot had left before the crash
+
 ## Architecture
 
 | Part | Module |
 |---|---|
 | Transactions of the store, with their overlaps | `streaming/workload.py` |
 | Expected state | `streaming/reference.py` |
-| Services, isolated in a Compose project | `streaming/services.py`, `infra/streaming/compose.yaml` |
+| Services, isolated in a Compose project | `streaming/services.py`, `infra/streaming` |
 | One capture, until it is provably complete | `streaming/capture.py` |
 | The consumer, a process of its own | `streaming/consumer.py` |
 | Effects, progress and checks in DuckDB | `streaming/sink.py` |
@@ -337,7 +403,7 @@ except for the runners of GitHub.
 
 | | Size | Can be made again? |
 |---|---:|---|
-| Images | 2.4 GB | Yes, they are pinned by digest |
+| Images | 0.8 GB | Yes. Two are pinned by digest, and [one is made here](#the-image-of-kafka-connect) |
 | Containers and their data | – | `down` removes them. Nothing in them is evidence |
 | One evaluation, sinks | 30 MB | The state yes, from the log |
 | One evaluation, everything else | 10 MB | **No.** Logs, journals and results are the evidence |
@@ -367,7 +433,7 @@ The first group works on real logs that were recorded once, with changes that we
 interrupted, and two clusters. It delivers them in orders that Kafka allows, and tests what a sink does. It does not
 show how Kafka behaves. The second group does.
 
-CI runs both, and the whole evaluation, in jobs of their own. They start the services from pinned images, wait for
+CI runs both, and the whole evaluation, in jobs of their own. They get the images, start the services, wait for
 their health checks, and remove them at the end. The other jobs have neither the services nor the clients.
 
 ## Limitations

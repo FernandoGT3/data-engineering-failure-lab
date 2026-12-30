@@ -6,6 +6,7 @@
 They are skipped otherwise, so the tests of the batch lab need neither Docker nor these packages.
 """
 
+import itertools
 import json
 import os
 import threading
@@ -211,6 +212,21 @@ def test_a_capture_that_waits_for_its_turn_does_not_open_the_gate(tmp_path):
         done = capturing.capture("snapshot", 3, 8, tmp_path)  # refuses a log without them
         capturing.release(done.name)
     other.join()
+
+
+def test_kafka_connect_uses_the_settings_of_this_lab():
+    """The image used until version 0.2.0 replaced one of them, and nothing noticed: positions were
+    saved every minute, while the documentation said every hour."""
+    text = services.CONNECT_FILE.read_text().split("<<'EOF'")[1].split("\nEOF\n")[0]
+    wanted = dict(line.split("=", 1) for line in text.splitlines()[1:] if line[0] != "#")
+    log = services.compose("logs", "--no-log-prefix", "connect", capture=True)
+    block = log.split("DistributedConfig values:")[-1].splitlines()[1:]
+    lines = itertools.takewhile(lambda line: line.startswith("\t"), block)
+    used = dict(line.strip().partition(" = ")[::2] for line in lines)
+    used = {k: v.strip("[]").removeprefix("class ") for k, v in used.items()}
+    assert wanted.keys() - used.keys() == {"config.providers.env.class"}
+    assert {k: used[k] for k in wanted.keys() & used.keys()}.items() <= wanted.items()
+    assert used["offset.flush.interval.ms"] == "3600000"
 
 
 def test_the_evidence_has_no_password_and_nothing_is_left_in_the_services(evaluated):
