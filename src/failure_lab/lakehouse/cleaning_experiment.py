@@ -226,7 +226,11 @@ def _state(stage: Stage) -> State | None:
 
 def _files(stage: Stage) -> dict[str, int]:
     directory = Path(catalogs.warehouse(stage.directory)[7:]) / "/".join(IDENTIFIER)
-    return {path.name: path.stat().st_size for path in directory.rglob("*") if path.is_file()}
+    return {
+        path.relative_to(directory).as_posix(): path.stat().st_size
+        for path in directory.rglob("*")
+        if path.is_file()
+    }
 
 
 def _unneeded(stage: Stage) -> dict | None:
@@ -235,5 +239,5 @@ def _unneeded(stage: Stage) -> dict | None:
     if table is None or table.damage():
         return None
     needed = references(table.table)
-    left = {n: p for n, p in stored(table.table).items() if n not in needed}
+    left = {key: path for key, path in stored(table.table).items() if key not in needed}
     return {"files": len(left), "bytes": sum(path.stat().st_size for path in left.values())}

@@ -258,7 +258,7 @@ def _delete_unreferenced(stage: Stage) -> None:
     """What F19 is about, here without any doubt: nobody else is at work."""
     table = stage.catalog.load_table(IDENTIFIER)
     needed = references(table)
-    gone = [path for name, path in stored(table).items() if name not in needed]
+    gone = [path for key, path in stored(table).items() if key not in needed]
     stage.check("there was nothing to delete", bool(gone))
     warehouse = catalogs.warehouse(stage.directory)
     make_disposable(warehouse, stage.name)

@@ -14,6 +14,8 @@ import pytest
 
 pytest.importorskip("pyiceberg", reason="needs: uv sync --extra lakehouse")
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 from pyiceberg.exceptions import CommitFailedException
 from pyiceberg.table import TableProperties
 
@@ -249,6 +251,30 @@ def clean(lab: Lab, strategy: str, at=None, **more) -> list[str]:
     return sorted(before - set(stored(lab.load())))
 
 
+def litter(lab: Lab) -> Path:
+    """A file that nobody needs, so that there is something to do. Otherwise there is no fence."""
+    orphan = lab.inspect().directory / "data" / "orphan.parquet"
+    orphan.write_text("of a writer that is dead")
+    return orphan
+
+
+def everything(lab: Lab) -> tuple[str, dict[str, bytes]]:
+    """The version that the catalog points to, and all that is in the warehouse."""
+    root = Path(catalogs.warehouse(lab.directory)[7:])
+    files = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    files.pop(maintenance.MARKER, None)
+    return lab.load().metadata_location, files
+
+
+def plan_of(lab: Lab) -> dict:
+    return json.loads((lab.directory / "inventory.json").read_text())
+
+
+def ended(lab: Lab) -> dict:
+    """What the maintenance has said about itself."""
+    return maintenance.last_word(read_journal(lab.directory / "cleaner.jsonl"), "cleaner", 1)
+
+
 def test_expiring_snapshots_deletes_no_file(lab):
     do(lab, "lineage", A, change("op-2", "remove", "a"), C)
     before = set(stored(lab.load()))
@@ -344,6 +370,7 @@ def test_the_files_have_to_be_listed_before_the_fence_is_built(lab):
 def test_a_file_that_appears_after_the_list_was_made_is_not_deleted(lab, monkeypatch, strategy):
     """The right order, in the strategies themselves: list, then the fence or the registry."""
     do(lab, "lineage", A)
+    litter(lab)
     young = next(iter(stored(lab.load()).values())).parent.parent / "data" / "young.parquet"
     where, what = {"fenced": (Cleaner, "_build_fence"), "leases": (Registry, "active")}[strategy]
     really = getattr(where, what)
@@ -385,8 +412,10 @@ def test_maintenance_twice_does_not_make_the_table_forget(lab):
     """The first version of the fence did. See F19, "The first run was wrong"."""
     do(lab, "carried", A)
     for _ in range(2):
+        litter(lab)
         clean(lab, "fenced", expire=True)
-    assert len(lab.load().snapshots()) == 2  # the fence, and what was current before it
+    # The two fences, and what was current before them. The next commit with rows ends that.
+    assert len(lab.load().snapshots()) == 3
     do(lab, "carried", A)
     assert lab.ids() == ["a"]
 
@@ -407,6 +436,7 @@ def test_after_going_back_behind_the_fence_the_old_attempt_is_still_refused(lab)
 
 def test_somebody_who_is_registered_postpones_the_cleaning(lab):
     do(lab, "lineage", A)
+    litter(lab)
     registry = Registry(lab.catalog())
     registry.create()
     registry.enter("report", "reader", "a long query")
@@ -422,33 +452,251 @@ def test_somebody_who_is_registered_postpones_the_cleaning(lab):
     assert registry.active() == []
 
 
-def test_a_dry_run_changes_nothing_and_announces_what_the_real_one_does(lab):
+CLEANERS = ("current-only", "unreferenced", "older-than", "by-report", "leases", "fenced")
+EVERY_CLEANER = (*CLEANERS, "delete-first")
+
+
+@pytest.mark.parametrize("expire", [False, True])
+@pytest.mark.parametrize("strategy", EVERY_CLEANER)
+def test_a_dry_run_changes_nothing_and_a_run_does_what_it_said(lab, strategy, expire):
+    """Until 7B, a dry run expired snapshots, and that of ``fenced`` built a fence."""
     do(lab, "lineage", A, change("op-2", "reprice", "a", 5), C)
-    recovery.plain_expiry(lab.load(), recovery.all_but_current(lab.load()))
-    before = stored(lab.load())
-    assert clean(lab, "unreferenced", dry_run=True) == []
-    assert stored(lab.load()) == before
-    plan = json.loads((lab.directory / "inventory.json").read_text())
-    assert {entry["file"] for entry in plan} == set(before)
-    for entry in plan:
-        assert (entry["decision"] == "keep") == bool(entry["needed_by"])
-        assert len(entry["sha256"]) == 64
-    announced = sorted(entry["file"] for entry in plan if entry["decision"] == "delete")
-    assert clean(lab, "unreferenced") == announced != []
-    assert lab.ids() == ["a", "c"]
-    assert not lab.inspect().damage()
+    litter(lab)
+    log = Journal(lab.journal, 9, {"writer": "dead"})
+    log.append({"step": "creates", "file": "orphan.parquet"})  # for ``by-report``
+    before = everything(lab)
+    assert clean(lab, strategy, dry_run=True, expire=expire) == []
+    assert everything(lab) == before
+    plan = plan_of(lab)
+    assert plan["only_a_plan"] and plan["only_if"]
+    assert {entry["file"] for entry in plan["files"]} == set(stored(lab.load()))
+    assert all(len(entry["sha256"]) == 64 for entry in plan["files"])
+    assert ("expired" in plan["changes"]) == bool(plan["expires"]) == expire
+    assert ("fence" in plan["changes"]) == (strategy == "fenced")
+    said = ended(lab)
+    assert said["state"] == "planned"
+    assert said["deleted"] == 0
+
+    announced = sorted(e["file"] for e in plan["files"] if e["decision"] == "delete")
+    assert announced
+    assert clean(lab, strategy, expire=expire) == announced
+    assert ended(lab)["state"] == "finished"
+
+
+def test_a_dry_run_could_not_change_anything_if_it_wanted_to(lab):
+    """It has a table without a catalog and storage that it cannot write to."""
+    do(lab, "lineage", A)
+    before, table = everything(lab), maintenance.frozen(lab.load())
+    with pytest.raises(maintenance.ReadOnly):
+        table.append(SCHEMA.as_arrow().empty_table())
+    with pytest.raises(NotImplementedError):  # by its catalog, which is none
+        recovery.plain_rollback(table, table.metadata.current_snapshot_id)
+        with table.transaction() as transaction:
+            transaction.set_properties({"a": "b"})
+    with pytest.raises(maintenance.ReadOnly):
+        table.io.delete(table.metadata_location)
+    assert everything(lab) == before
+
+
+@pytest.mark.parametrize("strategy", ["leases", "fenced"])
+def test_a_dry_run_says_that_a_run_would_be_put_off(lab, strategy):
+    do(lab, "lineage", A, C)
+    litter(lab)
+    registry = Registry(lab.catalog())
+    registry.create()
+    registry.enter("report", "reader", "a long query")
+    before = everything(lab)
+    clean(lab, strategy, dry_run=True, expire=True)
+    assert everything(lab) == before
+    assert "a long query" in plan_of(lab)["would_be_deferred"]
+    assert ended(lab)["state"] == "planned"
+
+
+def test_a_plan_is_no_permission(lab):
+    """Between the plan and the run, somebody publishes a file that the plan wanted to delete."""
+    do(lab, "lineage", A, change("op-2", "reprice", "a", 5))
+    before = lab.load()
+    recovery.plain_rollback(before, before.snapshots()[0].snapshot_id)
+    clean(lab, "current-only", dry_run=True)
+    plan = lab.directory / "plan.json"
+    plan.write_text((lab.directory / "inventory.json").read_text())
+    new = before.snapshots()[-1]
+    in_plan = {e["file"] for e in plan_of(lab)["files"] if e["decision"] == "delete"}
+    assert f"metadata/{Path(new.manifest_list).name}" in in_plan
+    lab.load().manage_snapshots().set_current_snapshot(new.snapshot_id).commit()
+
+    late = litter(lab)  # and somebody else leaves a file that nobody has agreed to delete
+    gone = clean(lab, "current-only", plan=str(plan))
+    assert lab.ids() == ["a"]
+    assert [version for *_, version in lab.orders()] == [2]
+    assert late.exists()
+    assert set(gone) < in_plan
+    notes = {e["file"]: e.get("note") for e in plan_of(lab)["files"]}
+    assert "not in the plan" in notes["data/orphan.parquet"]
+
+
+def test_a_file_that_was_replaced_since_the_plan_is_not_deleted(lab):
+    do(lab, "lineage", A)
+    orphan, other = litter(lab), lab.inspect().directory / "data" / "other.parquet"
+    other.write_text("another one")
+    clean(lab, "unreferenced", dry_run=True)
+    plan = lab.directory / "plan.json"
+    plan.write_text((lab.directory / "inventory.json").read_text())
+    orphan.write_text("something new with an old name")
+    assert clean(lab, "unreferenced", plan=str(plan)) == ["data/other.parquet"]
+    assert orphan.exists()
+
+
+def test_a_file_that_is_replaced_during_the_run_is_not_deleted(lab):
+    do(lab, "lineage", A)
+    orphan, other = litter(lab), lab.inspect().directory / "data" / "other.parquet"
+    other.write_text("another one")
+
+    def replace() -> None:  # after "orphan", which is deleted first
+        assert not orphan.exists()
+        other.unlink()
+        other.write_text("a new file")
+
+    assert clean(lab, "unreferenced", at=(maintenance.DELETING, replace)) == ["data/orphan.parquet"]
+    assert other.read_text() == "a new file"
+
+
+# --- what it says about itself --------------------------------------------------------------------
+
+
+def test_maintenance_that_has_nothing_to_do_does_nothing(lab):
+    """Also no fence. Otherwise each run would add a snapshot, and the next one would expire it."""
+    do(lab, "carried", A, C)
+    for strategy in CLEANERS[1:]:
+        clean(lab, strategy, expire=True)
+        before = everything(lab)
+        assert clean(lab, strategy, expire=True) == []
+        assert everything(lab) == before
+        assert ended(lab)["state"] == "nothing"
+
+
+def test_it_says_whether_it_had_changed_something_before_it_gave_up(lab):
+    do(lab, "lineage", A, C)
+    litter(lab)
+    registry = Registry(lab.catalog())
+    registry.create()
+    registry.enter("report", "reader", "a long query")
+    for expire, state, changes in ((False, "untouched", []), (True, "expired", ["expired"])):
+        before = everything(lab)
+        with pytest.raises(Deferred):
+            clean(lab, "leases", expire=expire)
+        assert (everything(lab) == before) == (state == "untouched")
+        assert [ended(lab)[key] for key in ("state", "changes", "deleted")] == [state, changes, 0]
+
+
+def test_a_reader_who_comes_while_the_fence_is_built_is_noticed(lab, monkeypatch):
+    """The first look is there to save a useless fence. The second one is the one that protects."""
+    do(lab, "lineage", A)
+    orphan, registry, build = litter(lab), Registry(lab.catalog()), Cleaner._build_fence
+    registry.create()
+
+    def and_somebody_reads(cleaner: Cleaner) -> None:
+        build(cleaner)
+        registry.enter("report", "reader", "a long query")
+
+    monkeypatch.setattr(Cleaner, "_build_fence", and_somebody_reads)
+    with pytest.raises(Deferred, match="a long query"):
+        clean(lab, "fenced")
+    assert orphan.exists()
+    assert (ended(lab)["state"], ended(lab)["changes"]) == ("expired", ["fence"])
+
+
+@pytest.mark.parametrize("landed", [True, False])
+def test_it_does_not_say_more_about_a_lost_answer_than_it_knows(lab, monkeypatch, landed):
+    do(lab, "lineage", A, C)
+    orphan, really = litter(lab), recovery.plain_expiry
+
+    def expire(table, snapshots) -> None:
+        if landed:
+            really(table, snapshots)
+        raise ConnectionError("the server closed the connection")
+
+    monkeypatch.setattr(maintenance, "plain_expiry", expire)
+    with pytest.raises(maintenance.Unknown, match="nobody has said"):
+        clean(lab, "unreferenced", expire=True)
+    assert orphan.exists()
+    assert ended(lab)["state"] == "unknown"
+    monkeypatch.undo()
+    clean(lab, "unreferenced", expire=True)  # it does not matter. The next run looks for itself
+    assert ended(lab)["state"] == "finished"
+    assert not orphan.exists()
+
+
+def test_a_killed_maintenance_has_said_nothing():
+    said = maintenance.last_word(
+        [{"writer": "cleaner", "attempt": 1, "step": "begins"}], "cleaner", 1
+    )
+    assert said["state"] == "unknown"
+
+
+# --- one name, several files ----------------------------------------------------------------------
+
+
+def two_with_one_name(lab: Lab) -> tuple[Path, Path]:
+    """The table has the first one. PyIceberg can add files that others have written."""
+    do(lab, "lineage", A)
+    data = lab.inspect().directory / "data"
+    needed, orphan = data / "day=1" / "part-0.parquet", data / "day=2" / "part-0.parquet"
+    row = {"order_id": "b", "status": "open", "amount_cents": 1, "version": 1}
+    row["order_date"] = date(2026, 1, 5)
+    plain = pa.schema([field.remove_metadata() for field in SCHEMA.as_arrow()])
+    for path in (needed, orphan):
+        path.parent.mkdir()
+        pq.write_table(pa.Table.from_pylist([row], plain), path)
+    lab.load().add_files([f"file://{needed}"])
+    return needed, orphan
+
+
+def test_files_with_one_name_in_two_directories_are_two_files(lab):
+    needed, _ = two_with_one_name(lab)
+    assert {"data/day=1/part-0.parquet", "data/day=2/part-0.parquet"} < set(stored(lab.load()))
+    assert lab.inspect().storage()["data"]["unreferenced"] == ["day=2/part-0.parquet"]
+    assert clean(lab, "unreferenced") == ["data/day=2/part-0.parquet"]
+    assert needed.exists()
+    assert lab.ids() == ["a", "b"]
+
+
+def test_the_judge_tells_two_files_with_one_name_apart(lab):
+    needed, _ = two_with_one_name(lab)
+    needed.unlink()
+    assert list(lab.inspect().damage().values()) == [["day=1/part-0.parquet"]]
+
+
+def test_a_name_in_a_log_that_fits_two_files_deletes_neither(lab):
+    needed, orphan = two_with_one_name(lab)
+    log = Journal(lab.journal, 9, {"writer": "dead"})
+    log.append({"step": "creates", "file": "part-0.parquet"})
+    with pytest.raises(Deferred, match="several files with the name"):
+        clean(lab, "by-report")
+    assert needed.exists()
+    assert orphan.exists()
+
+
+def test_a_link_among_the_files_of_a_table_is_refused(lab):
+    do(lab, "lineage", A)
+    orphan = litter(lab)
+    orphan.with_name("another-name.parquet").symlink_to(orphan)
+    with pytest.raises(Deferred, match="is a link"):
+        clean(lab, "unreferenced")
+    assert orphan.exists()
 
 
 def test_the_judge_misses_no_kind_of_file(lab):
     do(lab, "lineage", A, C)
     found, needed = lab.inspect(), references(lab.load())
     for name, path in stored(lab.load()).items():
-        if name == Path(found.location).name:
+        if name.endswith(Path(found.location).name):
             continue  # without this one, there is nothing to look at
         content = path.read_bytes()
         path.unlink()
         assert name in needed
-        assert any(name in missing for missing in found.damage().values()), name
+        lost = name.partition("/")[2]
+        assert any(lost in missing for missing in found.damage().values()), name
         path.write_bytes(content)
     assert not found.damage()
 

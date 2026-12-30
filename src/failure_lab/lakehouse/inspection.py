@@ -49,12 +49,12 @@ class Inspection:
             raise ValueError("there are delete files, which this lab cannot judge")
         return {
             "data": {
-                _name(entry.data_file.file_path)
+                self._name(entry.data_file.file_path)
                 for manifest in manifests
                 for entry in manifest.fetch_manifest_entry(self.table.io, discard_deleted=True)
             },
-            "manifest": {_name(manifest.manifest_path) for manifest in manifests},
-            "manifest-list": {_name(snapshot.manifest_list)},
+            "manifest": {self._name(manifest.manifest_path) for manifest in manifests},
+            "manifest-list": {self._name(snapshot.manifest_list)},
         }
 
     def state(self, snapshot: str | None) -> State:
@@ -85,7 +85,7 @@ class Inspection:
                 "current-snapshot-id"
             )
             seen = None if snapshot in (None, -1) else str(snapshot)
-            found.append({"metadata": _name(location), "snapshot": seen})
+            found.append({"metadata": self._name(location), "snapshot": seen})
         return found
 
     def snapshots(self) -> list[dict]:
@@ -126,11 +126,11 @@ class Inspection:
         there: dict[str, set[str]] = {kind: set() for kind in (*FILE_KINDS, "other")}
         for path in self.directory.rglob("*"):
             if path.is_file():
-                there[kind_of(str(path))].add(path.name)
+                there[kind_of(str(path))].add(self._name(str(path)))
         result = {}
         for kind in FILE_KINDS:
             if kind == "metadata":
-                current = {_name(self.location)}
+                current = {self._name(self.location)}
                 old = {version["metadata"] for version in self.versions} - current
             else:
                 current = self._files[self.current][kind] if self.current else set()
@@ -150,10 +150,10 @@ class Inspection:
     def look(self, label: str) -> dict:
         """What there is, and what of it readers see, at one moment."""
         state = self.state(self.current)
-        everything = sorted(map(str, (self.directory / "data").glob("*.parquet")))
+        everything = sorted(map(str, (self.directory / "data").rglob("*.parquet")))
         return {
             "at": label,
-            "metadata": _name(self.location),
+            "metadata": self._name(self.location),
             "snapshot": self.current,
             "state": digest(state),
             "rows": len(state["orders"]),
@@ -173,22 +173,32 @@ class Inspection:
             if missing := self._missing(snapshot):
                 found[str(snapshot.snapshot_id)] = sorted(missing)
         log = [entry.metadata_file for entry in self.table.metadata.metadata_log]
-        if missing := [_name(version) for version in log if not _path(version).exists()]:
+        if missing := [self._name(version) for version in log if not _path(version).exists()]:
             found["log of versions"] = missing
         return found
 
     def _missing(self, snapshot: Snapshot) -> set[str]:
         if not _path(snapshot.manifest_list).exists():
-            return {_name(snapshot.manifest_list)}
+            return {self._name(snapshot.manifest_list)}
         missing = set()
         for manifest in snapshot.manifests(self.table.io):
             if not _path(manifest.manifest_path).exists():
-                missing.add(_name(manifest.manifest_path))
+                missing.add(self._name(manifest.manifest_path))
                 continue
             for entry in manifest.fetch_manifest_entry(self.table.io, discard_deleted=True):
                 if not _path(entry.data_file.file_path).exists():
-                    missing.add(_name(entry.data_file.file_path))
+                    missing.add(self._name(entry.data_file.file_path))
         return missing
+
+    def _name(self, location: str) -> str:
+        """Below ``data`` or ``metadata``. The rest would say on whose machine the lab was run.
+
+        With the directories of the partitions, because the same name may be in several of them.
+        """
+        path = _path(location)
+        if not path.is_relative_to(self.directory):
+            return f"elsewhere/{path.name}"
+        return "/".join(path.relative_to(self.directory).parts[1:]) or path.name
 
 
 def revenue(state: State) -> int:
@@ -201,11 +211,6 @@ def rows_of(files: list[str]) -> list[tuple]:
 
 def _path(location: str) -> Path:
     return Path(location.removeprefix("file://"))
-
-
-def _name(location: str) -> str:
-    """Without the directory: it says where on whose machine the lab was run."""
-    return location.rsplit("/", 1)[-1]
 
 
 def _state(files: list[str]) -> State:
