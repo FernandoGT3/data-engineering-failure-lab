@@ -498,6 +498,17 @@ def test_a_dry_run_could_not_change_anything_if_it_wanted_to(lab):
     assert everything(lab) == before
 
 
+def test_a_step_that_forgets_to_ask_cannot_change_anything_in_a_dry_run(lab, monkeypatch):
+    """Each step asks whether it is a dry run. If one of them did not, there is still the table."""
+    do(lab, "lineage", A, C)
+    litter(lab)
+    before = everything(lab)
+    monkeypatch.setattr(Cleaner, "_fence", lambda self: self._again(self._build_fence))
+    with pytest.raises(maintenance.ReadOnly):
+        clean(lab, "fenced", dry_run=True)
+    assert everything(lab) == before
+
+
 @pytest.mark.parametrize("strategy", ["leases", "fenced"])
 def test_a_dry_run_says_that_a_run_would_be_put_off(lab, strategy):
     do(lab, "lineage", A, C)

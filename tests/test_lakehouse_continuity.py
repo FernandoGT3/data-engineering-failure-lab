@@ -20,6 +20,7 @@ from failure_lab.lakehouse.memory import (
     carried,
     declared,
     entries,
+    remember,
 )
 from test_lakehouse_recovery import NO_RETRY, A, B, C, clean, do, everything, litter
 from test_lakehouse_tables import Lab, change
@@ -100,6 +101,34 @@ def test_the_next_commit_that_keeps_to_the_contract_closes_the_gap(tmp_path):
     forget_all_but_the_current(lab)
     do(lab, "carried-checked", A, B, C)
     assert lab.ids() == ["a", "b", "c"]
+
+
+def test_the_mark_never_goes_back(tmp_path):
+    """An earlier operation that is done late says nothing about the ones after it."""
+    lab = table_with(tmp_path, "carried")
+    do(lab, "carried", A, B)
+    assert remember("carried", lab.load().metadata, "op-1")[THROUGH] == "op-2"
+    assert remember("carried", lab.load().metadata, "op-3")[THROUGH] == "op-3"
+
+
+def test_our_fence_has_the_mark_itself(tmp_path):
+    """Our own expiry would keep an older snapshot for it. That of somebody else would not."""
+    lab = table_with(tmp_path, "carried")
+    do(lab, "carried", A, B)
+    litter(lab)
+    clean(lab, "fenced")
+    forget_all_but_the_current(lab)
+    assert carried(lab.load().metadata) == {THROUGH: "op-2"}
+    do(lab, "carried-checked", A, B, C)
+    assert lab.ids() == ["a", "b", "c"]
+
+
+def test_a_mark_that_is_gone_is_noticed_although_no_operation_is_named(tmp_path):
+    lab = table_with(tmp_path, "carried")
+    do(lab, "carried", A)
+    foreign(lab)
+    forget_all_but_the_current(lab)
+    assert "how far its producer had come" in breaches("carried", lab.load().metadata)[0]
 
 
 def test_our_own_expiry_does_not_remove_the_last_mark(tmp_path):

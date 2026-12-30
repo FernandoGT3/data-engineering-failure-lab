@@ -29,7 +29,7 @@ from failure_lab.lakehouse.crosscheck import (
     problems_of,
     second_reading,
 )
-from failure_lab.lakehouse.independent import TAMPERED
+from failure_lab.lakehouse.independent import TAMPERED, Reading
 from failure_lab.lakehouse.workload import Action, Operation
 from test_lakehouse_recovery import NO_RETRY, A, B, C, do, litter
 from test_lakehouse_tables import Lab, change
@@ -135,6 +135,18 @@ def rewrite_list(lab: Lab, keep) -> None:
         writer.add_manifests(manifests)
 
 
+def in_the_list(old: manifest.ManifestFile, **changes) -> manifest.ManifestFile:
+    """What the list says about a manifest that nobody has touched."""
+    names = (
+        *("manifest_path", "manifest_length", "partition_spec_id", "content"),
+        *("sequence_number", "min_sequence_number", "added_snapshot_id"),
+        *("added_files_count", "existing_files_count", "deleted_files_count"),
+        *("added_rows_count", "existing_rows_count", "deleted_rows_count"),
+        *("partitions", "key_metadata"),
+    )
+    return manifest.ManifestFile.from_args(**{n: getattr(old, n) for n in names} | changes)
+
+
 def rewrite_manifest(lab: Lab, keep, partition=None) -> None:
     """The newest manifest with files, and what the list says about it."""
     table = lab.load()
@@ -156,18 +168,12 @@ def rewrite_manifest(lab: Lab, keep, partition=None) -> None:
         for entry in entries:
             writer.add_entry(entry)
     new = writer.to_manifest_file()
-    new = manifest.ManifestFile.from_args(
-        **{
-            name: getattr(new if name.endswith(("count", "length")) else old, name)
-            for name in (
-                *("manifest_path", "manifest_length", "partition_spec_id", "content"),
-                *("sequence_number", "min_sequence_number", "added_snapshot_id"),
-                *("added_files_count", "existing_files_count", "deleted_files_count"),
-                *("added_rows_count", "existing_rows_count", "deleted_rows_count"),
-                *("partitions", "key_metadata"),
-            )
-        }
-    )
+    counts = {
+        f"{how}_{what}_count": getattr(new, f"{how}_{what}_count")
+        for how in ("added", "existing", "deleted")
+        for what in ("files", "rows")
+    }
+    new = in_the_list(old, manifest_length=new.manifest_length, **counts)
     rewrite_list(lab, lambda _: [new if m.manifest_path == old.manifest_path else m for m in found])
 
 
@@ -280,6 +286,43 @@ def test_a_number_of_rows_that_is_not_true_is_noticed(lab):
     assert aspects(lab) == {"counts"}
 
 
+def test_a_file_that_was_written_again_is_noticed_although_its_rows_are_the_same(lab):
+    path = a_file(lab)
+    found, size = pq.read_table(path), path.stat().st_size
+    pq.write_table(found, path, compression="none")
+    assert path.stat().st_size != size
+    assert aspects(lab) == {"counts"}
+
+
+@pytest.mark.parametrize("what", ["added_files_count", "existing_rows_count"])
+def test_numbers_in_the_list_are_not_believed(lab, what):
+    """PyIceberg reads the same list, so both say the same, and only the manifest knows better."""
+    rewrite_list(lab, lambda found: [in_the_list(m, **{what: 77}) for m in found])
+    assert aspects(lab) == {"counts"}
+
+
+@pytest.mark.parametrize(
+    ("change_file", "message"),
+    [
+        # DuckDB would turn the text into numbers, and nobody would see that the file is wrong.
+        (lambda rows, at: rows.set_column(at, *as_text(rows, at)), "amount_cents is BIGINT, and"),
+        (lambda rows, at: rows.drop_columns(["version"]), "version is not in a file, and must"),
+    ],
+)
+def test_a_file_that_does_not_fit_the_schema_is_not_read_as_if_it_did(lab, change_file, message):
+    path = a_file(lab)
+    rows = pq.read_table(path)
+    pq.write_table(change_file(rows, rows.schema.get_field_index("amount_cents")), path)
+    reading = Reading(location(lab))
+    with pytest.raises(Damaged, match=message):
+        reading.rows(reading.current)
+
+
+def as_text(rows: pa.Table, at: int) -> tuple[pa.Field, pa.Array]:
+    field = rows.schema.field(at).with_type(pa.string())
+    return field, pa.array([str(value) for value in rows.column(at).to_pylist()])
+
+
 def test_no_comparison_is_no_agreement(lab):
     where = location(lab)
     Path(where.removeprefix("file://")).unlink()
@@ -318,6 +361,19 @@ def test_metadata_that_may_mean_more_is_refused(lab, changes, message):
     where = location(lab)  # PyIceberg cannot open some of them
     edit(lab, **changes)
     refused(where, message)
+
+
+def test_a_list_of_deleted_rows_is_refused_before_it_is_opened(lab):
+    """Whatever is in it: taken for data files, its rows would be there instead of gone."""
+    deletes = manifest.ManifestContent.DELETES
+    rewrite_list(lab, lambda found: [in_the_list(m, content=deletes) for m in found])
+    refused(location(lab), "which rows are deleted")
+
+
+def test_a_data_file_that_is_there_twice_is_a_contradiction(lab):
+    gone = manifest.ManifestEntryStatus.DELETED
+    rewrite_manifest(lab, lambda es: [*es, next(e for e in es if e.status != gone)])
+    refused(location(lab), "there twice", Damaged)
 
 
 def test_a_main_branch_that_is_elsewhere_is_a_contradiction(lab):
