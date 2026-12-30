@@ -20,7 +20,7 @@ In the optional [streaming lab](../streaming.md):
 | [F10](F10-deletes.md) Deletes and tombstones | `deletes` | An old tombstone deletes a living row | Ignoring tombstones, and remembering deleted rows |
 | [F11](F11-snapshot.md) Snapshot | `snapshot` | A second snapshot does not say what is gone | A complete snapshot replaces the state |
 
-In the optional [lakehouse lab](../lakehouse.md), in development. F12 to F14 are [reserved](../roadmap.md):
+In the optional [lakehouse lab](../lakehouse.md). F12 to F14 are [reserved](../roadmap.md):
 
 | Incident | Scenario | In one sentence | What contained it here |
 |---|---|---|---|
