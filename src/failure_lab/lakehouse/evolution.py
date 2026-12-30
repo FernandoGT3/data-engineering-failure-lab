@@ -20,6 +20,12 @@ What was found in the source, and what most of this follows from:
 ``WRITTEN``: An application that was built for the first schema goes on writing. What comes of it?
 ``PARTITIONED``: The same for partitions.
 ``LATER``: Going back, expiring and cleaning, in a table with several schemas and partitions.
+
+Three trials were **restated before their first run**: ``partitions-changed`` of READ, and
+``refined-and-repeated`` and the question about one day of PARTITIONED. They spoke of months that
+become days. When the partitions of another experiment were first used, PyIceberg refused to write
+into partitions by month: that takes the package ``pyiceberg-core``, which this lab does not have.
+So partitions are made from whole columns here. The first version is in commit cab75ef.
 """
 
 from failure_lab.lakehouse.trials import table
@@ -85,7 +91,8 @@ READ = table(
         "wrong wrong - right right",
     ),
     widened=("An integer became a long", "right right - right right"),
-    # What is the revenue of one day? First there were no partitions, then months, then days.
+    # What is the revenue of one day? First there were no partitions, then one for each status, then
+    # one for each day.
     partitions_changed=("The partitions changed twice", "- right wrong right right"),
 )
 
@@ -151,15 +158,18 @@ WRITTEN = table(
 
 # --- partitions change ----------------------------------------------------------------------------
 #
-# The outcomes are the same. The table is only right if a question about one day, which PyIceberg
-# answers with the help of the partitions, gets the same answer as a look at all rows.
+# The outcomes are the same. The table is only right if questions about one partition, which
+# PyIceberg answers with the help of the partitions, get the same answers as a look at all rows, and
+# if a look at all rows shows what was written.
 PARTITIONED = table(
     ("operation-id", "conditional"),
     changed_before=("The table gets partitions. Then the writer goes on", "right right"),
     changed_under_way=("The same, between its look and its commit", "right right"),
-    # The catalog refuses. PyIceberg repeats with the same files, and calls their month a day.
+    # The catalog refuses. PyIceberg repeats with the same files, and takes their status for the
+    # value of the new column. The files do not have that column, so readers believe it.
     refined_and_repeated=(
-        "Months become days while the files of the writer are ready",
+        "A column is added, and replaces the status as the partition, while the files of the "
+        "writer are ready",
         "wrong right",
     ),
     # Files without a partition do not fit into a list with one.

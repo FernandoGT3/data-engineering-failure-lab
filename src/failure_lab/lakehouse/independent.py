@@ -17,7 +17,7 @@ columns.
 
 It supports what this lab writes, and refuses everything else, because an answer that ignores what
 it does not understand looks like an answer: format 2, data files in Parquet, copy-on-write, flat
-columns, the main branch, and partitions by a column as it is, by year, month or day.
+columns, the main branch, and partitions made from whole columns.
 """
 
 # What is done to a table, or to one of the two readings, and where the comparison must show it.
