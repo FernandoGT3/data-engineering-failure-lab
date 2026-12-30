@@ -19,7 +19,13 @@ from sqlalchemy import create_engine, text
 
 from failure_lab.journal import read_journal
 from failure_lab.lakehouse import catalogs, contention_experiment
-from failure_lab.lakehouse.campaign import FAMILIES, again_with_bounded, families_for, run_trials
+from failure_lab.lakehouse.campaign import (
+    FAMILIES,
+    again_with_bounded,
+    families_for,
+    run_trials,
+    trials_for,
+)
 from failure_lab.lakehouse.cleaning import CLEANERS, WINDOW
 from failure_lab.lakehouse.contention import Limits
 from failure_lab.lakehouse.contention_experiment import (
@@ -49,7 +55,7 @@ EVERY_CELL = [
     pytest.param(kind, family, *cell, marks=pytest.mark.xdist_group(f"{family}-{kind}"))
     for kind in catalogs.KINDS
     for family in families_for(kind)
-    for cell in cells(FAMILIES[family][0])
+    for cell in cells(trials_for(family, kind))
 ]
 
 
@@ -81,7 +87,8 @@ def test_what_is_deleted_was_announced_and_only_in_a_disposable_warehouse(kind, 
     for (_, strategy), result in evaluated(kind, "cleaned").items():
         directory = Path(result["evidence"])
         plans = [json.loads(p.read_text()) for p in directory.glob("cleaner-*-inventory.json")]
-        announced = {e["file"] for plan in plans for e in plan if e["decision"] == "delete"}
+        files = [entry for plan in plans for entry in plan["files"]]
+        announced = {entry["file"] for entry in files if entry["decision"] == "delete"}
         marked_for = (directory / "warehouse" / MARKER).read_text().strip()
         assert marked_for.endswith(directory.name.replace("--", "."))
         assert set(result["deleted_names"]) == announced
@@ -90,7 +97,7 @@ def test_what_is_deleted_was_announced_and_only_in_a_disposable_warehouse(kind, 
             assert not announced
         # A careful strategy never deletes what it has found to be needed.
         if strategy in ("unreferenced", "older-than", "leases", "fenced", "delete-first"):
-            needed = {e["file"] for plan in plans for e in plan if e["needed_by"]}
+            needed = {entry["file"] for entry in files if entry["needed_by"]}
             assert not announced & needed
 
 

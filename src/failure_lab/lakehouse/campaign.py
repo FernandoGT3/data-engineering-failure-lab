@@ -6,13 +6,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from failure_lab.lakehouse import catalogs
-from failure_lab.lakehouse.cleaning import CLEANED, FORGOTTEN
+from failure_lab.lakehouse.cleaning import CLEANED, FORGOTTEN, MAINTAINED
 from failure_lab.lakehouse.cleaning_experiment import cleaned
 from failure_lab.lakehouse.contention import TROUBLES
 from failure_lab.lakehouse.contention_experiment import troubled
 from failure_lab.lakehouse.experiment import new_directory, run_cells
 from failure_lab.lakehouse.history import ASKED, FOLLOWED, RESENT
 from failure_lab.lakehouse.history_experiment import asked, followed, resent
+from failure_lab.lakehouse.maintenance_experiment import maintained
 from failure_lab.lakehouse.scenarios import BOUNDED, CASES, Options
 from failure_lab.lakehouse.stage import ExperimentError
 from failure_lab.lakehouse.trials import Trial, cells
@@ -27,11 +28,13 @@ FAMILIES: dict[str, tuple[dict[str, Trial], Callable, bool]] = {
     "cleaned": (CLEANED, cleaned, True),
     "forgotten": (FORGOTTEN, resent, True),
     "troubles": (TROUBLES, troubled, True),
+    "maintained": (MAINTAINED, maintained, True),
 }
 INCIDENTS = {
     "F17": ("resent", "asked", "followed"),
     "F19": ("cleaned", "forgotten"),
     "contention": ("troubles",),
+    "maintenance": ("maintained",),
 }
 
 
@@ -40,9 +43,15 @@ def families_for(kind: str) -> list[str]:
     return [name for name in FAMILIES if kind == "postgres" or name != "troubles"]
 
 
-def _tasks(family: str, case: str | None) -> list[tuple[str, tuple]]:
-    trials, _, alone = FAMILIES[family]
-    chosen = {name: trial for name, trial in trials.items() if case in (None, name)}
+def trials_for(family: str, kind: str) -> dict[str, Trial]:
+    needs_postgres = {name for name, t in FAMILIES[family][0].items() if t.postgres_only}
+    skipped = needs_postgres if kind == "sqlite" else set()
+    return {name: trial for name, trial in FAMILIES[family][0].items() if name not in skipped}
+
+
+def _tasks(family: str, case: str | None, kind: str) -> list[tuple[str, tuple]]:
+    alone = FAMILIES[family][2]
+    chosen = {n: trial for n, trial in trials_for(family, kind).items() if case in (None, n)}
     return [(family, cell) for cell in (cells(chosen) if alone else [(name,) for name in chosen])]
 
 
@@ -56,7 +65,7 @@ def run_trials(
 ) -> list[dict]:
     catalogs.ensure(kind)
     directory = new_directory(root, kind, options)
-    tasks = [task for family in families for task in _tasks(family, case)]
+    tasks = [task for family in families for task in _tasks(family, case, kind)]
 
     def run(task: tuple[str, tuple]) -> list[dict]:
         family, cell = task

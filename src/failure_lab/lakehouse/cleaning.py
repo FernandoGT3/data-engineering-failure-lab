@@ -14,6 +14,8 @@ What deletes files here belongs to this lab, and says nothing about the procedur
 ``FORGOTTEN``: what do the strategies of F17 still know when the snapshots are gone?
 """
 
+from dataclasses import replace
+
 from failure_lab.lakehouse.history import MEMORIES
 from failure_lab.lakehouse.trials import table
 
@@ -108,6 +110,8 @@ MAINTAINED = table(
     ),
     reply_lost=("The catalog has expired, and the answer is lost", "unknown unknown unknown"),
 )
+# SQLite has no connection that could break.
+MAINTAINED["reply-lost"] = replace(MAINTAINED["reply-lost"], postgres_only=True)
 # About these:
 #   * What a dry run predicts is what a run does right after it, if nobody comes in between.
 #   * If somebody comes in between, the run decides again. Given the plan, it deletes nothing that
