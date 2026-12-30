@@ -20,8 +20,8 @@ def build_demo(
     jobs: int,
     streaming_dir: Path | None = None,
     lakehouse_dir: Path | None = None,
-) -> tuple[Path, int, list[str]]:
-    """Returns the first page, the number of runs, and the runs that contradict the documentation.
+) -> tuple[Path, dict[str, dict], list[str]]:
+    """Returns the first page, what it has of each lab, and the runs that contradict the documents.
 
     The report contains only the runs made now, so earlier demos are neither shown nor removed. The
     runs of the other labs need more than this package, and are not made here: ``streaming_dir`` and
@@ -40,7 +40,7 @@ def build_demo(
     ]
     waiting = create_run(ExperimentConfig("missing-delivery", "resilient"), artifacts_dir, True)
     run_ids = [*(r["run_id"] for r in [*rows, *healed]), waiting.name]
-    page, count = build_report(
+    page, laboratories = build_report(
         artifacts_dir,
         output,
         run_ids,
@@ -51,4 +51,4 @@ def build_demo(
     )
     unexpected = [r["run_id"] for r in rows if not r["hypothesis_held"]]
     unexpected += [r["run_id"] for r in healed if r["integrity_status"] != "conformant"]
-    return page, count, unexpected
+    return page, laboratories, unexpected

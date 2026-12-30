@@ -440,6 +440,23 @@ def test_invalid_usage(arguments):
     assert error.value.code == 2
 
 
+def test_a_report_shows_what_was_run_with_this_laboratory_alone(tmp_path, monkeypatch, capsys):
+    """The first steps in the release notes. In 0.3.0 they ended with "0 runs"."""
+    from failure_lab.cli import main
+
+    monkeypatch.setattr(catalogs, "STATE_DIR", tmp_path / "lakehouse")
+    steps = ["lakehouse", "compare", "interrupted-commit", "--catalog", "sqlite"]
+    assert main([*steps, "--case", "crash-committed"]) == 0
+    ran = len(list((tmp_path / "lakehouse").glob("*/*/result.json")))
+    capsys.readouterr()
+    nothing = ["--artifacts-dir", str(tmp_path / "none"), "--streaming-dir", str(tmp_path / "none")]
+    where = ["--lakehouse-dir", str(tmp_path / "lakehouse"), "--output", str(tmp_path / "site")]
+    assert main(["report", *nothing, *where]) == 0
+    assert ran and f"lakehouse  {ran} runs with a result" in capsys.readouterr().out
+    shown = json.loads((tmp_path / "site" / "data" / "lakehouse.json").read_text())
+    assert next(p["recorded"] for p in shown["populations"] if p["id"] == "matrix") == ran
+
+
 def test_without_postgresql_the_lab_says_what_to_do(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(catalogs, "PASSWORD_FILE", tmp_path / "password")
     monkeypatch.setattr(catalogs, "STATE_DIR", tmp_path)

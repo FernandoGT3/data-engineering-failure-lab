@@ -24,15 +24,22 @@ def collect(root: Path, matrix_only: bool = False) -> tuple[dict, dict[str, dict
     ``matrix_only`` leaves out what somebody ran with other data or settings.
     """
     latest: dict[tuple, tuple[Path, dict]] = {}
-    for path in sorted(root.glob("*/runs/*/result.json")) if root.is_dir() else []:
+    left_out = Counter()
+    for run_dir in sorted(root.glob("*/runs/*/")) if root.is_dir() else []:
+        path = run_dir / "result.json"
+        if not path.exists():
+            left_out["without_result"] += 1
+            continue
         try:
             result = json.loads(path.read_text())
             known = (result["case"], result["strategy"]) in _CELLS and "each" in result["views"]
         except (ValueError, KeyError, TypeError):
-            continue  # damaged, or from an earlier version of the lab
-        if known and not (matrix_only and result["options"] != MATRIX):
+            known = False
+        if not known:
+            left_out["unreadable"] += 1  # damaged, or from another version of the lab
+        elif not (matrix_only and result["options"] != MATRIX):
             options = json.dumps(result["options"], sort_keys=True)
-            latest[(result["case"], result["strategy"], options)] = (path.parent, result)
+            latest[(result["case"], result["strategy"], options)] = (run_dir, result)
     rows, details = [], {}
     for run_dir, result in sorted(latest.values(), key=lambda found: _position(found[1])):
         capture = json.loads((run_dir.parents[1] / "capture.json").read_text())
@@ -64,6 +71,8 @@ def collect(root: Path, matrix_only: bool = False) -> tuple[dict, dict[str, dict
         },
         "versions": next((d["capture"]["versions"] for d in details.values()), None),
         "origin": _origin([d["capture"] for d in details.values()]),
+        # Nothing of these is shown, so at least it has to be said that they exist.
+        "left_out": {} if matrix_only else dict(left_out),
         "runs": rows,
     }
     return overview, details

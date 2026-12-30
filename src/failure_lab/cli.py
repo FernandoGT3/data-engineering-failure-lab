@@ -163,7 +163,7 @@ def _add_history_commands(commands) -> None:
     resume = commands.add_parser("resume", help="continue a run that was interrupted or waits")
     clock = commands.add_parser("clock", help="move the simulated clock of a run made by start")
     clock.add_argument("--hours", type=float, required=True, help="how far to move it")
-    history = commands.add_parser("history", help="list past runs")
+    history = commands.add_parser("history", help="list past runs of the batch lab")
     history.add_argument("--incident", help="for example F03")
     history.add_argument("--scenario", choices=SCENARIOS)
     history.add_argument("--strategy", choices=STRATEGIES)
@@ -380,7 +380,7 @@ def _history(args: argparse.Namespace) -> int:
                 _notes(r),
             ).rstrip()
         )
-    print(f"\n{len(shown)} of {len(runs)} runs")
+    print(f"\n{len(shown)} of {len(runs)} batch runs")
     return EXIT_OK
 
 
@@ -486,7 +486,7 @@ def _prune(args: argparse.Namespace) -> int:
         print(f"{run_dir.name:<56} {size / 1e6:>8.1f} MB")
     total = sum(size for _, size in candidates) / 1e6
     done = "freed" if args.apply else "would be freed; nothing was removed, use --apply to do it"
-    print(f"{len(candidates)} runs, {total:.1f} MB {done}")
+    print(f"{len(candidates)} batch runs, {total:.1f} MB {done}")
     return EXIT_OK
 
 
@@ -504,10 +504,10 @@ def _report(args: argparse.Namespace) -> int:
 
 
 def _demo(args: argparse.Namespace) -> int:
-    page, count, unexpected = build_demo(
+    page, laboratories, unexpected = build_demo(
         args.artifacts_dir, args.output, args.jobs, args.streaming_dir, args.lakehouse_dir
     )
-    _announce(page, count)
+    _announce(page, laboratories)
     for run_id in unexpected:
         print(f"{run_id} did not behave as documented", file=sys.stderr)
     return EXIT_INTEGRITY if unexpected else EXIT_OK
@@ -537,8 +537,27 @@ def _say(directory: Path, problems: list[str], fine: str) -> int:
     return EXIT_EXECUTION_FAILED if problems else EXIT_OK
 
 
-def _announce(page: Path, runs: int) -> None:
-    print(f"{runs} runs, open {page.resolve().as_uri()}")
+def _announce(page: Path, laboratories: dict[str, dict]) -> None:
+    for name, lab in laboratories.items():
+        print(f"{name:<10} {_counted(lab)}")
+    print(f"open {page.resolve().as_uri()}")
+
+
+def _counted(lab: dict) -> str:
+    """What a report has of one laboratory. Nothing is added up over the laboratories."""
+    if not lab["included"]:
+        return "not part of this report"
+    done, open_, unreadable = lab["with_result"], lab["without_result"], lab["unreadable"]
+    parts = []
+    if done or open_ or unreadable:
+        parts.append(f"{done} run{'' if done == 1 else 's'} with a result")
+    if open_:
+        parts.append(f"{open_} without one")
+    if unreadable:
+        parts.append(f"{unreadable} that cannot be read")
+    if races := lab.get("races"):
+        parts.append(f"{races} race{'' if races == 1 else 's'}")
+    return ", ".join(parts) or "no runs"
 
 
 _HISTORY_COMMANDS = {

@@ -4,6 +4,7 @@ import json
 import random
 import shutil
 from collections import Counter
+from itertools import combinations
 from pathlib import Path
 
 import duckdb
@@ -14,7 +15,7 @@ from failure_lab.cli import main
 from failure_lab.evaluation import cases
 from failure_lab.export_check import find_problems
 from failure_lab.history import load_history
-from failure_lab.paths import REPO_ROOT
+from failure_lab.paths import FIXTURES_DIR, REPO_ROOT
 from failure_lab.report import build_report, position
 from failure_lab.scenarios import SCENARIOS, default_options
 
@@ -283,8 +284,8 @@ def test_the_databases_are_never_opened(varied_history, tmp_path, monkeypatch):
         raise AssertionError("a report must not open a database")
 
     monkeypatch.setattr(duckdb, "connect", refuse)
-    _, count = build_report(varied_history[0], tmp_path)
-    assert count == 10
+    _, laboratories = build_report(varied_history[0], tmp_path)
+    assert laboratories["batch"]["with_result"] == 7
 
 
 def test_scripts_and_data_have_the_same_content(built):
@@ -371,12 +372,77 @@ def test_the_command_reports_selected_runs(varied_history, tmp_path, capsys):
     where = ["--artifacts-dir", str(artifacts_dir), "--output", str(tmp_path)]
     chosen = ["--run-id", ids["silent"], "--run-id", ids["waiting"][-6:]]
     assert main(["report", *where, *chosen]) == 0
-    assert capsys.readouterr().out.startswith("2 runs, open file://")
+    assert capsys.readouterr().out.startswith("batch      1 run with a result, 1 without one\n")
     report = _json(tmp_path / "data" / "report.json")
     assert {r["run_id"] for r in report["runs"]} == {ids["silent"], ids["waiting"]}
     assert report["selection"] == "selected runs"
     with pytest.raises(SystemExit):
         main(["report", *where, "--run-id", "no-such-run"])
+
+
+LABS = {
+    "batch": "7 runs with a result, 2 without one, 1 that cannot be read",
+    "streaming": "5 runs with a result",
+    "lakehouse": "11 runs with a result, 27 races",
+}
+
+
+@pytest.mark.parametrize(
+    "there",
+    [there for n in range(4) for there in combinations(LABS, n)],
+    ids=lambda there: "-".join(there) or "nothing",
+)
+def test_the_command_counts_each_laboratory_on_its_own(varied_history, tmp_path, capsys, there):
+    """It said "0 runs" after 43 experiments of the lakehouse lab, because it counted batch only."""
+    evidence = {
+        "--artifacts-dir": varied_history[0],
+        "--streaming-dir": FIXTURES_DIR / "streaming-evidence",
+        "--lakehouse-dir": FIXTURES_DIR / "lakehouse-evidence",
+    }
+    where = ["--output", str(tmp_path / "site")]
+    for lab, (option, directory) in zip(LABS, evidence.items(), strict=True):
+        where += [option, str(directory if lab in there else tmp_path / "none" / lab)]
+    assert main(["report", *where]) == 0
+    *lines, last = capsys.readouterr().out.splitlines()
+    said = dict(line.split(maxsplit=1) for line in lines)
+    assert said == {lab: text if lab in there else "no runs" for lab, text in LABS.items()}
+    assert last.startswith("open file://")
+
+
+def test_commands_that_only_know_batch_say_so(tmp_path, capsys):
+    for command, said in (("history", "0 of 0 batch runs"), ("prune", "0 batch runs")):
+        assert main([command, "--artifacts-dir", str(tmp_path)]) == 0
+        assert said in capsys.readouterr().out
+
+
+def test_what_is_left_out_of_a_report_is_counted(tmp_path):
+    streams = shutil.copytree(FIXTURES_DIR / "streaming-evidence", tmp_path / "streams")
+    lake = shutil.copytree(FIXTURES_DIR / "lakehouse-evidence", tmp_path / "lake")
+    dead, damaged, old, *_ = sorted(streams.glob("*/runs/*/result.json"))
+    dead.unlink()
+    damaged.write_text('{"case":')
+    old.write_text(json.dumps(json.loads(old.read_text()) | {"strategy": "of-an-earlier-version"}))
+    dead, damaged, old, *_ = sorted(lake.glob("*/*--*/result.json"))
+    dead.unlink()
+    damaged.write_text('{"results": [')
+    # Earlier versions of the lab had one directory more, for the family.
+    shutil.move(old.parent, old.parent.parent / "family" / old.parent.name)
+    where = {"artifacts_dir": tmp_path / "none", "output": tmp_path / "site"}
+    others = {"streaming_dir": streams, "lakehouse_dir": lake}
+    _, laboratories = build_report(**where, **others)
+    assert laboratories == _json(tmp_path / "site" / "data" / "report.json")["laboratories"]
+    empty = {"included": True, "with_result": 0, "without_result": 0, "unreadable": 0}
+    assert laboratories == {
+        "batch": empty,
+        "streaming": empty | {"with_result": 2, "without_result": 1, "unreadable": 2},
+        # The first of them was also run with SQLite, and that result is still there.
+        "lakehouse": empty | {"with_result": 9, "without_result": 1, "unreadable": 2, "races": 27},
+    }
+    # The documented experiments are complete, or they are not published. Nothing else is counted.
+    _, only = build_report(**where, **others, matrix_only=True)
+    assert {(lab["without_result"], lab["unreadable"]) for lab in only.values()} == {(0, 0)}
+    _, without = build_report(**where)
+    assert [lab["included"] for lab in without.values()] == [True, False, False]
 
 
 def test_an_empty_history_makes_an_empty_report(tmp_path):

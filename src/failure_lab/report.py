@@ -90,11 +90,11 @@ def build_report(
     streaming_dir: Path | None = None,
     matrix_only: bool = False,
     lakehouse_dir: Path | None = None,
-) -> tuple[Path, int]:
-    """Write a complete, self-contained site. Returns its first page and the number of runs.
+) -> tuple[Path, dict[str, dict]]:
+    """Write a complete, self-contained site. Returns its first page, and what it has of each lab.
 
     ``streaming_dir`` and ``lakehouse_dir`` are the evidence of the other labs. Without it, the site
-    says that it is not there, and how to get it.
+    says that it is not there, and how to get it. No lab needs another one to be there.
     ``matrix_only`` limits it to the documented experiments.
     """
     runs_dir = artifacts_dir / "runs"
@@ -113,6 +113,12 @@ def build_report(
         rows.append(row)
         _write(output / "data" / "runs", row["run_id"], detail, "FAILURE_LAB_RUN")
     rows.sort(key=position)
+    others = {}
+    for name, evidence in (("streaming", streaming_dir), ("lakehouse", lakehouse_dir)):
+        others[name], details = _other(name, evidence, matrix_only)
+        for identifier, detail in details.items():
+            _write(output / "data" / "runs", identifier, detail, "FAILURE_LAB_RUN")
+        _write(output / "data", name, others[name], f"FAILURE_LAB_{name.upper()}")
     report = {
         "report_schema_version": REPORT_SCHEMA_VERSION,
         "generated_at": datetime.now(UTC).isoformat(),
@@ -127,18 +133,43 @@ def build_report(
             name: {"columns": relation.columns, "key": relation.key}
             for name, relation in RELATIONS.items()
         },
+        "laboratories": laboratories(rows, others),
         "groups": groups(rows),
         "runs": rows,
     }
     _write(output / "data", "report", report, "FAILURE_LAB_REPORT")
-    others = {"streaming": streaming_dir, "lakehouse": lakehouse_dir}
-    for name, evidence in others.items():
-        overview, details = _other(name, evidence, matrix_only)
-        _write(output / "data", name, overview, f"FAILURE_LAB_{name.upper()}")
-        for identifier, detail in details.items():
-            _write(output / "data" / "runs", identifier, detail, "FAILURE_LAB_RUN")
     seal(output)
-    return output / "index.html", len(rows)
+    return output / "index.html", report["laboratories"]
+
+
+def laboratories(rows: list[dict], others: dict[str, dict | None]) -> dict[str, dict]:
+    """What there is of each laboratory. The command and all pages use this, and no count of theirs.
+
+    A run ``with_result`` may be right or wrong, or say that it is incomplete. That is for the lab
+    to tell. One ``without_result`` is still running, waits, was interrupted, or failed before it
+    could be judged. The laboratories ask different questions, so these numbers are not added up.
+    """
+    unreadable = sum(r["status"] == "unreadable" for r in rows)
+    judged = sum(r["integrity"] != "not_evaluated" for r in rows)
+    found = {
+        "batch": {
+            "included": True,
+            "with_result": judged,
+            "without_result": len(rows) - judged - unreadable,
+            "unreadable": unreadable,
+        }
+    }
+    for name, overview in others.items():
+        shown = overview or {"runs": [], "left_out": {}}
+        found[name] = {
+            "included": overview is not None,
+            "with_result": len(shown["runs"]),
+            "without_result": shown["left_out"].get("without_result", 0),
+            "unreadable": shown["left_out"].get("unreadable", 0),
+        }
+        if "races" in shown:  # they measure, and have no result that could be right or wrong
+            found[name]["races"] = len((shown["races"] or {}).get("races", []))
+    return found
 
 
 def _other(lab: str, evidence: Path | None, matrix_only: bool) -> tuple[dict | None, dict]:

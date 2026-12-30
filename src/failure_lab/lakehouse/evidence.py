@@ -45,8 +45,9 @@ def collect(root: Path, matrix_only: bool = False) -> tuple[dict, dict[str, dict
     ``matrix_only`` leaves out what somebody ran with other data.
     """
     latest: dict[tuple, dict] = {}
+    left_out = Counter()
     for about in sorted(root.glob("*/experiment.json")) if root.is_dir() else []:
-        for found in _results(about):
+        for found in _results(about, left_out):
             if not matrix_only or found["options"] == DEFAULT:
                 options = json.dumps(found["options"], sort_keys=True)
                 latest[(options, *found["cell"], found["catalog"])] = found
@@ -76,6 +77,8 @@ def collect(root: Path, matrix_only: bool = False) -> tuple[dict, dict[str, dict
         "populations": _populations(rows),
         "origin": _origin(chosen),
         "races": _races(root),
+        # Nothing of these is shown, so at least it has to be said that they exist.
+        "left_out": {} if matrix_only else dict(left_out),
         "runs": rows,
     }, details
 
@@ -100,14 +103,20 @@ def undocumented(overview: dict) -> list[str]:
 # --- finding --------------------------------------------------------------------------------------
 
 
-def _results(about: Path) -> list[dict]:
-    """The results of one evaluation. What is damaged or from an earlier version is left out."""
+def _results(about: Path, left_out: Counter) -> list[dict]:
+    """The results of one evaluation. What cannot be shown is counted in ``left_out``."""
     found = []
     try:
         experiment = json.loads(about.read_text())
     except ValueError:
-        return []
-    for path in sorted(about.parent.glob("*/result.json")):
+        experiment = None
+    for directory in sorted(about.parent.glob("*/")):
+        path = directory / "result.json"
+        if experiment is None or not path.exists():
+            # Earlier versions had one directory more, for the family.
+            others = [path] if path.exists() else list(directory.glob("*/result.json"))
+            left_out["unreadable" if others else "without_result"] += len(others) or 1
+            continue
         try:
             kept = json.loads(path.read_text())
             results = kept.get("results") or [kept]
@@ -116,20 +125,22 @@ def _results(about: Path) -> list[dict]:
                     "bounded" if result["strategy"] == BOUNDED else "matrix"
                 )
                 cell = (family, result["case"], result["strategy"])
-                if cell in CELLS_OF_ALL:
-                    found.append(
-                        {
-                            "cell": cell,
-                            "catalog": result["catalog"],
-                            "options": experiment["options"],
-                            "experiment": experiment,
-                            "directory": path.parent,
-                            "result": result,
-                            "table": kept.get("table"),
-                        }
-                    )
+                if cell not in CELLS_OF_ALL:
+                    left_out["unreadable"] += 1
+                    continue
+                found.append(
+                    {
+                        "cell": cell,
+                        "catalog": result["catalog"],
+                        "options": experiment["options"],
+                        "experiment": experiment,
+                        "directory": directory,
+                        "result": result,
+                        "table": kept.get("table"),
+                    }
+                )
         except (ValueError, KeyError, TypeError, AttributeError):
-            continue
+            left_out["unreadable"] += 1  # damaged, or from another version of the lab
     return found
 
 
