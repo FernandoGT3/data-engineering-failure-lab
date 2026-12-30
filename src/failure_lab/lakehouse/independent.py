@@ -266,8 +266,8 @@ class Reading:
 
     def _read(self, file: DataFile, columns: Iterable[Column]) -> list[tuple]:
         """By the numbers of the columns, whatever they are called in the file."""
-        there, columns = self._numbers(file), list(columns)
-        if not there & {column.number for column in columns}:
+        there, columns = self._types(file), list(columns)
+        if not there.keys() & {column.number for column in columns}:
             raise Unsupported("a file without the numbers of its columns")
         constants = {}
         for column in columns:
@@ -278,6 +278,11 @@ class Reading:
             if column.required and constants[column.number] is None:
                 raise Damaged(f"{column.name} is not in a file, and must not be empty")
         wanted = [column for column in columns if column.number in there]
+        for column in wanted:
+            if not _fits(there[column.number], column.type):  # DuckDB would convert it, and round
+                raise Damaged(
+                    f"{column.name} is {column.type}, and {there[column.number]} in a file"
+                )
         shape = ", ".join(
             f"{c.number}: {{name: 'c{c.number}', type: '{c.type}', default_value: NULL}}"
             for c in wanted
@@ -290,12 +295,13 @@ class Reading:
             [*given, str(self.root / file.path)],
         ).fetchall()
 
-    def _numbers(self, file: DataFile) -> set[int]:
+    def _types(self, file: DataFile) -> dict[int, str]:
+        """What the file says about its columns, by their numbers."""
         found = self._db.execute(
-            "select field_id from parquet_schema(?) where num_children is null",
+            "select field_id, duckdb_type from parquet_schema(?) where num_children is null",
             [str(self.root / file.path)],
         ).fetchall()
-        return {number for (number,) in found if number is not None}
+        return {number: kind for number, kind in found if number is not None}
 
     def _partition(self, file: DataFile) -> dict[int, object]:
         """The value for each column that the partitions are made from."""
@@ -335,7 +341,7 @@ class Reading:
         return {key: sorted(set(what)) for key, what in found.items()}
 
     def _look_into(self, file: DataFile, found: dict[str, list[str]]) -> None:
-        path, there = self.root / file.path, self._numbers(file)
+        path, there = self.root / file.path, self._types(file)
         rows = self._db.execute("select num_rows from parquet_file_metadata(?)", [str(path)])
         if (rows.fetchone()[0], path.stat().st_size) != (file.rows, file.bytes):
             found["counts"].append(f"{file.path}: another size than the manifest says")
@@ -386,6 +392,14 @@ def _type(name) -> str:
         if match := re.fullmatch(r"decimal\((\d+), ?(\d+)\)", name):
             return f"DECIMAL({match[1]},{match[2]})"
     raise Unsupported(f"a column of the type {name if isinstance(name, str) else name['type']}")
+
+
+def _fits(there: str, wanted: str) -> bool:
+    """The specification of format 2 has three ways to make a type wider, and no others."""
+    if there == wanted or (there, wanted) in {("INTEGER", "BIGINT"), ("FLOAT", "DOUBLE")}:
+        return True
+    old, new = (re.fullmatch(r"DECIMAL\((\d+),(\d+)\)", kind) for kind in (there, wanted))
+    return bool(old and new) and old[2] == new[2] and int(old[1]) <= int(new[1])
 
 
 def _from_manifest(value, kind: str):

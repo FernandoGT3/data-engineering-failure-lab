@@ -145,7 +145,7 @@ def cleaned(name: str, strategy: str, options: Options, kind: str, root: Path) -
     mine = [e for e in read_journal(stage.journal) if e["writer"] == "hung"]
     promised = [e["step"] == "confirmed" for e in mine if e["operation"] == "op-0006"]
     left = _unneeded(stage)
-    stage.unreadable = "table" in end
+    stage.unreadable = end.get("table")
     return [
         verdict(
             stage,

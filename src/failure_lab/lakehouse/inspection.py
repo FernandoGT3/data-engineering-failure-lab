@@ -16,12 +16,20 @@ from pyiceberg.manifest import ManifestContent
 from pyiceberg.table import StaticTable, Table
 from pyiceberg.table.snapshots import Snapshot
 
+from failure_lab.lakehouse.catalogs import SCHEMA
 from failure_lab.lakehouse.memory import OPERATION_ID
 from failure_lab.lakehouse.observed import kind_of
 from failure_lab.lakehouse.tables import RELATIONS, digest
 from failure_lab.validation import State
 
 FILE_KINDS = ("data", "manifest", "manifest-list", "metadata")
+# The columns that the table had at first, by their numbers. They may have other names by now (F18).
+TYPES = {"string": "VARCHAR", "long": "BIGINT", "date": "DATE"}
+COLUMNS = {field.field_id: (field.name, TYPES[str(field.field_type)]) for field in SCHEMA.fields}
+_AS_AT_FIRST = ", ".join(
+    f"{number}: {{name: '{name}', type: '{kind}', default_value: NULL}}"
+    for number, (name, kind) in COLUMNS.items()
+)
 
 
 class Inspection:
@@ -69,9 +77,10 @@ class Inspection:
 
     def readers_agree(self, snapshot: str) -> bool:
         """Whether PyIceberg finds the same rows by itself. Neither is taken for the truth."""
-        columns = RELATIONS["orders"].columns
-        rows = self.table.scan(snapshot_id=int(snapshot)).to_arrow().to_pylist()
-        found = [tuple(row[column] for column in columns) for row in rows]
+        scan = self.table.scan(snapshot_id=int(snapshot))
+        names = {field.field_id: field.name for field in scan.projection().fields}
+        rows = scan.to_arrow().to_pylist()
+        found = [tuple(row.get(names.get(number)) for number in COLUMNS) for row in rows]
         return sorted(found) == sorted(self.state(snapshot)["orders"])
 
     @cached_property
@@ -217,8 +226,17 @@ def _state(files: list[str]) -> State:
     if not files:
         return {name: [] for name in RELATIONS}
     with duckdb.connect(config={"threads": 1}) as db:  # a few rows, and many experiments at once
-        columns = ", ".join(RELATIONS["orders"].columns)
-        db.execute(f"create table orders as select {columns} from read_parquet($1)", [files])
+        numbered = db.execute(
+            "select count(distinct file_name) from parquet_schema($1) where field_id is not null",
+            [files],
+        ).fetchone()
+        if numbered != (len(set(files)),):  # it would look as if all of its columns were empty
+            raise ValueError("there is a file without the numbers of its columns")
+        db.execute(
+            "create table orders as select * from read_parquet($1, hive_partitioning = false, "
+            f"schema = map {{{_AS_AT_FIRST}}})",
+            [files],
+        )
         return {
             "orders": db.execute("select * from orders order by all").fetchall(),
             "daily_revenue": db.execute(

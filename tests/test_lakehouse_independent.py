@@ -286,8 +286,8 @@ def test_no_comparison_is_no_agreement(lab):
     found = second_reading(where)
     assert found["agree"] is None
     assert problems_of(found) == [f"no second reading: {found['because']}"]
-    assert problems_of(found, unreadable=True) == []
-    assert problems_of({"agree": True, "differences": []}, unreadable=True)
+    assert problems_of(found, unreadable="gone") == []
+    assert problems_of({"agree": True, "differences": []}, unreadable="gone")
 
 
 # --- what it was not written for ------------------------------------------------------------------

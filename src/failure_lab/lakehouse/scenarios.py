@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 
 from failure_lab.lakehouse.contention import Limits
 from failure_lab.lakehouse.continuity import CHECKED
+from failure_lab.lakehouse.evolution import WRITERS
 from failure_lab.lakehouse.history import MEMORIES
 from failure_lab.lakehouse.workload import ADDITION, CHANGE
 
@@ -48,6 +49,7 @@ class Strategy:
     memory: str = "lineage"  # where the name of an operation is looked for, see history.py
     checked: bool = False  # does nothing if the memory contradicts the table, see continuity.py
     limits: Limits | None = None  # when to give up, see contention.py
+    columns: str = "by-id"  # how it says which column is which, see evolution.py
 
 
 STRATEGIES = {
@@ -103,6 +105,10 @@ VARIANTS = (
             checked=True,
         )
         for name, description in CHECKED.items()
+    }
+    | {
+        name: replace(_CONDITIONAL, description=description, columns=name)
+        for name, description in WRITERS.items()
     }
     | {
         "bounded": replace(

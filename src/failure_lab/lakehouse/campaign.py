@@ -13,6 +13,8 @@ from failure_lab.lakehouse.contention_experiment import troubled
 from failure_lab.lakehouse.continuity import CONTINUED
 from failure_lab.lakehouse.continuity_experiment import continued
 from failure_lab.lakehouse.crosscheck import problems_of, second_reading
+from failure_lab.lakehouse.evolution import CHANGED, LATER, PARTITIONED, READ, WRITTEN
+from failure_lab.lakehouse.evolution_experiment import changed, later, partitioned, read, written
 from failure_lab.lakehouse.experiment import new_directory, run_cells
 from failure_lab.lakehouse.history import ASKED, FOLLOWED, RESENT
 from failure_lab.lakehouse.history_experiment import asked, followed, resent
@@ -33,9 +35,15 @@ FAMILIES: dict[str, tuple[dict[str, Trial], Callable, bool]] = {
     "troubles": (TROUBLES, troubled, True),
     "maintained": (MAINTAINED, maintained, True),
     "continued": (CONTINUED, continued, True),
+    "changed": (CHANGED, changed, True),
+    "read": (READ, read, False),
+    "written": (WRITTEN, written, True),
+    "partitioned": (PARTITIONED, partitioned, True),
+    "later": (LATER, later, True),
 }
 INCIDENTS = {
     "F17": ("resent", "asked", "followed"),
+    "F18": ("changed", "read", "written", "partitioned", "later"),
     "F19": ("cleaned", "forgotten"),
     "contention": ("troubles",),
     "maintenance": ("maintained",),

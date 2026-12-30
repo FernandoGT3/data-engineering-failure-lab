@@ -179,12 +179,12 @@ PARTITIONED = table(
     refined_and_repeated=(
         "A column is added, and replaces the status as the partition, while the files of the "
         "writer are ready",
-        "wrong right -",
+        "wrong right right",
     ),
     # Files without a partition do not fit into a list with one.
     introduced_and_repeated=(
         "A table without partitions gets some while the files of the writer are ready",
-        "failed right -",
+        "failed right right",
     ),
     # The writer hands over the numbers of the columns, and the names that they had once.
     partition_renamed=(
@@ -222,3 +222,32 @@ LATER = table(
 #     ``refined-and-repeated``. There it finds a partition that does not match the rows of its file.
 #   * An operation that was done under an old schema is recognised under the new one, whatever
 #     changed.
+
+# --- found out since then -------------------------------------------------------------------------
+#
+# The hypotheses above stay as they were. What happens instead:
+
+# The check of the metadata finds the partition without its column. Only ``update_schema`` did not.
+CHANGED["remove-partition-source"].refuted["pyiceberg"] = "refused"
+# The change itself is accepted. The next writer learns that a package is missing.
+CHANGED["partition-by-month"].refuted["pyiceberg"] = "broken"
+CHANGED["month-to-day"].refuted["pyiceberg"] = "broken"
+# The old column must not be empty, and this writer does not fill it. So nothing is written. If it
+# may be empty (``name-reused-optional``), the hypothesis is right.
+WRITTEN["name-reused"].refuted["by-name"] = "failed"
+WRITTEN["name-reused-and-refused"].refuted["by-name"] = "failed"
+# It plans again, and cannot write to a table with partitions made from a column that it does not
+# hand over. Nothing is changed.
+PARTITIONED["refined-and-repeated"].refuted["conditional"] = "failed"
+
+#   * After this, the cells of ``contract`` in the first two trials about repeated commits were
+#     added, with their hypotheses, before they were run.
+#   * ``names-exchanged`` did not come to its question at first. If the partition has the name of
+#     its column, as ``add_identity`` gives it, PyIceberg refuses to let another column have that
+#     name. So the partition of this trial has a name of its own.
+#   * The note about the independent reader was not complete. It also disagrees after
+#     ``names-exchanged``, where the partitions are wrong as well, and about the two changes that go
+#     beyond the specification: it refuses the table with default values, and text as bytes.
+#   * ``fewer-decimals`` found a mistake in that reader. DuckDB rounded 1.2345 to 1.23 without a
+#     word, where PyIceberg gave up. Since then it compares the types in the files with those of the
+#     table.

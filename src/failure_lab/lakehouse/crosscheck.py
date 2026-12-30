@@ -5,7 +5,7 @@ says that one of them is wrong, and not which one. The strategies do not know an
 """
 
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -15,6 +15,8 @@ from pyiceberg.table.snapshots import ancestors_of
 
 from failure_lab.lakehouse.avro import Unsupported
 from failure_lab.lakehouse.independent import Reading, digest
+
+FAILED = "cannot be read"
 
 
 def by_the_reader(location: str) -> dict:
@@ -51,8 +53,12 @@ def by_the_reader(location: str) -> dict:
             else sorted((f.path, f.spec, f.partition, f.rows, f.bytes) for f in files.values())
             for i, files in found.files.items()
         },
-        "rows": {i: digest(found.rows(i)) for i in found.snapshots}
-        | ({"today": digest(found.rows(found.current, found.schema))} if found.current else {}),
+        "rows": {i: _digest(lambda i=i: found.rows(i)) for i in found.snapshots}
+        | (
+            {"today": _digest(lambda: found.rows(found.current, found.schema))}
+            if found.current
+            else {}
+        ),
         "missing": found.missing,
         "unreferenced": found.unreferenced,
         # What PyIceberg does not check. It writes these numbers, and believes them.
@@ -106,8 +112,7 @@ def by_pyiceberg(location: str) -> dict:
     def rows(i: str, scan) -> str | None:
         if files[i] is None or any(path not in there for path, *_ in files[i]):
             return None
-        found = scan().to_arrow()
-        return digest([tuple(row.values()) for row in found.to_pylist()])
+        return _digest(lambda: [tuple(row.values()) for row in scan().to_arrow().to_pylist()])
 
     current = metadata.current_snapshot()
     now = None if current is None else str(current.snapshot_id)
@@ -153,6 +158,16 @@ def by_pyiceberg(location: str) -> dict:
     }
 
 
+def _digest(read: Callable[[], list[tuple] | None]) -> str | None:
+    """None if files are gone. If the rows cannot be read, that is something to compare as well."""
+    try:
+        return digest(read())
+    except Unsupported:
+        raise
+    except Exception:
+        return FAILED
+
+
 def differences(library: dict, reader: dict) -> list[dict]:
     """By aspect, and within it by snapshot, schema or file."""
     found = []
@@ -188,7 +203,7 @@ def second_reading(location: str) -> dict:
         "compared": {
             "snapshots": len(reader["snapshots"]),
             "data_files": len(paths),
-            "contents": sum(rows is not None for rows in reader["rows"].values()),
+            "contents": sum(rows not in (None, FAILED) for rows in reader["rows"].values()),
         },
     }
 
@@ -196,7 +211,7 @@ def second_reading(location: str) -> dict:
 def problems_of(reading: dict, expected: Iterable[str] = (), unreadable: bool = False) -> list[str]:
     """What is wrong with an experiment. ``expected``: the aspects that it wanted to break.
 
-    ``unreadable``: it has found by itself that nobody can open the table any more.
+    ``unreadable``: why it knows by itself that there is nothing to compare.
     """
     if unreadable:
         return [] if reading["agree"] is None else ["the table can be opened after all"]

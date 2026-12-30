@@ -18,7 +18,9 @@ import duckdb
 import pyarrow as pa
 from pyiceberg.exceptions import CommitFailedException, ValidationException
 from pyiceberg.expressions import In
+from pyiceberg.schema import Schema
 from pyiceberg.table import Table, TableProperties, Transaction
+from pyiceberg.table.update import AssertCurrentSchemaId
 from sqlalchemy import make_url
 from sqlalchemy.exc import DBAPIError
 
@@ -46,7 +48,9 @@ RESUBMISSIONS = 10
 # that took too long, a transaction that was idle for too long, a deadlock, a conflict.
 UNDONE = {"55P03", "57014", "25P03", "40P01", "40001"}
 Row = dict[str, object]
-
+# A property that the owner of a table raises when a value means something else than before. This
+# program was built for the first meaning, and for the first schema.
+MEANING, BUILT_FOR, FIRST_SCHEMA = "failure-lab.meaning", "1", 0
 
 UNSEEN = "nobody has looked at the table since"
 
@@ -115,7 +119,27 @@ class Marks:
 
 
 def as_arrow(rows: Iterable[Row]) -> pa.Table:
+    """With the numbers of the columns. ``as_arrow`` of PyIceberg writes them next to the names."""
     return pa.Table.from_pylist(list(rows), schema=SCHEMA.as_arrow())
+
+
+def for_the_table(columns: str, rows: Iterable[Row], schema: Schema) -> pa.Table:
+    """What this program hands over, for a table that may have another schema by now."""
+    if columns == "by-name":
+        plain = pa.schema([field.remove_metadata() for field in SCHEMA.as_arrow()])
+        return pa.Table.from_pylist(list(rows), schema=plain)
+    if columns != "contract":
+        return as_arrow(rows)
+    ours = _names(schema)
+    renamed = [{ours.get(name, name): value for name, value in row.items()} for row in rows]
+    # What is not in a row stays empty: a column that this program does not know, in a new order.
+    return pa.Table.from_pylist(renamed, schema=schema.as_arrow())
+
+
+def _names(schema: Schema) -> dict[str, str]:
+    """Our names for the columns, and what the table calls them. Their numbers never change."""
+    now = {field.field_id: field.name for field in schema.fields}
+    return {f.name: now[f.field_id] for f in SCHEMA.fields if f.field_id in now}
 
 
 def published(table: Table, operation: str) -> str | None:
@@ -171,6 +195,7 @@ class Writer:
                 return self._done("not repeated, as decided")
             return self._done("found in the snapshots", snapshot=known.snapshot)
         self._settle(table)
+        self._fits(table)
         plan = make_plan(operation, self._rows(table, operation))
         if mark == "began" and self._seems_done(table, plan):
             self._marks.set(operation.id, "done")
@@ -199,6 +224,18 @@ class Writer:
         if self._strategy.checked and (found := breaches(memory, table.metadata)):
             raise Undecided(f"the memory of the table cannot be trusted: {'; '.join(found)}")
         return recall(memory, table, operation.id)
+
+    def _fits(self, table: Table) -> None:
+        """Whether this program may write to a table like this. Most strategies do not ask."""
+        columns, schema = self._strategy.columns, table.schema()
+        if columns == "pinned" and schema.schema_id != FIRST_SCHEMA:
+            raise Rejected(f"built for schema {FIRST_SCHEMA}, and the table has {schema.schema_id}")
+        if columns == "contract":
+            now = {field.field_id: field.field_type for field in schema.fields}
+            if gone := [f.name for f in SCHEMA.fields if now.get(f.field_id) != f.field_type]:
+                raise Rejected(f"the table does not have the column {', '.join(gone)} any more")
+            if (meaning := table.properties.get(MEANING)) != BUILT_FOR:
+                raise Rejected(f"built for the meaning {BUILT_FOR}, and the table has {meaning}")
 
     def _within(self, limits: Limits, operation: Operation) -> None:
         """The same with an end, and with pauses. Never says more than it knows."""
@@ -264,8 +301,18 @@ class Writer:
         ids = {action.order_id for action in operation.actions if action.kind != "place"}
         if not ids or table.current_snapshot() is None:
             return {}
-        found = table.scan(row_filter=In("order_id", ids)).to_arrow().to_pylist()
-        return {row["order_id"]: row for row in found}
+        if self._strategy.columns == "by-name":
+            found = table.scan(row_filter=In("order_id", ids)).to_arrow().to_pylist()
+            return {row["order_id"]: {c: row[c] for c in SCHEMA.column_names} for row in found}
+        ours = _names(table.schema())
+        known = {name: ours_ for ours_, name in ours.items()}
+        found = table.scan(row_filter=In(ours["order_id"], ids)).to_arrow().to_pylist()
+        everything = self._strategy.columns == "contract"
+        rows = [
+            {known.get(name, name): v for name, v in row.items() if everything or name in known}
+            for row in found
+        ]
+        return {row["order_id"]: row for row in rows}
 
     def _seems_done(self, table: Table, plan: Plan) -> bool:
         """For an operation that began: whether the rows that it would write are there already."""
@@ -294,7 +341,14 @@ class Writer:
     def _commit(self, table: Table, operation: Operation, plan: Plan) -> None:
         memory = self._strategy.memory
         name = remember(memory, table.metadata, operation.id) if self._strategy.identity else {}
-        if memory in ("ledger", "decided"):
+        if self._strategy.columns in ("pinned", "contract"):
+            with table.transaction() as transaction:
+                # A commit of rows only requires the snapshot. There is no public way to ask for
+                # more, although the catalogs know this requirement.
+                same = AssertCurrentSchemaId(current_schema_id=table.schema().schema_id)
+                transaction._stage((), (same,))
+                self._write(transaction, operation, plan, name)
+        elif memory in ("ledger", "decided"):
             with table.transaction() as transaction:
                 self._write(transaction, operation, plan, name)
                 transaction.set_properties(in_ledger(transaction.table_metadata, operation.id))
@@ -302,7 +356,11 @@ class Writer:
             self._write(table, operation, plan, name)
 
     def _write(self, table: Table | Transaction, operation: Operation, plan: Plan, name) -> None:
-        rows, old = as_arrow(plan.write), In("order_id", set(plan.remove))
+        schema = table.table_metadata.schema() if isinstance(table, Transaction) else table.schema()
+        rows = for_the_table(self._strategy.columns, plan.write, schema)
+        by_name = self._strategy.columns == "by-name"
+        key = "order_id" if by_name else _names(schema)["order_id"]
+        old = In(key, set(plan.remove))
         if plan.remove and self._strategy.split:
             table.delete(old, snapshot_properties=name)
             if plan.write:
