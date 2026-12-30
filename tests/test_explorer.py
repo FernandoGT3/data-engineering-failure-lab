@@ -31,7 +31,9 @@ pytestmark = [
 ]
 VIEWS = ("overview", "incidents", "compare", "timeline", "data", "detection", "runs")
 STREAMING_VIEWS = ("streaming", "stream-run")
+LAKEHOUSE_VIEWS = ("lakehouse", "lake-run")
 EVIDENCE = FIXTURES_DIR / "streaming-evidence"  # of real runs; see test_streaming_transactions.py
+LAKE = FIXTURES_DIR / "lakehouse-evidence"  # the same; see test_lakehouse_evidence.py
 VOID = {"meta", "link", "br", "input", "hr", "img"}
 
 
@@ -87,12 +89,12 @@ class Document(HTMLParser):
 @pytest.fixture(scope="module")
 def site(varied_history, tmp_path_factory):
     output = tmp_path_factory.mktemp("explorer")
-    build_report(varied_history[0], output, streaming_dir=EVIDENCE)
+    build_report(varied_history[0], output, streaming_dir=EVIDENCE, lakehouse_dir=LAKE)
     return output
 
 
 @pytest.fixture(scope="module")
-def without_streaming(varied_history, tmp_path_factory):
+def batch_only(varied_history, tmp_path_factory):
     output = tmp_path_factory.mktemp("batch-only")
     build_report(varied_history[0], output)
     return output
@@ -127,7 +129,7 @@ def _money(cents: int) -> str:
     return f"{cents / 100:,.2f}"
 
 
-@pytest.mark.parametrize("view", VIEWS + STREAMING_VIEWS)
+@pytest.mark.parametrize("view", VIEWS + STREAMING_VIEWS + LAKEHOUSE_VIEWS)
 def test_every_view_opens_without_errors(visit, view):
     main = visit(view)
     assert main.attributes["data-view"] == view
@@ -502,26 +504,197 @@ def test_a_streaming_run_shows_its_own_evidence(site, visit, case, strategy):
         assert "whole transactions, in a state" not in main.text
 
 
-def test_a_report_without_streaming_says_so(without_streaming, visit):
+def test_a_report_without_streaming_says_so(batch_only, visit):
     for view in STREAMING_VIEWS:
-        assert "failure-lab streaming" in visit(view, output=without_streaming).text
+        assert "failure-lab streaming" in visit(view, output=batch_only).text
 
 
 def test_an_unknown_streaming_run_is_an_error_and_not_another_run(visit):
     assert "no such run" in visit("stream-run", run="nothing").text
 
 
-def test_the_two_laboratories_are_not_added_up(site, without_streaming, visit):
+def test_the_laboratories_are_not_added_up(site, batch_only, visit):
     main = visit("overview")
     rows = {r.attributes["data-lab"]: r for r in main.all("tr", data_lab=True)}
-    streams = _stream_runs().values()
-    numbers = [cell.text for cell in rows["streaming"].all("td")]
-    outcomes = [sum(r["outcome"] == o for r in streams) for o in ("right", "wrong", "unproven")]
-    assert numbers == [str(n) for n in (len(streams), *outcomes)]
+    numbers = {lab: [cell.text for cell in row.all("td")] for lab, row in rows.items()}
+    # The streaming matrix has one of the five runs. The others have other data.
+    runs = [r for r in _stream_runs().values() if r["options"]["orders"] == 20]
+    regular = [r for r in runs if r["options"]["seed"] == 42 and not r["options"]["kill_group"]]
+    assert numbers["streaming"][0] == str(len(regular))
+    assert int(numbers["streaming-additional"][0]) == len(_stream_runs()) - len(regular)
     batch = json.loads((site / "data" / "report.json").read_text())["groups"]
     whole = next(g for g in batch if g["id"] in ("matrix", "all"))["totals"]["runs"]
-    assert next(rows["batch"].all("td")).text == str(whole)
-    assert not list(visit("overview", output=without_streaming).all("tr", data_lab=True))
+    assert numbers["batch"][0] == str(whole)
+    for population in _lake(site)["populations"]:
+        row, outcomes = numbers[f"lakehouse-{population['id']}"], population["outcomes"]
+        assert row[0] == str(population["recorded"])
+        assert row[1:3] == [str(outcomes.get(o, 0)) for o in ("right", "wrong")]
+        lacks = population["planned"] - population["recorded"]
+        assert (
+            f"{lacks} of {population['planned']} not in this report"
+            in rows[f"lakehouse-{population['id']}"].text
+        )
+    assert "not right or wrong" in rows["lakehouse-races"].text
+    assert not list(visit("overview", output=batch_only).all("tr", data_lab=True))
+
+
+def test_a_laboratory_that_is_not_there_is_named_as_absent(varied_history, visit, tmp_path):
+    build_report(varied_history[0], tmp_path / "site", streaming_dir=EVIDENCE)
+    main = visit("overview", output=tmp_path / "site")
+    row = main.one("tr", data_lab="lakehouse")
+    assert row.attributes["data-absent"] == "true" and "Nothing of it is in this report" in row.text
+
+
+# --- lakehouse ------------------------------------------------------------------------------------
+
+
+def _lake(site) -> dict:
+    return json.loads((site / "data" / "lakehouse.json").read_text())
+
+
+def _lake_run(site, *cell) -> tuple[dict, dict]:
+    runs = _lake(site)["runs"]
+    row = next(r for r in runs if (r["family"], r["case"], r["strategy"]) == cell)
+    return row, json.loads((site / "data" / "runs" / f"{row['id']}.json").read_text())
+
+
+@pytest.mark.parametrize(
+    "incident", ("F15", "F16", "F17", "F18", "F19", "contention", "maintenance", "memory")
+)
+def test_lakehouse_outcomes_are_those_of_the_evidence(site, visit, incident):
+    lake = _lake(site)
+    main = visit("lakehouse", id=incident)
+    recorded = {(r["family"], r["case"], r["strategy"]): r for r in lake["runs"]}
+    seen = 0
+    for family in main.all("div", data_family=True):
+        name = family.attributes["data-family"]
+        about = next(f for f in lake["families"] if f["id"] == name)
+        for row in family.all("tr", data_lake_case=True):
+            case = row.attributes["data-lake-case"]
+            for place in row.all("td"):
+                strategy, run = place.attributes["data-strategy"], None
+                if strategy not in about["cases"][case]["strategies"]:
+                    assert place.text == "n/a"
+                    continue
+                run = recorded.get((name, case, strategy))
+                # Most of them are not in this report. None of those may look like a result.
+                assert place.attributes["data-outcome"] == (run["outcome"] if run else "not run")
+                assert bool(list(place.all("a"))) == bool(run)
+                seen += bool(run)
+    group = {f["id"]: f["group"] for f in lake["families"]}
+    of_the_matrix = {"F15": "reply-lost", "F16": "zombie-writer"}
+    wanted = [
+        r
+        for r in lake["runs"]
+        if group[r["family"]] == incident or r["case"] == of_the_matrix.get(incident)
+    ]
+    assert seen == len(wanted)
+
+
+def test_refuted_hypotheses_and_observations_are_marked(site, visit):
+    lake, main = _lake(site), visit("lakehouse", id="F18")
+    of_f18 = {f["id"] for f in lake["families"] if f["group"] == "F18"}
+    runs = [r for r in lake["runs"] if r["family"] in of_f18]
+    refuted = [r for r in runs if r["hypothesis"]["predicted"] and not r["hypothesis"]["held"]]
+    observed = [r for r in runs if not r["hypothesis"]["predicted"]]
+    assert refuted and observed
+    shown = [item.text for item in main.one("ul", class_="refuted").all("li")]
+    assert len(shown) == len(refuted)
+    for run in refuted:
+        words = f"expected {run['hypothesis']['outcome']}, found {run['outcome']}"
+        assert any(run["strategy"] in text and words in text for text in shown)
+    assert len([p for p in main.all("small") if p.text == "not predicted"]) == len(observed)
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        ("resent", "one-was-wrong", "decided"),
+        ("forgotten", "taken-back-and-expired", "lineage"),
+        ("partitioned", "refined-and-repeated", "operation-id"),
+        ("matrix", "zombie-writer", "conditional"),
+    ],
+)
+def test_the_history_shows_every_snapshot_with_its_state(site, visit, cell):
+    row, detail = _lake_run(site, *cell)
+    main = visit("lake-run", run=row["id"])
+    snapshots = detail["table"]["snapshots"]
+    nodes = [n.attributes["data-state"] for n in main.all("g", data_snapshot=True)]
+    assert len(nodes) == len(snapshots) == len(list(main.all("tr", data_snapshot_row=True)))
+    assert nodes.count("current") == 1
+    assert sum("expired" in n for n in nodes) == sum(s["expired"] for s in snapshots)
+    assert sum(n.startswith("never current") for n in nodes) == sum(
+        s["was_current"] is False for s in snapshots
+    )
+    assert sum("not in the history" in n for n in nodes) == sum(
+        not s["ancestor"] for s in snapshots
+    )
+    versions = list(main.all("g", data_version=True))
+    assert len(versions) == len(detail["table"]["versions"])
+    assert row["outcome"] in main.text
+
+
+def test_a_plain_rollback_is_seen_as_a_step_back(site, visit):
+    row, _ = _lake_run(site, "resent", "one-was-wrong", "lineage")
+    main = visit("lake-run", run=row["id"])
+    assert len([g for g in main.all("g", data_back=True)]) == 1
+    # With a decision there is a snapshot instead, and it says what is to happen.
+    row, _ = _lake_run(site, "resent", "one-was-wrong", "decided")
+    main = visit("lake-run", run=row["id"])
+    assert not list(main.all("g", data_back=True))
+    assert "dropped: op-0006; again: op-0007, op-0008" in main.one(id="decisions").text
+
+
+def test_columns_are_shown_by_their_number(site, visit):
+    row, detail = _lake_run(site, "written", "name-reused", "by-name")
+    main = visit("lake-run", run=row["id"])
+    numbers = {c["id"] for schema in detail["table"]["schemas"] for c in schema["columns"]}
+    assert {int(r.attributes["data-column"]) for r in main.all("tr", data_column=True)} == numbers
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [("written", "name-reused", "by-name"), ("cleaned", "young-writer", "unreferenced")],
+)
+def test_a_run_is_described_as_its_own_family_does(site, visit, cell):
+    row, _ = _lake_run(site, *cell)
+    family = next(f for f in _lake(site)["families"] if f["id"] == cell[0])
+    text = visit("lake-run", run=row["id"]).text
+    assert family["strategies"][cell[2]] in text
+    assert family["cases"][cell[1]]["description"] in text
+
+
+def test_a_value_that_does_not_mean_what_it_says_is_shown_next_to_what_was_meant(site, visit):
+    row, detail = _lake_run(site, "partitioned", "refined-and-repeated", "operation-id")
+    example = detail["rows"]["example"]
+    main = visit("lake-run", run=row["id"])
+    same = {r.attributes["data-example"]: r for r in main.all("tr", data_example=True)}
+    assert same.keys() == example["observed"].keys() | example["meant"].keys()
+    wrong = [n for n, r in same.items() if r.attributes["data-same"] == "false"]
+    assert wrong == [n for n in same if example["observed"].get(n) != example["meant"].get(n)]
+    assert wrong and all("not as meant" in same[n].text for n in wrong)
+
+
+def test_what_nobody_compared_or_recorded_is_not_shown_as_success(varied_history, visit, tmp_path):
+    evidence = shutil.copytree(LAKE, tmp_path / "evidence")
+    (path,) = evidence.glob("*/zombie-writer--conditional/result.json")
+    kept = json.loads(path.read_text())
+    del kept["table"], kept["second_reading"]
+    path.write_text(json.dumps(kept | {"problems": ["the fault did not happen"]}))
+    build_report(varied_history[0], tmp_path / "site", lakehouse_dir=evidence)
+    row, _ = _lake_run(tmp_path / "site", "matrix", "zombie-writer", "conditional")
+    text = visit("lake-run", output=tmp_path / "site", run=row["id"]).text
+    assert "Not compared" in text and "Nothing can be shown here" in text
+    assert "Its outcome proves nothing" in text and "the fault did not happen" in text
+
+
+def test_a_report_without_the_lakehouse_says_so(batch_only, visit):
+    for view in LAKEHOUSE_VIEWS:
+        assert "failure-lab lakehouse" in visit(view, output=batch_only).text
+
+
+def test_an_unknown_lakehouse_run_is_an_error_and_not_another_run(visit):
+    assert "no such run" in visit("lake-run", run="nothing").text
 
 
 def test_pages_say_which_code_recorded_the_evidence_and_that_nothing_is_live(site, visit):

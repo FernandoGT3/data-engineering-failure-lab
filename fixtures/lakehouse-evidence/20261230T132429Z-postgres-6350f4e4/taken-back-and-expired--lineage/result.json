@@ -1,0 +1,2019 @@
+{
+ "metadata": "warehouse/lab/orders/metadata/00016-2cabc126-b7ba-4522-80f1-a382637d52fb.metadata.json",
+ "table": {
+  "state": "described",
+  "schemas": [
+   {
+    "id": 0,
+    "columns": [
+     {
+      "id": 1,
+      "name": "order_id",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 2,
+      "name": "status",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 3,
+      "name": "amount_cents",
+      "type": "bigint",
+      "required": true
+     },
+     {
+      "id": 4,
+      "name": "order_date",
+      "type": "date",
+      "required": true
+     },
+     {
+      "id": 5,
+      "name": "version",
+      "type": "bigint",
+      "required": true
+     }
+    ]
+   }
+  ],
+  "schema": 0,
+  "specs": [
+   {
+    "id": 0,
+    "fields": []
+   }
+  ],
+  "spec": 0,
+  "current": "5255302392302490431",
+  "snapshots": [
+   {
+    "id": "6522274426122568319",
+    "parent": null,
+    "at_ms": 1798637197243,
+    "operation": "append",
+    "operation_id": "op-0001",
+    "marks": {},
+    "schema": 0,
+    "expired": true,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": null,
+    "files_by_spec": null,
+    "added": null,
+    "removed": null,
+    "rows": null
+   },
+   {
+    "id": "4004972984695959180",
+    "parent": "6522274426122568319",
+    "at_ms": 1798637197311,
+    "operation": "append",
+    "operation_id": "op-0002",
+    "marks": {},
+    "schema": 0,
+    "expired": true,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": null,
+    "files_by_spec": null,
+    "added": null,
+    "removed": null,
+    "rows": null
+   },
+   {
+    "id": "7532785879515823568",
+    "parent": "4004972984695959180",
+    "at_ms": 1798637197435,
+    "operation": "overwrite",
+    "operation_id": "op-0003",
+    "marks": {},
+    "schema": 0,
+    "expired": true,
+    "current": false,
+    "ancestor": true,
+    "was_current": false,
+    "files": null,
+    "files_by_spec": null,
+    "added": null,
+    "removed": null,
+    "rows": null
+   },
+   {
+    "id": "5997736030313002304",
+    "parent": "7532785879515823568",
+    "at_ms": 1798637197458,
+    "operation": "append",
+    "operation_id": "op-0003",
+    "marks": {},
+    "schema": 0,
+    "expired": true,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": null,
+    "files_by_spec": null,
+    "added": null,
+    "removed": null,
+    "rows": null
+   },
+   {
+    "id": "8986119856541056682",
+    "parent": "5997736030313002304",
+    "at_ms": 1798637197527,
+    "operation": "append",
+    "operation_id": "op-0004",
+    "marks": {},
+    "schema": 0,
+    "expired": true,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": null,
+    "files_by_spec": null,
+    "added": null,
+    "removed": null,
+    "rows": null
+   },
+   {
+    "id": "2987035485139057776",
+    "parent": "8986119856541056682",
+    "at_ms": 1798637197662,
+    "operation": "overwrite",
+    "operation_id": "op-0005",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 4,
+    "files_by_spec": {
+     "0": 4
+    },
+    "added": null,
+    "removed": null,
+    "rows": 22
+   },
+   {
+    "id": "7920012391098912130",
+    "parent": "2987035485139057776",
+    "at_ms": 1798637197733,
+    "operation": "append",
+    "operation_id": "op-0006",
+    "marks": {},
+    "schema": 0,
+    "expired": true,
+    "current": false,
+    "ancestor": false,
+    "was_current": true,
+    "files": null,
+    "files_by_spec": null,
+    "added": null,
+    "removed": null,
+    "rows": null
+   },
+   {
+    "id": "8980385500551228312",
+    "parent": "7920012391098912130",
+    "at_ms": 1798637197909,
+    "operation": "overwrite",
+    "operation_id": "op-0007",
+    "marks": {},
+    "schema": 0,
+    "expired": true,
+    "current": false,
+    "ancestor": false,
+    "was_current": false,
+    "files": null,
+    "files_by_spec": null,
+    "added": null,
+    "removed": null,
+    "rows": null
+   },
+   {
+    "id": "7602207678245371722",
+    "parent": "8980385500551228312",
+    "at_ms": 1798637197936,
+    "operation": "append",
+    "operation_id": "op-0007",
+    "marks": {},
+    "schema": 0,
+    "expired": true,
+    "current": false,
+    "ancestor": false,
+    "was_current": true,
+    "files": null,
+    "files_by_spec": null,
+    "added": null,
+    "removed": null,
+    "rows": null
+   },
+   {
+    "id": "9181033264560194854",
+    "parent": "7602207678245371722",
+    "at_ms": 1798637198004,
+    "operation": "append",
+    "operation_id": "op-0008",
+    "marks": {},
+    "schema": 0,
+    "expired": true,
+    "current": false,
+    "ancestor": false,
+    "was_current": true,
+    "files": null,
+    "files_by_spec": null,
+    "added": null,
+    "removed": null,
+    "rows": null
+   },
+   {
+    "id": "1109652921951255890",
+    "parent": "2987035485139057776",
+    "at_ms": 1798637200358,
+    "operation": "append",
+    "operation_id": "op-0001",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 5,
+    "files_by_spec": {
+     "0": 5
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 34
+   },
+   {
+    "id": "4716747205697771203",
+    "parent": "1109652921951255890",
+    "at_ms": 1798637200430,
+    "operation": "append",
+    "operation_id": "op-0002",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 6,
+    "files_by_spec": {
+     "0": 6
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 40
+   },
+   {
+    "id": "7311743757263436520",
+    "parent": "4716747205697771203",
+    "at_ms": 1798637200530,
+    "operation": "append",
+    "operation_id": "op-0004",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 7,
+    "files_by_spec": {
+     "0": 7
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 46
+   },
+   {
+    "id": "3593760924473451039",
+    "parent": "7311743757263436520",
+    "at_ms": 1798637200602,
+    "operation": "append",
+    "operation_id": "op-0006",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 8,
+    "files_by_spec": {
+     "0": 8
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 52
+   },
+   {
+    "id": "5840467297601700380",
+    "parent": "3593760924473451039",
+    "at_ms": 1798637200813,
+    "operation": "overwrite",
+    "operation_id": "op-0007",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": false,
+    "files": 6,
+    "files_by_spec": {
+     "0": 6
+    },
+    "added": 3,
+    "removed": 5,
+    "rows": 28
+   },
+   {
+    "id": "1454144052719571466",
+    "parent": "5840467297601700380",
+    "at_ms": 1798637200841,
+    "operation": "append",
+    "operation_id": "op-0007",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 7,
+    "files_by_spec": {
+     "0": 7
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 40
+   },
+   {
+    "id": "5255302392302490431",
+    "parent": "1454144052719571466",
+    "at_ms": 1798637200911,
+    "operation": "append",
+    "operation_id": "op-0008",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": true,
+    "ancestor": true,
+    "was_current": true,
+    "files": 8,
+    "files_by_spec": {
+     "0": 8
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 46
+   }
+  ],
+  "versions": [
+   {
+    "missing": false,
+    "snapshot": null,
+    "schema": 0,
+    "spec": 0,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "6522274426122568319",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "6522274426122568319"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "4004972984695959180",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "4004972984695959180"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "5997736030313002304",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "7532785879515823568",
+     "5997736030313002304"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "8986119856541056682",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "8986119856541056682"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "2987035485139057776",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "2987035485139057776"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "7920012391098912130",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "7920012391098912130"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "7602207678245371722",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "8980385500551228312",
+     "7602207678245371722"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "9181033264560194854",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "9181033264560194854"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "2987035485139057776",
+    "schema": 0,
+    "spec": 0,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "2987035485139057776",
+    "schema": 0,
+    "spec": 0,
+    "added": [],
+    "expired": 9
+   },
+   {
+    "missing": false,
+    "snapshot": "1109652921951255890",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "1109652921951255890"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "4716747205697771203",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "4716747205697771203"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "7311743757263436520",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "7311743757263436520"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "3593760924473451039",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "3593760924473451039"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "1454144052719571466",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "5840467297601700380",
+     "1454144052719571466"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "5255302392302490431",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "5255302392302490431"
+    ],
+    "expired": 0
+   }
+  ],
+  "properties": {
+   "commit.retry.num-retries": "0"
+  },
+  "storage": {
+   "data": {
+    "current": 8,
+    "history": 5,
+    "unreferenced": 7,
+    "missing": 0
+   },
+   "manifest": {
+    "current": 6,
+    "history": 7,
+    "unreferenced": 8,
+    "missing": 0
+   },
+   "manifest-list": {
+    "current": 1,
+    "history": 7,
+    "unreferenced": 9,
+    "missing": 0
+   },
+   "metadata": {
+    "current": 1,
+    "history": 16,
+    "unreferenced": 0,
+    "missing": 0
+   }
+  }
+ },
+ "results": [
+  {
+   "family": "FORGOTTEN",
+   "case": "taken-back-and-expired",
+   "strategy": "lineage",
+   "catalog": "postgres",
+   "outcome": "wrong",
+   "said": {
+    "op-0001": "done",
+    "op-0002": "done",
+    "op-0003": "done",
+    "op-0004": "done",
+    "op-0005": "done",
+    "op-0006": "done",
+    "op-0007": "done",
+    "op-0008": "done"
+   },
+   "divergences": [
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00001"
+     ],
+     "expected": [
+      [
+       "ord-00001",
+       "paid",
+       2639,
+       "2026-01-05",
+       2
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00001",
+       "open",
+       2639,
+       "2026-01-05",
+       1
+      ],
+      [
+       "ord-00001",
+       "paid",
+       2639,
+       "2026-01-05",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00002"
+     ],
+     "expected": [
+      [
+       "ord-00002",
+       "paid",
+       17049,
+       "2026-01-07",
+       2
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00002",
+       "open",
+       17049,
+       "2026-01-07",
+       1
+      ],
+      [
+       "ord-00002",
+       "paid",
+       17049,
+       "2026-01-07",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00003"
+     ],
+     "expected": [
+      [
+       "ord-00003",
+       "paid",
+       10144,
+       "2026-01-06",
+       2
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00003",
+       "open",
+       10144,
+       "2026-01-06",
+       1
+      ],
+      [
+       "ord-00003",
+       "paid",
+       10144,
+       "2026-01-06",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00004"
+     ],
+     "expected": [
+      [
+       "ord-00004",
+       "paid",
+       45348,
+       "2026-01-05",
+       2
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00004",
+       "paid",
+       45598,
+       "2026-01-05",
+       3
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00005"
+     ],
+     "expected": [
+      [
+       "ord-00005",
+       "paid",
+       6697,
+       "2026-01-09",
+       2
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00005",
+       "paid",
+       6947,
+       "2026-01-09",
+       3
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00006"
+     ],
+     "expected": [
+      [
+       "ord-00006",
+       "paid",
+       28651,
+       "2026-01-09",
+       2
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00006",
+       "paid",
+       28901,
+       "2026-01-09",
+       3
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00007"
+     ],
+     "expected": [
+      [
+       "ord-00007",
+       "open",
+       2952,
+       "2026-01-05",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00007",
+       "open",
+       3202,
+       "2026-01-05",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00008"
+     ],
+     "expected": [
+      [
+       "ord-00008",
+       "open",
+       15328,
+       "2026-01-05",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00008",
+       "open",
+       15578,
+       "2026-01-05",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00009"
+     ],
+     "expected": [
+      [
+       "ord-00009",
+       "open",
+       34118,
+       "2026-01-06",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00009",
+       "open",
+       34368,
+       "2026-01-06",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_multiplicity",
+     "key": [
+      "ord-00010"
+     ],
+     "expected": [
+      [
+       "ord-00010",
+       "open",
+       2739,
+       "2026-01-09",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00010",
+       "open",
+       2739,
+       "2026-01-09",
+       1
+      ],
+      [
+       "ord-00010",
+       "open",
+       2739,
+       "2026-01-09",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_multiplicity",
+     "key": [
+      "ord-00011"
+     ],
+     "expected": [
+      [
+       "ord-00011",
+       "open",
+       14031,
+       "2026-01-09",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00011",
+       "open",
+       14031,
+       "2026-01-09",
+       1
+      ],
+      [
+       "ord-00011",
+       "open",
+       14031,
+       "2026-01-09",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_multiplicity",
+     "key": [
+      "ord-00012"
+     ],
+     "expected": [
+      [
+       "ord-00012",
+       "open",
+       28493,
+       "2026-01-09",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00012",
+       "open",
+       28493,
+       "2026-01-09",
+       1
+      ],
+      [
+       "ord-00012",
+       "open",
+       28493,
+       "2026-01-09",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_multiplicity",
+     "key": [
+      "ord-00013"
+     ],
+     "expected": [
+      [
+       "ord-00013",
+       "open",
+       30439,
+       "2026-01-06",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00013",
+       "open",
+       30439,
+       "2026-01-06",
+       1
+      ],
+      [
+       "ord-00013",
+       "open",
+       30439,
+       "2026-01-06",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_multiplicity",
+     "key": [
+      "ord-00014"
+     ],
+     "expected": [
+      [
+       "ord-00014",
+       "open",
+       19231,
+       "2026-01-09",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00014",
+       "open",
+       19231,
+       "2026-01-09",
+       1
+      ],
+      [
+       "ord-00014",
+       "open",
+       19231,
+       "2026-01-09",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_multiplicity",
+     "key": [
+      "ord-00015"
+     ],
+     "expected": [
+      [
+       "ord-00015",
+       "open",
+       11463,
+       "2026-01-05",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00015",
+       "open",
+       11463,
+       "2026-01-05",
+       1
+      ],
+      [
+       "ord-00015",
+       "open",
+       11463,
+       "2026-01-05",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_multiplicity",
+     "key": [
+      "ord-00016"
+     ],
+     "expected": [
+      [
+       "ord-00016",
+       "open",
+       23298,
+       "2026-01-08",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00016",
+       "open",
+       23298,
+       "2026-01-08",
+       1
+      ],
+      [
+       "ord-00016",
+       "open",
+       23298,
+       "2026-01-08",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00017"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00017",
+       "open",
+       11189,
+       "2026-01-07",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00018"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00018",
+       "open",
+       23059,
+       "2026-01-06",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00019"
+     ],
+     "expected": [
+      [
+       "ord-00019",
+       "open",
+       7078,
+       "2026-01-05",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00019",
+       "paid",
+       7078,
+       "2026-01-05",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00020"
+     ],
+     "expected": [
+      [
+       "ord-00020",
+       "open",
+       7338,
+       "2026-01-08",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00020",
+       "paid",
+       7338,
+       "2026-01-08",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00021"
+     ],
+     "expected": [
+      [
+       "ord-00021",
+       "open",
+       23541,
+       "2026-01-07",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00021",
+       "paid",
+       23541,
+       "2026-01-07",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00022"
+     ],
+     "expected": [
+      [
+       "ord-00022",
+       "open",
+       18335,
+       "2026-01-09",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00022",
+       "paid",
+       18335,
+       "2026-01-09",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00023"
+     ],
+     "expected": [
+      [
+       "ord-00023",
+       "open",
+       48823,
+       "2026-01-05",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00023",
+       "paid",
+       48823,
+       "2026-01-05",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "wrong_content",
+     "key": [
+      "ord-00024"
+     ],
+     "expected": [
+      [
+       "ord-00024",
+       "open",
+       36142,
+       "2026-01-08",
+       1
+      ]
+     ],
+     "observed": [
+      [
+       "ord-00024",
+       "paid",
+       36142,
+       "2026-01-08",
+       2
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00025"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00025",
+       "paid",
+       25807,
+       "2026-01-05",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00026"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00026",
+       "paid",
+       37178,
+       "2026-01-05",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00027"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00027",
+       "paid",
+       42198,
+       "2026-01-07",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00028"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00028",
+       "open",
+       24700,
+       "2026-01-09",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00029"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00029",
+       "open",
+       13601,
+       "2026-01-09",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00030"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00030",
+       "open",
+       4003,
+       "2026-01-05",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00031"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00031",
+       "open",
+       19965,
+       "2026-01-06",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00032"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00032",
+       "open",
+       16256,
+       "2026-01-05",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00033"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00033",
+       "open",
+       25911,
+       "2026-01-05",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00034"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00034",
+       "open",
+       30714,
+       "2026-01-07",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00035"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00035",
+       "open",
+       11659,
+       "2026-01-07",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "orders",
+     "kind": "unexpected",
+     "key": [
+      "ord-00036"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "ord-00036",
+       "open",
+       24283,
+       "2026-01-07",
+       1
+      ]
+     ]
+    },
+    {
+     "relation": "daily_revenue",
+     "kind": "wrong_content",
+     "key": [
+      "2026-01-05"
+     ],
+     "expected": [
+      [
+       "2026-01-05",
+       2,
+       47987
+      ]
+     ],
+     "observed": [
+      [
+       "2026-01-05",
+       6,
+       167123
+      ]
+     ]
+    },
+    {
+     "relation": "daily_revenue",
+     "kind": "wrong_content",
+     "key": [
+      "2026-01-07"
+     ],
+     "expected": [
+      [
+       "2026-01-07",
+       1,
+       17049
+      ]
+     ],
+     "observed": [
+      [
+       "2026-01-07",
+       3,
+       82788
+      ]
+     ]
+    },
+    {
+     "relation": "daily_revenue",
+     "kind": "unexpected",
+     "key": [
+      "2026-01-08"
+     ],
+     "expected": [],
+     "observed": [
+      [
+       "2026-01-08",
+       2,
+       43480
+      ]
+     ]
+    },
+    {
+     "relation": "daily_revenue",
+     "kind": "wrong_content",
+     "key": [
+      "2026-01-09"
+     ],
+     "expected": [
+      [
+       "2026-01-09",
+       2,
+       35348
+      ]
+     ],
+     "observed": [
+      [
+       "2026-01-09",
+       3,
+       54183
+      ]
+     ]
+    }
+   ],
+   "rows": {
+    "expected": 22,
+    "observed": 46
+   },
+   "metadata_bytes": 12121,
+   "looks": [
+    {
+     "at": "done",
+     "metadata": "00008-3f5d5008-c9af-48d0-88d9-b636cfad686e.metadata.json",
+     "snapshot": "9181033264560194854",
+     "state": "4f9f2f514c8bae56",
+     "rows": 34,
+     "revenue_cents": 357718,
+     "rows_in_all_files": 70,
+     "storage": {
+      "data": {
+       "current": 6,
+       "history": 5,
+       "unreferenced": [],
+       "missing": []
+      },
+      "manifest": {
+       "current": 5,
+       "history": 8,
+       "unreferenced": [],
+       "missing": []
+      },
+      "manifest-list": {
+       "current": 1,
+       "history": 9,
+       "unreferenced": [],
+       "missing": []
+      },
+      "metadata": {
+       "current": 1,
+       "history": 8,
+       "unreferenced": [],
+       "missing": []
+      }
+     }
+    },
+    {
+     "at": "went back",
+     "metadata": "00009-0f9ec8d3-3590-4f01-a0ea-5c5ab44c9876.metadata.json",
+     "snapshot": "2987035485139057776",
+     "state": "91f8f33ede5dc56f",
+     "rows": 22,
+     "revenue_cents": 110528,
+     "rows_in_all_files": 70,
+     "storage": {
+      "data": {
+       "current": 4,
+       "history": 7,
+       "unreferenced": [],
+       "missing": []
+      },
+      "manifest": {
+       "current": 5,
+       "history": 8,
+       "unreferenced": [],
+       "missing": []
+      },
+      "manifest-list": {
+       "current": 1,
+       "history": 9,
+       "unreferenced": [],
+       "missing": []
+      },
+      "metadata": {
+       "current": 1,
+       "history": 9,
+       "unreferenced": [],
+       "missing": []
+      }
+     }
+    },
+    {
+     "at": "expired",
+     "metadata": "00010-b572808b-5719-43e4-ae44-d1a1a08fa4ce.metadata.json",
+     "snapshot": "2987035485139057776",
+     "state": "91f8f33ede5dc56f",
+     "rows": 22,
+     "revenue_cents": 110528,
+     "rows_in_all_files": 70,
+     "storage": {
+      "data": {
+       "current": 4,
+       "history": 0,
+       "unreferenced": [
+        "00000-0-35244be2-7157-4abf-9701-0d7c7473d5f8.parquet",
+        "00000-0-980b2c91-3f4b-44fc-8d9f-97420d87737e.parquet",
+        "00000-0-9b76f4db-926b-4b43-841c-9d665d67cce7.parquet",
+        "00000-0-dcb3e02a-dffd-459e-89a1-3b1be83a5ed9.parquet",
+        "00000-0-f3eadd5b-7f04-43fb-96ef-57550cab6a7e.parquet",
+        "00000-0-f4c7dc0d-cf0b-4f7d-a465-f9bb35303ec0.parquet",
+        "00000-1-dcb3e02a-dffd-459e-89a1-3b1be83a5ed9.parquet"
+       ],
+       "missing": []
+      },
+      "manifest": {
+       "current": 5,
+       "history": 0,
+       "unreferenced": [
+        "35244be2-7157-4abf-9701-0d7c7473d5f8-m0.avro",
+        "4357b882-2343-4893-bc10-ae8902944b3d-m1.avro",
+        "980b2c91-3f4b-44fc-8d9f-97420d87737e-m0.avro",
+        "9b76f4db-926b-4b43-841c-9d665d67cce7-m0.avro",
+        "dcb3e02a-dffd-459e-89a1-3b1be83a5ed9-m0.avro",
+        "dcb3e02a-dffd-459e-89a1-3b1be83a5ed9-m1.avro",
+        "f3eadd5b-7f04-43fb-96ef-57550cab6a7e-m0.avro",
+        "f4c7dc0d-cf0b-4f7d-a465-f9bb35303ec0-m0.avro"
+       ],
+       "missing": []
+      },
+      "manifest-list": {
+       "current": 1,
+       "history": 0,
+       "unreferenced": [
+        "snap-4004972984695959180-0-f3eadd5b-7f04-43fb-96ef-57550cab6a7e.avro",
+        "snap-5997736030313002304-0-fc823bec-c5e5-4278-bbfd-fdd3c7b2d45d.avro",
+        "snap-6522274426122568319-0-f4c7dc0d-cf0b-4f7d-a465-f9bb35303ec0.avro",
+        "snap-7532785879515823568-0-4357b882-2343-4893-bc10-ae8902944b3d.avro",
+        "snap-7602207678245371722-0-980b2c91-3f4b-44fc-8d9f-97420d87737e.avro",
+        "snap-7920012391098912130-0-9b76f4db-926b-4b43-841c-9d665d67cce7.avro",
+        "snap-8980385500551228312-0-dcb3e02a-dffd-459e-89a1-3b1be83a5ed9.avro",
+        "snap-8986119856541056682-0-3201116e-2d62-47b7-87eb-5c08702bf297.avro",
+        "snap-9181033264560194854-0-35244be2-7157-4abf-9701-0d7c7473d5f8.avro"
+       ],
+       "missing": []
+      },
+      "metadata": {
+       "current": 1,
+       "history": 10,
+       "unreferenced": [],
+       "missing": []
+      }
+     }
+    },
+    {
+     "at": "sent again",
+     "metadata": "00016-2cabc126-b7ba-4522-80f1-a382637d52fb.metadata.json",
+     "snapshot": "5255302392302490431",
+     "state": "2c31ee168f9ec3cb",
+     "rows": 46,
+     "revenue_cents": 357718,
+     "rows_in_all_files": 130,
+     "storage": {
+      "data": {
+       "current": 8,
+       "history": 5,
+       "unreferenced": [
+        "00000-0-35244be2-7157-4abf-9701-0d7c7473d5f8.parquet",
+        "00000-0-980b2c91-3f4b-44fc-8d9f-97420d87737e.parquet",
+        "00000-0-9b76f4db-926b-4b43-841c-9d665d67cce7.parquet",
+        "00000-0-dcb3e02a-dffd-459e-89a1-3b1be83a5ed9.parquet",
+        "00000-0-f3eadd5b-7f04-43fb-96ef-57550cab6a7e.parquet",
+        "00000-0-f4c7dc0d-cf0b-4f7d-a465-f9bb35303ec0.parquet",
+        "00000-1-dcb3e02a-dffd-459e-89a1-3b1be83a5ed9.parquet"
+       ],
+       "missing": []
+      },
+      "manifest": {
+       "current": 6,
+       "history": 7,
+       "unreferenced": [
+        "35244be2-7157-4abf-9701-0d7c7473d5f8-m0.avro",
+        "4357b882-2343-4893-bc10-ae8902944b3d-m1.avro",
+        "980b2c91-3f4b-44fc-8d9f-97420d87737e-m0.avro",
+        "9b76f4db-926b-4b43-841c-9d665d67cce7-m0.avro",
+        "dcb3e02a-dffd-459e-89a1-3b1be83a5ed9-m0.avro",
+        "dcb3e02a-dffd-459e-89a1-3b1be83a5ed9-m1.avro",
+        "f3eadd5b-7f04-43fb-96ef-57550cab6a7e-m0.avro",
+        "f4c7dc0d-cf0b-4f7d-a465-f9bb35303ec0-m0.avro"
+       ],
+       "missing": []
+      },
+      "manifest-list": {
+       "current": 1,
+       "history": 7,
+       "unreferenced": [
+        "snap-4004972984695959180-0-f3eadd5b-7f04-43fb-96ef-57550cab6a7e.avro",
+        "snap-5997736030313002304-0-fc823bec-c5e5-4278-bbfd-fdd3c7b2d45d.avro",
+        "snap-6522274426122568319-0-f4c7dc0d-cf0b-4f7d-a465-f9bb35303ec0.avro",
+        "snap-7532785879515823568-0-4357b882-2343-4893-bc10-ae8902944b3d.avro",
+        "snap-7602207678245371722-0-980b2c91-3f4b-44fc-8d9f-97420d87737e.avro",
+        "snap-7920012391098912130-0-9b76f4db-926b-4b43-841c-9d665d67cce7.avro",
+        "snap-8980385500551228312-0-dcb3e02a-dffd-459e-89a1-3b1be83a5ed9.avro",
+        "snap-8986119856541056682-0-3201116e-2d62-47b7-87eb-5c08702bf297.avro",
+        "snap-9181033264560194854-0-35244be2-7157-4abf-9701-0d7c7473d5f8.avro"
+       ],
+       "missing": []
+      },
+      "metadata": {
+       "current": 1,
+       "history": 16,
+       "unreferenced": [],
+       "missing": []
+      }
+     }
+    }
+   ],
+   "snapshots": [
+    {
+     "id": "2987035485139057776",
+     "parent": null,
+     "sequence_number": 6,
+     "at_ms": 1798637197662,
+     "operation": "overwrite",
+     "operation_id": "op-0005",
+     "summary": {
+      "added-files-size": "2032",
+      "removed-files-size": "2050",
+      "added-data-files": "1",
+      "deleted-data-files": "1",
+      "added-records": "4",
+      "deleted-records": "6",
+      "total-data-files": "4",
+      "total-delete-files": "0",
+      "total-records": "22",
+      "total-files-size": "8171",
+      "total-position-deletes": "0",
+      "total-equality-deletes": "0"
+     },
+     "files_added": [
+      "00000-0-3201116e-2d62-47b7-87eb-5c08702bf297.parquet",
+      "00000-0-4357b882-2343-4893-bc10-ae8902944b3d.parquet",
+      "00000-0-e49caf7b-7ecb-4771-be7e-99010a8412d6.parquet",
+      "00000-0-fc823bec-c5e5-4278-bbfd-fdd3c7b2d45d.parquet"
+     ],
+     "files_no_longer_referred_to": [],
+     "files": 4,
+     "was_current": true,
+     "in_history": true,
+     "state": "91f8f33ede5dc56f",
+     "rows": 22,
+     "revenue_cents": 110528,
+     "readers_agree": true
+    },
+    {
+     "id": "1109652921951255890",
+     "parent": "2987035485139057776",
+     "sequence_number": 11,
+     "at_ms": 1798637200358,
+     "operation": "append",
+     "operation_id": "op-0001",
+     "summary": {
+      "added-files-size": "2116",
+      "added-data-files": "1",
+      "added-records": "12",
+      "total-data-files": "5",
+      "total-delete-files": "0",
+      "total-records": "34",
+      "total-files-size": "10287",
+      "total-position-deletes": "0",
+      "total-equality-deletes": "0"
+     },
+     "files_added": [
+      "00000-0-cd0004ab-98ff-4416-9698-152451a2e94e.parquet"
+     ],
+     "files_no_longer_referred_to": [],
+     "files": 5,
+     "was_current": true,
+     "in_history": true,
+     "state": "4478a80dad461dfb",
+     "rows": 34,
+     "revenue_cents": 110528,
+     "readers_agree": true
+    },
+    {
+     "id": "4716747205697771203",
+     "parent": "1109652921951255890",
+     "sequence_number": 12,
+     "at_ms": 1798637200430,
+     "operation": "append",
+     "operation_id": "op-0002",
+     "summary": {
+      "added-files-size": "2050",
+      "added-data-files": "1",
+      "added-records": "6",
+      "total-data-files": "6",
+      "total-delete-files": "0",
+      "total-records": "40",
+      "total-files-size": "12337",
+      "total-position-deletes": "0",
+      "total-equality-deletes": "0"
+     },
+     "files_added": [
+      "00000-0-17cf6f21-1abf-41ea-bf3e-87f484def28b.parquet"
+     ],
+     "files_no_longer_referred_to": [],
+     "files": 6,
+     "was_current": true,
+     "in_history": true,
+     "state": "7dc94b77391aff99",
+     "rows": 40,
+     "revenue_cents": 110528,
+     "readers_agree": true
+    },
+    {
+     "id": "7311743757263436520",
+     "parent": "4716747205697771203",
+     "sequence_number": 13,
+     "at_ms": 1798637200530,
+     "operation": "append",
+     "operation_id": "op-0004",
+     "summary": {
+      "added-files-size": "2049",
+      "added-data-files": "1",
+      "added-records": "6",
+      "total-data-files": "7",
+      "total-delete-files": "0",
+      "total-records": "46",
+      "total-files-size": "14386",
+      "total-position-deletes": "0",
+      "total-equality-deletes": "0"
+     },
+     "files_added": [
+      "00000-0-536488cf-94b4-48b9-aa2a-009f5822cf16.parquet"
+     ],
+     "files_no_longer_referred_to": [],
+     "files": 7,
+     "was_current": true,
+     "in_history": true,
+     "state": "f85319c26f373e26",
+     "rows": 46,
+     "revenue_cents": 110528,
+     "readers_agree": true
+    },
+    {
+     "id": "3593760924473451039",
+     "parent": "7311743757263436520",
+     "sequence_number": 14,
+     "at_ms": 1798637200602,
+     "operation": "append",
+     "operation_id": "op-0006",
+     "summary": {
+      "added-files-size": "2053",
+      "added-data-files": "1",
+      "added-records": "6",
+      "total-data-files": "8",
+      "total-delete-files": "0",
+      "total-records": "52",
+      "total-files-size": "16439",
+      "total-position-deletes": "0",
+      "total-equality-deletes": "0"
+     },
+     "files_added": [
+      "00000-0-5b43e14e-76cc-4a9c-828c-80c572271e63.parquet"
+     ],
+     "files_no_longer_referred_to": [],
+     "files": 8,
+     "was_current": true,
+     "in_history": true,
+     "state": "45c8c4ffbe3a22ad",
+     "rows": 52,
+     "revenue_cents": 215711,
+     "readers_agree": true
+    },
+    {
+     "id": "5840467297601700380",
+     "parent": "3593760924473451039",
+     "sequence_number": 15,
+     "at_ms": 1798637200813,
+     "operation": "overwrite",
+     "operation_id": "op-0007",
+     "summary": {
+      "added-files-size": "6089",
+      "removed-files-size": "10304",
+      "added-data-files": "3",
+      "deleted-data-files": "5",
+      "added-records": "12",
+      "deleted-records": "36",
+      "total-data-files": "6",
+      "total-delete-files": "0",
+      "total-records": "28",
+      "total-files-size": "12224",
+      "total-position-deletes": "0",
+      "total-equality-deletes": "0"
+     },
+     "files_added": [
+      "00000-0-5215b449-1b5d-4909-b818-6feb176e4e8a.parquet",
+      "00000-1-5215b449-1b5d-4909-b818-6feb176e4e8a.parquet",
+      "00000-2-5215b449-1b5d-4909-b818-6feb176e4e8a.parquet"
+     ],
+     "files_no_longer_referred_to": [
+      "00000-0-3201116e-2d62-47b7-87eb-5c08702bf297.parquet",
+      "00000-0-4357b882-2343-4893-bc10-ae8902944b3d.parquet",
+      "00000-0-536488cf-94b4-48b9-aa2a-009f5822cf16.parquet",
+      "00000-0-cd0004ab-98ff-4416-9698-152451a2e94e.parquet",
+      "00000-0-fc823bec-c5e5-4278-bbfd-fdd3c7b2d45d.parquet"
+     ],
+     "files": 6,
+     "was_current": false,
+     "in_history": true,
+     "state": "ddd17338cfa01602",
+     "rows": 28,
+     "revenue_cents": 135015,
+     "readers_agree": true
+    },
+    {
+     "id": "1454144052719571466",
+     "parent": "5840467297601700380",
+     "sequence_number": 16,
+     "at_ms": 1798637200841,
+     "operation": "append",
+     "operation_id": "op-0007",
+     "summary": {
+      "added-files-size": "2136",
+      "added-data-files": "1",
+      "added-records": "12",
+      "total-data-files": "7",
+      "total-delete-files": "0",
+      "total-records": "40",
+      "total-files-size": "14360",
+      "total-position-deletes": "0",
+      "total-equality-deletes": "0"
+     },
+     "files_added": [
+      "00000-0-32a15d3f-2a70-4f57-8b5f-861457dff1df.parquet"
+     ],
+     "files_no_longer_referred_to": [],
+     "files": 7,
+     "was_current": true,
+     "in_history": true,
+     "state": "c3c9ea35d548b921",
+     "rows": 40,
+     "revenue_cents": 357718,
+     "readers_agree": true
+    },
+    {
+     "id": "5255302392302490431",
+     "parent": "1454144052719571466",
+     "sequence_number": 17,
+     "at_ms": 1798637200911,
+     "operation": "append",
+     "operation_id": "op-0008",
+     "summary": {
+      "added-files-size": "2041",
+      "added-data-files": "1",
+      "added-records": "6",
+      "total-data-files": "8",
+      "total-delete-files": "0",
+      "total-records": "46",
+      "total-files-size": "16401",
+      "total-position-deletes": "0",
+      "total-equality-deletes": "0"
+     },
+     "files_added": [
+      "00000-0-870a13ed-5d62-4a6f-a66c-ed0ddcce80d6.parquet"
+     ],
+     "files_no_longer_referred_to": [],
+     "files": 8,
+     "was_current": true,
+     "in_history": true,
+     "state": "2c31ee168f9ec3cb",
+     "rows": 46,
+     "revenue_cents": 357718,
+     "readers_agree": true
+    }
+   ],
+   "attempts": [
+    {
+     "writer": "writer",
+     "attempt": 1,
+     "exit_code": 0
+    },
+    {
+     "writer": "writer",
+     "attempt": 2,
+     "exit_code": 0
+    }
+   ],
+   "problems": [],
+   "hypothesis": {
+    "outcome": "wrong",
+    "held": true,
+    "as_documented": true
+   },
+   "seconds": 7.41,
+   "second_reading": {
+    "agree": true,
+    "differences": [],
+    "compared": {
+     "snapshots": 8,
+     "data_files": 13,
+     "contents": 9
+    }
+   }
+  }
+ ]
+}

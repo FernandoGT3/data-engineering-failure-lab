@@ -1,0 +1,443 @@
+{
+ "metadata": "warehouse/lab/orders/metadata/00005-c9f22689-b2fd-4459-8258-266a85ca617b.metadata.json",
+ "table": {
+  "state": "described",
+  "schemas": [
+   {
+    "id": 0,
+    "columns": [
+     {
+      "id": 1,
+      "name": "order_id",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 2,
+      "name": "status",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 3,
+      "name": "amount_cents",
+      "type": "bigint",
+      "required": true
+     },
+     {
+      "id": 4,
+      "name": "order_date",
+      "type": "date",
+      "required": true
+     },
+     {
+      "id": 5,
+      "name": "version",
+      "type": "bigint",
+      "required": true
+     }
+    ]
+   }
+  ],
+  "schema": 0,
+  "specs": [
+   {
+    "id": 0,
+    "fields": []
+   }
+  ],
+  "spec": 0,
+  "current": "3039708398956775520",
+  "snapshots": [
+   {
+    "id": "3735216046700088486",
+    "parent": null,
+    "at_ms": 1798637207873,
+    "operation": "append",
+    "operation_id": "op-0001",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 1,
+    "files_by_spec": {
+     "0": 1
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 12
+   },
+   {
+    "id": "458724662068022894",
+    "parent": "3735216046700088486",
+    "at_ms": 1798637207935,
+    "operation": "append",
+    "operation_id": "op-0002",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 2,
+    "files_by_spec": {
+     "0": 2
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 18
+   },
+   {
+    "id": "482252589068641911",
+    "parent": "458724662068022894",
+    "at_ms": 1798637208051,
+    "operation": "overwrite",
+    "operation_id": "op-0003",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": false,
+    "files": 2,
+    "files_by_spec": {
+     "0": 2
+    },
+    "added": 1,
+    "removed": 1,
+    "rows": 12
+   },
+   {
+    "id": "4694979177930908175",
+    "parent": "482252589068641911",
+    "at_ms": 1798637208073,
+    "operation": "append",
+    "operation_id": "op-0003",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 3,
+    "files_by_spec": {
+     "0": 3
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 18
+   },
+   {
+    "id": "208781373846715451",
+    "parent": "4694979177930908175",
+    "at_ms": 1798637208138,
+    "operation": "append",
+    "operation_id": "op-0004",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 4,
+    "files_by_spec": {
+     "0": 4
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 24
+   },
+   {
+    "id": "3039708398956775520",
+    "parent": "208781373846715451",
+    "at_ms": 1798637208281,
+    "operation": "overwrite",
+    "operation_id": "op-0005",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": true,
+    "ancestor": true,
+    "was_current": true,
+    "files": 4,
+    "files_by_spec": {
+     "0": 4
+    },
+    "added": 1,
+    "removed": 1,
+    "rows": 22
+   }
+  ],
+  "versions": [
+   {
+    "missing": false,
+    "snapshot": null,
+    "schema": 0,
+    "spec": 0,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "3735216046700088486",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "3735216046700088486"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "458724662068022894",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "458724662068022894"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "4694979177930908175",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "482252589068641911",
+     "4694979177930908175"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "208781373846715451",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "208781373846715451"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "3039708398956775520",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "3039708398956775520"
+    ],
+    "expired": 0
+   }
+  ],
+  "properties": {
+   "commit.retry.num-retries": "0"
+  },
+  "storage": {
+   "data": {
+    "current": 4,
+    "history": 2,
+    "unreferenced": 1,
+    "missing": 0
+   },
+   "manifest": {
+    "current": 5,
+    "history": 3,
+    "unreferenced": 1,
+    "missing": 0
+   },
+   "manifest-list": {
+    "current": 1,
+    "history": 5,
+    "unreferenced": 1,
+    "missing": 0
+   },
+   "metadata": {
+    "current": 1,
+    "history": 5,
+    "unreferenced": 1,
+    "missing": 0
+   }
+  }
+ },
+ "results": [
+  {
+   "family": "TROUBLES",
+   "case": "catalog-away",
+   "strategy": "bounded",
+   "catalog": "postgres",
+   "outcome": "unknown",
+   "exit_codes": {
+    "writer": 6
+   },
+   "seconds_in_trouble": 2.0,
+   "said": [
+    {
+     "step": "failed",
+     "kind": "unknown",
+     "reason": "OperationalError: (psycopg.OperationalError) consuming input failed: server closed the connection unexpectedly",
+     "attempt": 1
+    },
+    {
+     "step": "failed",
+     "kind": "unreachable",
+     "reason": "OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port 33137 failed: server closed the connection unexpectedly",
+     "attempt": 2
+    },
+    {
+     "step": "failed",
+     "kind": "unreachable",
+     "reason": "OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port 33137 failed: server closed the connection unexpectedly",
+     "attempt": 3
+    },
+    {
+     "step": "failed",
+     "kind": "unreachable",
+     "reason": "OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port 33137 failed: server closed the connection unexpectedly",
+     "attempt": 4
+    },
+    {
+     "step": "failed",
+     "kind": "unreachable",
+     "reason": "OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port 33137 failed: server closed the connection unexpectedly",
+     "attempt": 5
+    },
+    {
+     "step": "failed",
+     "kind": "unreachable",
+     "reason": "OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port 33137 failed: server closed the connection unexpectedly",
+     "attempt": 6
+    },
+    {
+     "step": "failed",
+     "kind": "unreachable",
+     "reason": "OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port 33137 failed: server closed the connection unexpectedly",
+     "attempt": 7
+    },
+    {
+     "step": "failed",
+     "kind": "unreachable",
+     "reason": "OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port 33137 failed: server closed the connection unexpectedly",
+     "attempt": 8
+    },
+    {
+     "step": "undecided",
+     "reason": "gave up after 8 attempts. The last one: OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port 33137 failed: server closed the connection unexpectedly. An earlier one may have taken place, or may still do so",
+     "attempt": 1
+    }
+   ],
+   "looks": [
+    {
+     "at": "the writer ended, or was given up",
+     "metadata": "00005-c9f22689-b2fd-4459-8258-266a85ca617b.metadata.json",
+     "snapshot": "3039708398956775520",
+     "state": "91f8f33ede5dc56f",
+     "rows": 22,
+     "revenue_cents": 110528,
+     "rows_in_all_files": 46,
+     "storage": {
+      "data": {
+       "current": 4,
+       "history": 2,
+       "unreferenced": [
+        "00000-0-afdf6ae0-bdb7-4c76-aa97-a82bda585da7.parquet"
+       ],
+       "missing": []
+      },
+      "manifest": {
+       "current": 5,
+       "history": 3,
+       "unreferenced": [
+        "afdf6ae0-bdb7-4c76-aa97-a82bda585da7-m0.avro"
+       ],
+       "missing": []
+      },
+      "manifest-list": {
+       "current": 1,
+       "history": 5,
+       "unreferenced": [
+        "snap-5014176862616600-0-afdf6ae0-bdb7-4c76-aa97-a82bda585da7.avro"
+       ],
+       "missing": []
+      },
+      "metadata": {
+       "current": 1,
+       "history": 5,
+       "unreferenced": [
+        "00006-33cfda09-b3c6-41a5-83ff-3a02dddfb853.metadata.json"
+       ],
+       "missing": []
+      }
+     }
+    },
+    {
+     "at": "end",
+     "metadata": "00005-c9f22689-b2fd-4459-8258-266a85ca617b.metadata.json",
+     "snapshot": "3039708398956775520",
+     "state": "91f8f33ede5dc56f",
+     "rows": 22,
+     "revenue_cents": 110528,
+     "rows_in_all_files": 46,
+     "storage": {
+      "data": {
+       "current": 4,
+       "history": 2,
+       "unreferenced": [
+        "00000-0-afdf6ae0-bdb7-4c76-aa97-a82bda585da7.parquet"
+       ],
+       "missing": []
+      },
+      "manifest": {
+       "current": 5,
+       "history": 3,
+       "unreferenced": [
+        "afdf6ae0-bdb7-4c76-aa97-a82bda585da7-m0.avro"
+       ],
+       "missing": []
+      },
+      "manifest-list": {
+       "current": 1,
+       "history": 5,
+       "unreferenced": [
+        "snap-5014176862616600-0-afdf6ae0-bdb7-4c76-aa97-a82bda585da7.avro"
+       ],
+       "missing": []
+      },
+      "metadata": {
+       "current": 1,
+       "history": 5,
+       "unreferenced": [
+        "00006-33cfda09-b3c6-41a5-83ff-3a02dddfb853.metadata.json"
+       ],
+       "missing": []
+      }
+     }
+    }
+   ],
+   "attempts": [
+    {
+     "writer": "writer",
+     "attempt": 1,
+     "exit_code": 6
+    }
+   ],
+   "problems": [],
+   "hypothesis": {
+    "outcome": "right",
+    "held": false,
+    "as_documented": true
+   },
+   "seconds": 3.97,
+   "second_reading": {
+    "agree": true,
+    "differences": [],
+    "compared": {
+     "snapshots": 6,
+     "data_files": 6,
+     "contents": 7
+    }
+   }
+  }
+ ]
+}

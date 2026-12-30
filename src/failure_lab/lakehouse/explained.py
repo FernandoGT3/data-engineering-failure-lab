@@ -122,14 +122,46 @@ FAMILIES = {
     },
 }
 
-DESCRIPTIONS = {
-    **{name: strategy.description for name, strategy in (STRATEGIES | VARIANTS).items()},
-    **PAST,
-    **FOLLOWERS,
-    **CLEANERS,
-    **READERS,
-    "pyiceberg": "PyIceberg 0.12, asked by the owner of the table, or by a reader",
+_WRITERS = {name: strategy.description for name, strategy in (STRATEGIES | VARIANTS).items()}
+_OTHERS = {
+    "asked": PAST,
+    "followed": FOLLOWERS,
+    "cleaned": CLEANERS,
+    "maintained": CLEANERS,
+    "changed": {"pyiceberg": "PyIceberg 0.12, asked by the owner of the table"},
+    "read": READERS,
 }
+
+
+def who(family: str, strategy: str) -> str:
+    """Some names stand for a writer in one family, and for a reader in another one."""
+    return _OTHERS.get(family, _WRITERS)[strategy]
+
+
+# A few descriptions begin with "The same". They stand below the other case in their table. Shown
+# alone, they need it as well.
+SAME_AS = {
+    ("matrix", "crash-committed-change"): "crash-committed",
+    ("matrix", "stale-append"): "independent-appends",
+    ("matrix", "same-orders-late"): "same-orders",
+    ("asked", "expired-and-cleaned"): "expired",
+    ("followed", "taken-back-and-expired"): "taken-back",
+    ("cleaned", "late-writer"): "young-writer",
+    ("cleaned", "late-writer-repeats"): "late-writer",
+    ("forgotten", "expired-by-others"): "expired",
+    ("troubles", "reply-lost-for-long"): "reply-lost",
+    ("maintained", "twice"): "alone",
+    ("continued", "ignored-and-expired"): "ignored",
+    ("changed", "add-required-with-default"): "add-required",
+    ("written", "name-reused-optional"): "name-reused",
+    ("written", "name-reused-under-way"): "name-reused",
+    ("written", "name-reused-and-refused"): "name-reused-under-way",
+    ("written", "meaning-changed-under-way"): "meaning-changed",
+    ("written", "meaning-changed-with-a-fence"): "meaning-changed-under-way",
+    ("partitioned", "changed-under-way"): "changed-before",
+    ("later", "cleaned"): "expired",
+}
+SAME_AS |= {("bounded", case): other for (f, case), other in SAME_AS.items() if f == "matrix"}
 
 INCIDENTS = {
     "F15": {

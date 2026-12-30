@@ -188,11 +188,20 @@ def _add_history_commands(commands) -> None:
         default=DEFAULT_ARTIFACTS_DIR / "streaming",
         help="evidence of the streaming lab; what is not there is not shown",
     )
+    report.add_argument(
+        "--lakehouse-dir",
+        type=Path,
+        default=DEFAULT_ARTIFACTS_DIR / "lakehouse",
+        help="evidence of the lakehouse lab; what is not there is not shown",
+    )
     demo = commands.add_parser("demo", help="run every incident and build the Explorer from it")
     demo.add_argument("--output", type=Path, default=DEFAULT_REPORTS_DIR / "demo")
     demo.add_argument("--jobs", type=int, default=4, help="experiments at a time (default: 4)")
     demo.add_argument(
         "--streaming-dir", type=Path, help="also show the streaming matrix, from its evidence"
+    )
+    demo.add_argument(
+        "--lakehouse-dir", type=Path, help="also show the lakehouse lab, from its evidence"
     )
     demo.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR / "demo")
     check = commands.add_parser(
@@ -475,7 +484,11 @@ def _prune(args: argparse.Namespace) -> int:
 def _report(args: argparse.Namespace) -> int:
     _announce(
         *build_report(
-            args.artifacts_dir, args.output, args.run_id, streaming_dir=args.streaming_dir
+            args.artifacts_dir,
+            args.output,
+            args.run_id,
+            streaming_dir=args.streaming_dir,
+            lakehouse_dir=args.lakehouse_dir,
         )
     )
     return EXIT_OK
@@ -483,7 +496,7 @@ def _report(args: argparse.Namespace) -> int:
 
 def _demo(args: argparse.Namespace) -> int:
     page, count, unexpected = build_demo(
-        args.artifacts_dir, args.output, args.jobs, args.streaming_dir
+        args.artifacts_dir, args.output, args.jobs, args.streaming_dir, args.lakehouse_dir
     )
     _announce(page, count)
     for run_id in unexpected:

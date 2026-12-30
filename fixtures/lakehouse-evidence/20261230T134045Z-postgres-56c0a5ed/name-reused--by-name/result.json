@@ -1,0 +1,452 @@
+{
+ "metadata": "warehouse/lab/orders/metadata/00008-583b2653-380e-4149-a8ae-13699199c922.metadata.json",
+ "table": {
+  "state": "described",
+  "schemas": [
+   {
+    "id": 0,
+    "columns": [
+     {
+      "id": 1,
+      "name": "order_id",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 2,
+      "name": "status",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 3,
+      "name": "amount_cents",
+      "type": "bigint",
+      "required": true
+     },
+     {
+      "id": 4,
+      "name": "order_date",
+      "type": "date",
+      "required": true
+     },
+     {
+      "id": 5,
+      "name": "version",
+      "type": "bigint",
+      "required": true
+     }
+    ]
+   },
+   {
+    "id": 1,
+    "columns": [
+     {
+      "id": 1,
+      "name": "order_id",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 2,
+      "name": "status",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 3,
+      "name": "net_cents",
+      "type": "bigint",
+      "required": true
+     },
+     {
+      "id": 4,
+      "name": "order_date",
+      "type": "date",
+      "required": true
+     },
+     {
+      "id": 5,
+      "name": "version",
+      "type": "bigint",
+      "required": true
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "columns": [
+     {
+      "id": 1,
+      "name": "order_id",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 2,
+      "name": "status",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 3,
+      "name": "net_cents",
+      "type": "bigint",
+      "required": true
+     },
+     {
+      "id": 4,
+      "name": "order_date",
+      "type": "date",
+      "required": true
+     },
+     {
+      "id": 5,
+      "name": "version",
+      "type": "bigint",
+      "required": true
+     },
+     {
+      "id": 6,
+      "name": "amount_cents",
+      "type": "bigint",
+      "required": false
+     }
+    ]
+   }
+  ],
+  "schema": 2,
+  "specs": [
+   {
+    "id": 0,
+    "fields": []
+   }
+  ],
+  "spec": 0,
+  "current": "1157656874744198958",
+  "snapshots": [
+   {
+    "id": "3558422871116258491",
+    "parent": null,
+    "at_ms": 1798638065261,
+    "operation": "append",
+    "operation_id": "op-0001",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 1,
+    "files_by_spec": {
+     "0": 1
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 12
+   },
+   {
+    "id": "7238748096490624784",
+    "parent": "3558422871116258491",
+    "at_ms": 1798638065329,
+    "operation": "append",
+    "operation_id": "op-0002",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 2,
+    "files_by_spec": {
+     "0": 2
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 18
+   },
+   {
+    "id": "2719625334241556965",
+    "parent": "7238748096490624784",
+    "at_ms": 1798638065445,
+    "operation": "overwrite",
+    "operation_id": "op-0003",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": false,
+    "files": 2,
+    "files_by_spec": {
+     "0": 2
+    },
+    "added": 1,
+    "removed": 1,
+    "rows": 12
+   },
+   {
+    "id": "2621742332148764737",
+    "parent": "2719625334241556965",
+    "at_ms": 1798638065465,
+    "operation": "append",
+    "operation_id": "op-0003",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 3,
+    "files_by_spec": {
+     "0": 3
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 18
+   },
+   {
+    "id": "7550545724006298776",
+    "parent": "2621742332148764737",
+    "at_ms": 1798638065529,
+    "operation": "append",
+    "operation_id": "op-0004",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 4,
+    "files_by_spec": {
+     "0": 4
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 24
+   },
+   {
+    "id": "3840441311475088464",
+    "parent": "7550545724006298776",
+    "at_ms": 1798638065662,
+    "operation": "overwrite",
+    "operation_id": "op-0005",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 4,
+    "files_by_spec": {
+     "0": 4
+    },
+    "added": 1,
+    "removed": 1,
+    "rows": 22
+   },
+   {
+    "id": "7361230166103025119",
+    "parent": "3840441311475088464",
+    "at_ms": 1798638066142,
+    "operation": "delete",
+    "operation_id": null,
+    "marks": {},
+    "schema": 2,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": false,
+    "files": 0,
+    "files_by_spec": {},
+    "added": 0,
+    "removed": 4,
+    "rows": 0
+   },
+   {
+    "id": "1157656874744198958",
+    "parent": "7361230166103025119",
+    "at_ms": 1798638066165,
+    "operation": "append",
+    "operation_id": null,
+    "marks": {},
+    "schema": 2,
+    "expired": false,
+    "current": true,
+    "ancestor": true,
+    "was_current": true,
+    "files": 1,
+    "files_by_spec": {
+     "0": 1
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 22
+   }
+  ],
+  "versions": [
+   {
+    "missing": false,
+    "snapshot": null,
+    "schema": 0,
+    "spec": 0,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "3558422871116258491",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "3558422871116258491"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "7238748096490624784",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "7238748096490624784"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "2621742332148764737",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "2719625334241556965",
+     "2621742332148764737"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "7550545724006298776",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "7550545724006298776"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "3840441311475088464",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "3840441311475088464"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "3840441311475088464",
+    "schema": 1,
+    "spec": 0,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "3840441311475088464",
+    "schema": 2,
+    "spec": 0,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "1157656874744198958",
+    "schema": 2,
+    "spec": 0,
+    "added": [
+     "7361230166103025119",
+     "1157656874744198958"
+    ],
+    "expired": 0
+   }
+  ],
+  "properties": {
+   "commit.retry.num-retries": "0",
+   "failure-lab.meaning": "1"
+  },
+  "storage": {
+   "data": {
+    "current": 1,
+    "history": 6,
+    "unreferenced": 0,
+    "missing": 0
+   },
+   "manifest": {
+    "current": 1,
+    "history": 9,
+    "unreferenced": 0,
+    "missing": 0
+   },
+   "manifest-list": {
+    "current": 1,
+    "history": 7,
+    "unreferenced": 0,
+    "missing": 0
+   },
+   "metadata": {
+    "current": 1,
+    "history": 8,
+    "unreferenced": 0,
+    "missing": 0
+   }
+  }
+ },
+ "results": [
+  {
+   "family": "WRITTEN",
+   "case": "name-reused",
+   "strategy": "by-name",
+   "catalog": "postgres",
+   "outcome": "failed",
+   "rows": {
+    "expected": 22,
+    "observed": 22,
+    "not_as_meant": 0,
+    "example": null
+   },
+   "reasons": [
+    "ValueError: Mismatch in fields:"
+   ],
+   "attempts": [
+    {
+     "writer": "writer",
+     "attempt": 1,
+     "exit_code": 0
+    },
+    {
+     "writer": "late",
+     "attempt": 1,
+     "exit_code": 1
+    }
+   ],
+   "problems": [],
+   "hypothesis": {
+    "outcome": "wrong",
+    "held": false,
+    "as_documented": true
+   },
+   "seconds": 3.37,
+   "second_reading": {
+    "agree": true,
+    "differences": [],
+    "compared": {
+     "snapshots": 8,
+     "data_files": 7,
+     "contents": 9
+    }
+   }
+  }
+ ]
+}

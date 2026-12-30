@@ -1,0 +1,488 @@
+{
+ "case": "zombie-writer",
+ "strategy": "conditional",
+ "incident": "F16",
+ "catalog": "postgres",
+ "options": {
+  "seed": 42,
+  "orders": 12
+ },
+ "attempts": [
+  {
+   "writer": "second",
+   "attempt": 1,
+   "exit_code": 0
+  },
+  {
+   "writer": "other",
+   "attempt": 1,
+   "exit_code": 0
+  }
+ ],
+ "problems": [],
+ "reported": {
+  "done": [
+   "op-0004"
+  ],
+  "rejected": []
+ },
+ "outcome": "right",
+ "integrity_status": "conformant",
+ "hypothesis": {
+  "outcome": "right",
+  "held": true,
+  "as_documented": true
+ },
+ "precedence": [],
+ "conflicts": {
+  "refused_by_catalog": 1,
+  "refused_by_library": 0,
+  "told_to_writer": [
+   "CommitFailedException"
+  ]
+ },
+ "rows": {
+  "expected": 15,
+  "observed": 15
+ },
+ "orders_there_twice": [],
+ "revenue_cents": {
+  "expected": 0,
+  "observed": 0
+ },
+ "divergences": [],
+ "views": {
+  "observed": 3,
+  "never_meant": 0
+ },
+ "reads": [],
+ "looks": [
+  {
+   "at": "before",
+   "metadata": "00001-381e57c4-afda-4db8-8c97-36ae4be95be9.metadata.json",
+   "snapshot": "1113280805651546380",
+   "state": "98c2e919350e412c",
+   "rows": 12,
+   "revenue_cents": 0,
+   "rows_in_all_files": 12,
+   "storage": {
+    "data": {
+     "current": 1,
+     "history": 0,
+     "unreferenced": [],
+     "missing": []
+    },
+    "manifest": {
+     "current": 1,
+     "history": 0,
+     "unreferenced": [],
+     "missing": []
+    },
+    "manifest-list": {
+     "current": 1,
+     "history": 0,
+     "unreferenced": [],
+     "missing": []
+    },
+    "metadata": {
+     "current": 1,
+     "history": 1,
+     "unreferenced": [],
+     "missing": []
+    }
+   }
+  },
+  {
+   "at": "second stopped",
+   "metadata": "00001-381e57c4-afda-4db8-8c97-36ae4be95be9.metadata.json",
+   "snapshot": "1113280805651546380",
+   "state": "98c2e919350e412c",
+   "rows": 12,
+   "revenue_cents": 0,
+   "rows_in_all_files": 15,
+   "storage": {
+    "data": {
+     "current": 1,
+     "history": 0,
+     "unreferenced": [
+      "00000-0-dbca598f-6c66-4224-be2f-ad7cc881e0e1.parquet"
+     ],
+     "missing": []
+    },
+    "manifest": {
+     "current": 1,
+     "history": 0,
+     "unreferenced": [
+      "dbca598f-6c66-4224-be2f-ad7cc881e0e1-m0.avro"
+     ],
+     "missing": []
+    },
+    "manifest-list": {
+     "current": 1,
+     "history": 0,
+     "unreferenced": [
+      "snap-4918084893137110027-0-dbca598f-6c66-4224-be2f-ad7cc881e0e1.avro"
+     ],
+     "missing": []
+    },
+    "metadata": {
+     "current": 1,
+     "history": 1,
+     "unreferenced": [
+      "00002-399ca2dd-ac88-40fa-ac3e-265c1b587b0c.metadata.json"
+     ],
+     "missing": []
+    }
+   }
+  },
+  {
+   "at": "first committed",
+   "metadata": "00002-feea9095-f124-4c5a-9f82-068d3ce18333.metadata.json",
+   "snapshot": "7514184707630075964",
+   "state": "d4baec6dee04c7d3",
+   "rows": 15,
+   "revenue_cents": 0,
+   "rows_in_all_files": 18,
+   "storage": {
+    "data": {
+     "current": 2,
+     "history": 0,
+     "unreferenced": [
+      "00000-0-dbca598f-6c66-4224-be2f-ad7cc881e0e1.parquet"
+     ],
+     "missing": []
+    },
+    "manifest": {
+     "current": 2,
+     "history": 0,
+     "unreferenced": [
+      "dbca598f-6c66-4224-be2f-ad7cc881e0e1-m0.avro"
+     ],
+     "missing": []
+    },
+    "manifest-list": {
+     "current": 1,
+     "history": 1,
+     "unreferenced": [
+      "snap-4918084893137110027-0-dbca598f-6c66-4224-be2f-ad7cc881e0e1.avro"
+     ],
+     "missing": []
+    },
+    "metadata": {
+     "current": 1,
+     "history": 2,
+     "unreferenced": [
+      "00002-399ca2dd-ac88-40fa-ac3e-265c1b587b0c.metadata.json"
+     ],
+     "missing": []
+    }
+   }
+  },
+  {
+   "at": "end",
+   "metadata": "00002-feea9095-f124-4c5a-9f82-068d3ce18333.metadata.json",
+   "snapshot": "7514184707630075964",
+   "state": "d4baec6dee04c7d3",
+   "rows": 15,
+   "revenue_cents": 0,
+   "rows_in_all_files": 18,
+   "storage": {
+    "data": {
+     "current": 2,
+     "history": 0,
+     "unreferenced": [
+      "00000-0-dbca598f-6c66-4224-be2f-ad7cc881e0e1.parquet"
+     ],
+     "missing": []
+    },
+    "manifest": {
+     "current": 2,
+     "history": 0,
+     "unreferenced": [],
+     "missing": []
+    },
+    "manifest-list": {
+     "current": 1,
+     "history": 1,
+     "unreferenced": [],
+     "missing": []
+    },
+    "metadata": {
+     "current": 1,
+     "history": 2,
+     "unreferenced": [
+      "00002-399ca2dd-ac88-40fa-ac3e-265c1b587b0c.metadata.json"
+     ],
+     "missing": []
+    }
+   }
+  }
+ ],
+ "storage": {
+  "data": {
+   "current": 2,
+   "history": 0,
+   "unreferenced": [
+    "00000-0-dbca598f-6c66-4224-be2f-ad7cc881e0e1.parquet"
+   ],
+   "missing": []
+  },
+  "manifest": {
+   "current": 2,
+   "history": 0,
+   "unreferenced": [],
+   "missing": []
+  },
+  "manifest-list": {
+   "current": 1,
+   "history": 1,
+   "unreferenced": [],
+   "missing": []
+  },
+  "metadata": {
+   "current": 1,
+   "history": 2,
+   "unreferenced": [
+    "00002-399ca2dd-ac88-40fa-ac3e-265c1b587b0c.metadata.json"
+   ],
+   "missing": []
+  }
+ },
+ "snapshots": [
+  {
+   "id": "1113280805651546380",
+   "parent": null,
+   "sequence_number": 1,
+   "at_ms": 1798637493443,
+   "operation": "append",
+   "operation_id": "op-0001",
+   "summary": {
+    "added-files-size": "2116",
+    "added-data-files": "1",
+    "added-records": "12",
+    "total-data-files": "1",
+    "total-delete-files": "0",
+    "total-records": "12",
+    "total-files-size": "2116",
+    "total-position-deletes": "0",
+    "total-equality-deletes": "0"
+   },
+   "files_added": [
+    "00000-0-4b006514-ef60-43ca-80e6-b5f0d4b7cd23.parquet"
+   ],
+   "files_no_longer_referred_to": [],
+   "files": 1,
+   "was_current": true,
+   "in_history": true,
+   "state": "98c2e919350e412c",
+   "rows": 12,
+   "revenue_cents": 0,
+   "readers_agree": true
+  },
+  {
+   "id": "7514184707630075964",
+   "parent": "1113280805651546380",
+   "sequence_number": 2,
+   "at_ms": 1798637495563,
+   "operation": "append",
+   "operation_id": "op-0004",
+   "summary": {
+    "added-files-size": "2024",
+    "added-data-files": "1",
+    "added-records": "3",
+    "total-data-files": "2",
+    "total-delete-files": "0",
+    "total-records": "15",
+    "total-files-size": "4140",
+    "total-position-deletes": "0",
+    "total-equality-deletes": "0"
+   },
+   "files_added": [
+    "00000-0-9a84b04d-ba7a-4a9e-924e-870cf6115af8.parquet"
+   ],
+   "files_no_longer_referred_to": [],
+   "files": 2,
+   "was_current": true,
+   "in_history": true,
+   "state": "d4baec6dee04c7d3",
+   "rows": 15,
+   "revenue_cents": 0,
+   "readers_agree": true
+  }
+ ],
+ "versions": [
+  {
+   "metadata": "00000-ee3c9492-62a7-4a11-b6bd-06032672731c.metadata.json",
+   "snapshot": null
+  },
+  {
+   "metadata": "00001-381e57c4-afda-4db8-8c97-36ae4be95be9.metadata.json",
+   "snapshot": "1113280805651546380"
+  },
+  {
+   "metadata": "00002-feea9095-f124-4c5a-9f82-068d3ce18333.metadata.json",
+   "snapshot": "7514184707630075964"
+  }
+ ],
+ "second_reading": {
+  "agree": true,
+  "differences": [],
+  "compared": {
+   "snapshots": 2,
+   "data_files": 2,
+   "contents": 3
+  }
+ },
+ "table": {
+  "state": "described",
+  "schemas": [
+   {
+    "id": 0,
+    "columns": [
+     {
+      "id": 1,
+      "name": "order_id",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 2,
+      "name": "status",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 3,
+      "name": "amount_cents",
+      "type": "bigint",
+      "required": true
+     },
+     {
+      "id": 4,
+      "name": "order_date",
+      "type": "date",
+      "required": true
+     },
+     {
+      "id": 5,
+      "name": "version",
+      "type": "bigint",
+      "required": true
+     }
+    ]
+   }
+  ],
+  "schema": 0,
+  "specs": [
+   {
+    "id": 0,
+    "fields": []
+   }
+  ],
+  "spec": 0,
+  "current": "7514184707630075964",
+  "snapshots": [
+   {
+    "id": "1113280805651546380",
+    "parent": null,
+    "at_ms": 1798637493443,
+    "operation": "append",
+    "operation_id": "op-0001",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 1,
+    "files_by_spec": {
+     "0": 1
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 12
+   },
+   {
+    "id": "7514184707630075964",
+    "parent": "1113280805651546380",
+    "at_ms": 1798637495563,
+    "operation": "append",
+    "operation_id": "op-0004",
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": true,
+    "ancestor": true,
+    "was_current": true,
+    "files": 2,
+    "files_by_spec": {
+     "0": 2
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 15
+   }
+  ],
+  "versions": [
+   {
+    "missing": false,
+    "snapshot": null,
+    "schema": 0,
+    "spec": 0,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "1113280805651546380",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "1113280805651546380"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "7514184707630075964",
+    "schema": 0,
+    "spec": 0,
+    "added": [
+     "7514184707630075964"
+    ],
+    "expired": 0
+   }
+  ],
+  "properties": {
+   "commit.retry.num-retries": "0"
+  },
+  "storage": {
+   "data": {
+    "current": 2,
+    "history": 0,
+    "unreferenced": 1,
+    "missing": 0
+   },
+   "manifest": {
+    "current": 2,
+    "history": 0,
+    "unreferenced": 0,
+    "missing": 0
+   },
+   "manifest-list": {
+    "current": 1,
+    "history": 1,
+    "unreferenced": 0,
+    "missing": 0
+   },
+   "metadata": {
+    "current": 1,
+    "history": 2,
+    "unreferenced": 1,
+    "missing": 0
+   }
+  }
+ },
+ "metadata": "warehouse/lab/orders/metadata/00002-feea9095-f124-4c5a-9f82-068d3ce18333.metadata.json",
+ "seconds": 3.12
+}

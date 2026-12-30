@@ -118,20 +118,55 @@ function overview() {
   ];
 }
 
-// Two laboratories with a matrix each. Their results are never added up.
+// Each laboratory has populations of its own. Their results are never added up.
 function laboratories(main, extra) {
   const streams = window.FAILURE_LAB_STREAMING?.runs ?? [];
-  if (!streams.length) return null;
-  const of = (runs, name, value) => runs.filter((r) => r[name] === value).length;
-  const matrix = (id, label, view, filters, runs, right, wrong, open) => h("tr", { "data-lab": id }, rowHead(link(view, filters, label)), number(count(runs)), number(count(right)), number(count(wrong)), number(open ? count(open) : "–"));
-  const batch = (id, g, label) => g && matrix(id, label, "runs", g.filters, g.totals.runs, g.totals.integrity.conformant ?? 0, g.totals.integrity.violated ?? 0, g.totals.integrity.not_evaluated);
-  return section("Two laboratories",
-    table("Runs in this report, by laboratory", ["Laboratory", ...["Runs", "Right at the end", "Wrong at the end", "Said it is incomplete, or not judged"].map((name) => ({ name, class: "num" }))], [
-      batch("batch", main, `Batch, files and dbt: ${GROUPS[main.id].toLowerCase()}`),
-      batch("batch-additional", extra, "Batch: additional cases"),
-      matrix("streaming", "Streaming, PostgreSQL, Debezium and Kafka (experimental)", "streaming", {}, streams.length, of(streams, "outcome", "right"), of(streams, "outcome", "wrong"), of(streams, "outcome", "unproven")),
-    ].filter(Boolean), { cards: true }),
-    h("p", { class: "quiet small" }, `${count(RUNS.length + streams.length)} recorded runs. The matrices ask different questions of different pipelines, so their results are not added up. What follows on this page is batch.`));
+  const lake = window.FAILURE_LAB_LAKEHOUSE;
+  if (!streams.length && !lake?.runs.length) return null;
+  const tally = (held) => ({ held: held.filter((v) => v === true).length, refuted: held.filter((v) => v === false).length });
+  const line = (id, kind, name, runs, right, wrong, other, { held, refuted }) =>
+    h("tr", { "data-lab": id }, rowHead(name, h("small", null, kind)), number(runs), number(count(right)), number(count(wrong)), cell(other || "–"), number(count(held)), number(count(refuted)));
+  const batch = (id, g, kind, name) => {
+    if (!g) return null;
+    const { integrity, runs } = g.totals;
+    const open = integrity.not_evaluated;
+    return line(id, kind, link("runs", g.filters, name), count(runs), integrity.conformant ?? 0, integrity.violated ?? 0, open ? `${count(open)} not judged` : null,
+      tally(RUNS.filter((r) => !extra || Boolean(r.evaluation) === (id === "batch")).map((r) => r.hypothesis_held)));
+  };
+  const lab = (name) => h("tr", { class: "question" }, h("th", { scope: "rowgroup", colspan: 7 }, name));
+  const absent = (id, view) => h("tr", { "data-lab": id, "data-absent": "true" }, h("td", { colspan: 7 }, badge("warn", "!", "Nothing of it is in this report."), " ", link(view, {}, "How to run it")));
+  const stream = (id, kind, name, runs) => {
+    const of = (outcome) => runs.filter((r) => r.outcome === outcome).length;
+    return runs.length ? line(id, kind, link("streaming", {}, name), count(runs.length), of("right"), of("wrong"), of("unproven") ? `${count(of("unproven"))} said that they are incomplete` : null, tally(runs.map((r) => r.hypothesis.held))) : null;
+  };
+  const KINDS = { "main matrix": "Main matrix", trials: "Trials", repeated: "Complementary" };
+  const lakeLine = (p) => {
+    const { right = 0, wrong = 0, ...others } = p.outcomes;
+    const name = link("lakehouse", { id: ["matrix", "bounded"].includes(p.id) ? "F15" : p.id }, p.name);
+    const lacks = p.planned - p.recorded;
+    return line(`lakehouse-${p.id}`, lacks ? `${KINDS[p.kind]}, ${count(lacks)} of ${count(p.planned)} not in this report` : KINDS[p.kind], name, count(p.recorded), right, wrong, Object.entries(others).map(([word, n]) => `${count(n)} ${word}`).join(", "), p);
+  };
+  const otherData = (runs) => {
+    if (!runs.length) return null;
+    const of = (outcome) => runs.filter((r) => r.outcome === outcome).length;
+    const rest = runs.length - of("right") - of("wrong");
+    return line("lakehouse-other-data", "Complementary", link("lakehouse", {}, "The same with other data"), count(runs.length), of("right"), of("wrong"), rest ? `${count(rest)} others` : null, tally(runs.map((r) => r.hypothesis.held)));
+  };
+  return section("The laboratories",
+    table("Runs in this report, by laboratory and population", ["Population", { name: "Runs", class: "num" }, { name: "Right at the end", class: "num" }, { name: "Wrong at the end", class: "num" }, "Ended otherwise", { name: "As predicted", class: "num" }, { name: "Refuted", class: "num" }], [
+      lab("Batch: files, DuckDB and dbt"),
+      batch("batch", main, GROUPS[main.id], "Loads that are repeated, late, partial or interrupted"),
+      batch("batch-additional", extra, "Complementary", GROUPS.additional),
+      lab("Streaming: PostgreSQL, Debezium and Kafka (experimental)"),
+      streams.length ? [
+        stream("streaming", "Main matrix", "Consumers that crash, and logs that repeat", streams.filter((r) => isDefault(r.options))),
+        stream("streaming-additional", "Complementary", "The same with other data or settings", streams.filter((r) => !isDefault(r.options))),
+      ] : absent("streaming", "streaming"),
+      lab("Lakehouse: Apache Iceberg (experimental)"),
+      lake?.runs.length ? [...lake.populations.map(lakeLine), otherData(lake.runs.filter((r) => !isLakeDefault(r)))] : absent("lakehouse", "lakehouse"),
+      lake?.races ? h("tr", { "data-lab": "lakehouse-races" }, rowHead(link("lakehouse", { id: "contention" }, "Races of several writers"), h("small", null, "Exploratory")), number(count(lake.races.races.length)), h("td", { colspan: 5 }, "They measure time and refusals on one machine, and are not right or wrong.")) : null,
+    ].flat().filter(Boolean), { class: "labs", cards: true }),
+    h("p", { class: "quiet small" }, "Each row asks other questions, of another pipeline. So nothing is added up, and there is no rate over all of them. A wrong result that was predicted is a result as well. What follows on this page is batch."));
 }
 
 function codeText(code) {
@@ -168,6 +203,7 @@ function starts() {
     beaten && link("timeline", { run: beaten.run_id }, "The strategy under test gets it wrong, too."),
     refuted && link("timeline", { run: refuted.run_id }, "A prediction that turned out to be false."),
     window.FAILURE_LAB_STREAMING?.runs.some((r) => r.outcome === "wrong" && r.reported_success && r.lag === 0) && link("streaming", {}, "Everything was read, nothing failed, and the data is wrong: change data capture."),
+    window.FAILURE_LAB_LAKEHOUSE?.runs.some((r) => r.family === "written" && r.outcome === "wrong") && link("lakehouse", { id: "F18" }, "Every type is right, every commit was accepted, and the numbers mean something else: changing columns."),
   ].filter(Boolean);
   return found.length ? section("Start here", h("ul", { class: "starts" }, found.map((f) => h("li", null, f)))) : null;
 }

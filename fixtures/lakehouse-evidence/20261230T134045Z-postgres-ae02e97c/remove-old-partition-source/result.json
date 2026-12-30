@@ -1,0 +1,261 @@
+{
+ "metadata": "warehouse/lab/orders/metadata/00005-ac092f34-0bd3-455b-97ab-e0bb45273f89.metadata.json",
+ "table": {
+  "state": "described",
+  "schemas": [
+   {
+    "id": 0,
+    "columns": [
+     {
+      "id": 1,
+      "name": "order_id",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 2,
+      "name": "status",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 3,
+      "name": "amount_cents",
+      "type": "bigint",
+      "required": true
+     },
+     {
+      "id": 4,
+      "name": "order_date",
+      "type": "date",
+      "required": true
+     },
+     {
+      "id": 5,
+      "name": "version",
+      "type": "bigint",
+      "required": true
+     }
+    ]
+   },
+   {
+    "id": 1,
+    "columns": [
+     {
+      "id": 1,
+      "name": "order_id",
+      "type": "varchar",
+      "required": true
+     },
+     {
+      "id": 3,
+      "name": "amount_cents",
+      "type": "bigint",
+      "required": true
+     },
+     {
+      "id": 4,
+      "name": "order_date",
+      "type": "date",
+      "required": true
+     },
+     {
+      "id": 5,
+      "name": "version",
+      "type": "bigint",
+      "required": true
+     }
+    ]
+   }
+  ],
+  "schema": 1,
+  "specs": [
+   {
+    "id": 0,
+    "fields": []
+   },
+   {
+    "id": 1,
+    "fields": [
+     {
+      "column": 2,
+      "name": "status",
+      "how": "identity"
+     }
+    ]
+   }
+  ],
+  "spec": 0,
+  "current": "1797363580573601744",
+  "snapshots": [
+   {
+    "id": "4141755551538241133",
+    "parent": null,
+    "at_ms": 1798638050462,
+    "operation": "append",
+    "operation_id": null,
+    "marks": {},
+    "schema": 0,
+    "expired": false,
+    "current": false,
+    "ancestor": true,
+    "was_current": true,
+    "files": 2,
+    "files_by_spec": {
+     "1": 2
+    },
+    "added": 2,
+    "removed": 0,
+    "rows": 10
+   },
+   {
+    "id": "1797363580573601744",
+    "parent": "4141755551538241133",
+    "at_ms": 1798638050858,
+    "operation": "append",
+    "operation_id": null,
+    "marks": {},
+    "schema": 1,
+    "expired": false,
+    "current": true,
+    "ancestor": true,
+    "was_current": true,
+    "files": 3,
+    "files_by_spec": {
+     "0": 1,
+     "1": 2
+    },
+    "added": 1,
+    "removed": 0,
+    "rows": 20
+   }
+  ],
+  "versions": [
+   {
+    "missing": false,
+    "snapshot": null,
+    "schema": 0,
+    "spec": 0,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": null,
+    "schema": 0,
+    "spec": 1,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "4141755551538241133",
+    "schema": 0,
+    "spec": 1,
+    "added": [
+     "4141755551538241133"
+    ],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "4141755551538241133",
+    "schema": 0,
+    "spec": 0,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "4141755551538241133",
+    "schema": 1,
+    "spec": 0,
+    "added": [],
+    "expired": 0
+   },
+   {
+    "missing": false,
+    "snapshot": "1797363580573601744",
+    "schema": 1,
+    "spec": 0,
+    "added": [
+     "1797363580573601744"
+    ],
+    "expired": 0
+   }
+  ],
+  "properties": {},
+  "storage": {
+   "data": {
+    "current": 3,
+    "history": 0,
+    "unreferenced": 1,
+    "missing": 0
+   },
+   "manifest": {
+    "current": 2,
+    "history": 0,
+    "unreferenced": 3,
+    "missing": 0
+   },
+   "manifest-list": {
+    "current": 1,
+    "history": 1,
+    "unreferenced": 0,
+    "missing": 0
+   },
+   "metadata": {
+    "current": 1,
+    "history": 5,
+    "unreferenced": 0,
+    "missing": 0
+   }
+  }
+ },
+ "results": [
+  {
+   "family": "CHANGED",
+   "case": "remove-old-partition-source",
+   "strategy": "pyiceberg",
+   "catalog": "postgres",
+   "outcome": "broken",
+   "steps": {
+    "change": "ok",
+    "read": "ok",
+    "write": "ok",
+    "read all": "ok",
+    "remove one": "TypeError: scale does not match unknown"
+   },
+   "reasons": [
+    "TypeError: scale does not match unknown"
+   ],
+   "ids": {
+    "before": {
+     "schema": 0,
+     "spec": 0
+    },
+    "after": {
+     "schema": 1,
+     "spec": 0
+    }
+   },
+   "attempts": [],
+   "problems": [],
+   "hypothesis": {
+    "outcome": "broken",
+    "held": null,
+    "as_documented": true
+   },
+   "seconds": 0.78,
+   "second_reading": {
+    "agree": true,
+    "differences": [],
+    "compared": {
+     "snapshots": 2,
+     "data_files": 3,
+     "contents": 3
+    }
+   }
+  }
+ ]
+}

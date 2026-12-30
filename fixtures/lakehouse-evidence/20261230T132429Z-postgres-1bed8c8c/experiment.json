@@ -1,0 +1,19 @@
+{
+  "catalog": "postgres",
+  "options": {
+    "seed": 42,
+    "orders": 12
+  },
+  "code": {
+    "version": "0.2.0",
+    "commit": "3ad7641b17948aca6925cc901d7aa0072f682bdc",
+    "modified": true,
+    "workflow_run": null
+  },
+  "packages": {
+    "pyiceberg": "0.12.0",
+    "pyarrow": "27.0.0",
+    "duckdb": "2.0.1",
+    "sqlalchemy": "2.1.10"
+  }
+}

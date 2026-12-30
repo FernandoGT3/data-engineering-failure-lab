@@ -16,6 +16,7 @@ import tempfile
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
+from importlib import import_module
 from pathlib import Path
 
 from failure_lab.catalog import INCIDENTS, STRATEGIES, describe_case
@@ -87,10 +88,12 @@ def build_report(
     selection: str | None = None,
     streaming_dir: Path | None = None,
     matrix_only: bool = False,
+    lakehouse_dir: Path | None = None,
 ) -> tuple[Path, int]:
     """Write a complete, self-contained site. Returns its first page and the number of runs.
 
-    ``streaming_dir`` is the evidence of the streaming lab. Without it, the site says how to get it.
+    ``streaming_dir`` and ``lakehouse_dir`` are the evidence of the other labs. Without it, the site
+    says that it is not there, and how to get it.
     ``matrix_only`` limits it to the documented experiments.
     """
     runs_dir = artifacts_dir / "runs"
@@ -127,19 +130,21 @@ def build_report(
         "runs": rows,
     }
     _write(output / "data", "report", report, "FAILURE_LAB_REPORT")
-    streaming, details = _streaming(streaming_dir, matrix_only)
-    _write(output / "data", "streaming", streaming, "FAILURE_LAB_STREAMING")
-    for identifier, detail in details.items():
-        _write(output / "data" / "runs", identifier, detail, "FAILURE_LAB_RUN")
+    others = {"streaming": streaming_dir, "lakehouse": lakehouse_dir}
+    for name, evidence in others.items():
+        overview, details = _other(name, evidence, matrix_only)
+        _write(output / "data", name, overview, f"FAILURE_LAB_{name.upper()}")
+        for identifier, detail in details.items():
+            _write(output / "data" / "runs", identifier, detail, "FAILURE_LAB_RUN")
     return output / "index.html", len(rows)
 
 
-def _streaming(evidence: Path | None, matrix_only: bool) -> tuple[dict | None, dict[str, dict]]:
+def _other(lab: str, evidence: Path | None, matrix_only: bool) -> tuple[dict | None, dict]:
+    """What another lab has to show. Neither its packages nor its services are needed for that."""
     if evidence is None:
         return None, {}
-    from failure_lab.streaming.evidence import collect  # not needed by anybody else in batch
-
-    return collect(evidence, matrix_only)
+    module = import_module(f"failure_lab.{lab}.evidence")  # not needed by anybody else in batch
+    return module.collect(evidence, matrix_only)
 
 
 def position(row: dict) -> tuple:
