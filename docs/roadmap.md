@@ -59,6 +59,7 @@ Nothing of this lab is released. Before it is, on the very commit that gets the 
 | The lab judges correctly | Both readers agree wherever nothing else was asked for, and each mutation of the checks is noticed by a test |
 | The Explorer says what the evidence says | `undocumented` finds nothing, the tests of the pages pass, and `check-export` finds nothing private |
 | CI shows it | The three jobs of the lakehouse lab become required for `main` |
+| A new machine can start every lab | The image of Debezium [lasts longer than a night](limitations.md#streaming). Today it does not, also for 0.2.0 |
 | It is optional | The core works without the extra, and the suite without it and without Docker |
 | What is not known is said | Refuted hypotheses, results without a hypothesis, and limitations are in the documentation |
 | The public demo is decided | Whether it shows this lab is a decision of its own. It adds 414 runs and about 9 MB to the site |

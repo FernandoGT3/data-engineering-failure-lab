@@ -49,5 +49,9 @@ Nothing was reported to the PyIceberg project yet, and F18 adds
 other partitions, partitions that are found by the name of a column, fewer decimals, and a column of earlier partitions
 that can be removed. Each needs a small example against the current version first.
 
+One thing is open in the streaming lab, and not only on this branch: the image of Debezium
+[cannot be pinned for long](limitations.md#streaming), so CI of `main` and the publication of the demo fail as well, once
+its digest is gone. It has no number here, because it is not about the lakehouse lab.
+
 Also still open from before: object storage, REST catalogs, a loss of power, commits to several tables, and other
 engines on the same table.

@@ -98,7 +98,7 @@ uv run --extra lakehouse failure-lab lakehouse compare interrupted-commit
 uv run --extra lakehouse failure-lab lakehouse compare concurrent-writers
 uv run --extra lakehouse failure-lab lakehouse evaluate    # everything: 98 runs, about three minutes
 uv run --extra lakehouse failure-lab lakehouse storm       # many writers at once
-uv run --extra lakehouse failure-lab lakehouse trial all   # all of the trials above, about five minutes
+uv run --extra lakehouse failure-lab lakehouse trial all   # all of the trials above, about six minutes
 uv run --extra lakehouse failure-lab lakehouse races       # what giving up costs: 27 races, about four minutes
 uv run --extra lakehouse failure-lab lakehouse down
 uv run failure-lab report                                  # and look at them. Needs neither the extra nor Docker
@@ -379,14 +379,14 @@ Measured on a machine with 22 threads, as single measurements and not as benchma
 | Memory of the container, limited to 128 MB | 49 MB | – |
 | Evidence on disk | 27 MB | 26 MB |
 
-The later parts, on the same machine, which was hot and slowed itself down:
+The later parts, on the same machine. It became too hot, so they ran on its eight efficient cores only:
 
 | | `trial all`, PostgreSQL | `races`, PostgreSQL |
 |---|---:|---:|
-| Time | 246 s, 148 trials | 225 s, 27 races |
-| Memory of all processes, at most | 773 MB | not measured |
-| Memory of the container | 39 MB | not measured |
-| Evidence on disk | 43 MB | 100 MB |
+| Time | 336 s, 316 trials | 245 s, 27 races |
+| Memory of all processes, at most | 781 MB | 1158 MB |
+| Memory of the container | 47 MB | 49 MB |
+| Evidence on disk | 94 MB | 136 MB |
 
 Half of the evidence of the races comes from three of them: `conditional` with 8 writers, and what it threw away.
 

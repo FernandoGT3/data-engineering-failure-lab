@@ -208,6 +208,9 @@ says that it does not know, with exit code 6.
   operation costs, and what a missing one does.
 - **Of six guesses, one was wrong.** `operation-id` was expected to reject more operations than `bounded`, and rejected 9 against 10. That
   `bounded` is slower with 2 writers was counted as right, but the difference is smaller than the one between two races.
+- **The table is one run, and not a rate.** In three later runs, on a busy machine, on slower cores and in CI, writers were
+  rejected with 4 of them already: `bounded` in each run, `operation-id` in two, `conditional` never. With 8, `bounded`
+  did 102 to 157 of 240. The same five guesses held, the same one was wrong, and every report was true again.
 - The seconds with 8 writers cannot be compared directly, because `bounded` did less work in them.
 - `operation-id` is cheap because PyIceberg uses the same data files again. That is right for rows that do not depend on the
   work of others. It also means that [no fence can protect the table](F19-orphan-files-expiration.md#why-the-fence-holds-and-when-it-does-not).
