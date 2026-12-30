@@ -1,0 +1,43 @@
+name: Public demo
+description: >-
+  Runs every experiment of the three labs with real services, and builds reports/demo from them.
+  Fails if one is missing, did not end as documented, or came from other code. ci.yml and pages.yml
+  both use this file, so what is published is made in the way that was checked.
+
+# The checkout comes first, in the job. Nothing here can publish.
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        enable-cache: false # what is published is built from the lock file alone
+    - shell: bash
+      run: uv sync --extra streaming --extra lakehouse
+
+    - name: Streaming, on PostgreSQL, Debezium and Kafka
+      shell: bash
+      run: |
+        lab() { uv run --no-sync failure-lab streaming "$@"; }
+        trap 'lab down' EXIT
+        lab up
+        lab evaluate
+
+    # SQLite after PostgreSQL: it repeats what does not need two connections, as a cross-check.
+    - name: Lakehouse, with both catalogs
+      shell: bash
+      run: |
+        lab() { uv run --no-sync failure-lab lakehouse "$@"; }
+        trap 'lab down' EXIT
+        lab up
+        for catalog in postgres sqlite; do
+          lab evaluate --catalog "$catalog"
+          lab trial all --catalog "$catalog"
+        done
+        lab races
+
+    - name: Batch, and the site
+      shell: bash
+      run: |
+        uv run --no-sync failure-lab demo --streaming-dir artifacts/streaming --lakehouse-dir artifacts/lakehouse
+        uv run --no-sync failure-lab check-export reports/demo
+        uv run --no-sync failure-lab check-demo reports/demo --commit "$GITHUB_SHA"

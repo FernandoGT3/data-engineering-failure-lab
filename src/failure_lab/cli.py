@@ -15,6 +15,7 @@ from datetime import timedelta
 from importlib import import_module
 from pathlib import Path
 
+from failure_lab import publication
 from failure_lab.conflicts import describe_conflicts
 from failure_lab.demo import build_demo
 from failure_lab.evaluation import as_markdown, evaluate
@@ -208,6 +209,14 @@ def _add_history_commands(commands) -> None:
         "check-export", help="look for private data in a generated site before publishing it"
     )
     check.add_argument("directory", type=Path)
+    whole = commands.add_parser(
+        "check-demo", help="check that a generated site is the whole public demo"
+    )
+    whole.add_argument("directory", type=Path)
+    whole.add_argument("--commit", help="the only code that may have made it")
+    fetch_ = commands.add_parser("fetch-demo", help="copy a published site, and check every file")
+    fetch_.add_argument("address")
+    fetch_.add_argument("directory", type=Path, help="a directory that does not exist yet")
     for command in (resume, clock, inspect, trace_):
         command.add_argument("run_id", help="a run id, or any part of it that is unique")
     for command in (resume, clock, history, inspect, metrics, trace_, prune_, report):
@@ -505,11 +514,26 @@ def _demo(args: argparse.Namespace) -> int:
 
 
 def _check_export(args: argparse.Namespace) -> int:
-    problems = find_problems(args.directory)
+    return _say(args.directory, find_problems(args.directory), "nothing private found")
+
+
+def _check_demo(args: argparse.Namespace) -> int:
+    runs = " + ".join(f"{number} {name}" for name, number in publication.RUNS.items())
+    return _say(
+        args.directory, publication.incomplete(args.directory, args.commit), f"whole: {runs}"
+    )
+
+
+def _fetch_demo(args: argparse.Namespace) -> int:
+    return _say(
+        args.directory, publication.fetch(args.address, args.directory), "every file is as listed"
+    )
+
+
+def _say(directory: Path, problems: list[str], fine: str) -> int:
     for problem in problems:
         print(problem, file=sys.stderr)
-    found = f"{len(problems)} problems" if problems else "nothing private found"
-    print(f"{args.directory}: {found}")
+    print(f"{directory}: {f'{len(problems)} problems' if problems else fine}")
     return EXIT_EXECUTION_FAILED if problems else EXIT_OK
 
 
@@ -528,6 +552,8 @@ _HISTORY_COMMANDS = {
     "report": _report,
     "demo": _demo,
     "check-export": _check_export,
+    "check-demo": _check_demo,
+    "fetch-demo": _fetch_demo,
 }
 
 

@@ -30,6 +30,7 @@ from failure_lab.interruption import FAIL_MODES, FAIL_POINTS
 from failure_lab.journal import read_journal
 from failure_lab.paths import REPO_ROOT
 from failure_lab.provenance import provenance
+from failure_lab.publication import seal
 from failure_lab.regression import UPDATE_KEYS
 from failure_lab.retention import MARKER as PRUNED
 from failure_lab.scenarios import SCENARIOS
@@ -136,6 +137,7 @@ def build_report(
         _write(output / "data", name, overview, f"FAILURE_LAB_{name.upper()}")
         for identifier, detail in details.items():
             _write(output / "data" / "runs", identifier, detail, "FAILURE_LAB_RUN")
+    seal(output)
     return output / "index.html", len(rows)
 
 
