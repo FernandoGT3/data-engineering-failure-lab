@@ -1,0 +1,899 @@
+{
+  "races": [
+    {
+      "planned": 20,
+      "attempted": 20,
+      "done": 20,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 23,
+      "conflicts": 3,
+      "seconds": 1.572,
+      "recovery_seconds": {
+        "median": 0.844,
+        "longest": 0.844
+      },
+      "data_files_written": 20,
+      "data_files_abandoned": 0,
+      "files_abandoned": 1,
+      "written_for_each_kept": 1.0,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 2
+      },
+      "strategy": "operation-id",
+      "catalog": "postgres",
+      "writers": 2
+    },
+    {
+      "planned": 20,
+      "attempted": 20,
+      "done": 20,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 38,
+      "conflicts": 18,
+      "seconds": 1.368,
+      "recovery_seconds": {
+        "median": 0.075,
+        "longest": 0.151
+      },
+      "data_files_written": 38,
+      "data_files_abandoned": 18,
+      "files_abandoned": 36,
+      "written_for_each_kept": 1.9,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 2
+      },
+      "strategy": "conditional",
+      "catalog": "postgres",
+      "writers": 2
+    },
+    {
+      "planned": 20,
+      "attempted": 20,
+      "done": 20,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 30,
+      "conflicts": 10,
+      "seconds": 1.381,
+      "recovery_seconds": {
+        "median": 0.314,
+        "longest": 0.369
+      },
+      "data_files_written": 30,
+      "data_files_abandoned": 10,
+      "files_abandoned": 16,
+      "written_for_each_kept": 1.5,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 2
+      },
+      "strategy": "bounded",
+      "catalog": "postgres",
+      "writers": 2
+    },
+    {
+      "planned": 40,
+      "attempted": 31,
+      "done": 30,
+      "rejected": 1,
+      "unknown": 0,
+      "not_started": 9,
+      "commits_tried": 42,
+      "conflicts": 12,
+      "seconds": 2.538,
+      "recovery_seconds": {
+        "median": 1.297,
+        "longest": 1.745
+      },
+      "data_files_written": 31,
+      "data_files_abandoned": 1,
+      "files_abandoned": 8,
+      "written_for_each_kept": 1.03,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 3,
+        "5": 1
+      },
+      "strategy": "operation-id",
+      "catalog": "postgres",
+      "writers": 4
+    },
+    {
+      "planned": 40,
+      "attempted": 40,
+      "done": 40,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 134,
+      "conflicts": 94,
+      "seconds": 3.266,
+      "recovery_seconds": {
+        "median": 0.164,
+        "longest": 1.438
+      },
+      "data_files_written": 134,
+      "data_files_abandoned": 94,
+      "files_abandoned": 188,
+      "written_for_each_kept": 3.35,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 4
+      },
+      "strategy": "conditional",
+      "catalog": "postgres",
+      "writers": 4
+    },
+    {
+      "planned": 40,
+      "attempted": 40,
+      "done": 40,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 78,
+      "conflicts": 38,
+      "seconds": 3.965,
+      "recovery_seconds": {
+        "median": 1.111,
+        "longest": 1.748
+      },
+      "data_files_written": 78,
+      "data_files_abandoned": 38,
+      "files_abandoned": 56,
+      "written_for_each_kept": 1.95,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 4
+      },
+      "strategy": "bounded",
+      "catalog": "postgres",
+      "writers": 4
+    },
+    {
+      "planned": 80,
+      "attempted": 44,
+      "done": 39,
+      "rejected": 5,
+      "unknown": 0,
+      "not_started": 36,
+      "commits_tried": 82,
+      "conflicts": 43,
+      "seconds": 3.058,
+      "recovery_seconds": {
+        "median": 0.436,
+        "longest": 1.713
+      },
+      "data_files_written": 44,
+      "data_files_abandoned": 5,
+      "files_abandoned": 23,
+      "written_for_each_kept": 1.13,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 3,
+        "5": 5
+      },
+      "strategy": "operation-id",
+      "catalog": "postgres",
+      "writers": 8
+    },
+    {
+      "planned": 80,
+      "attempted": 80,
+      "done": 80,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 504,
+      "conflicts": 424,
+      "seconds": 8.28,
+      "recovery_seconds": {
+        "median": 0.355,
+        "longest": 4.969
+      },
+      "data_files_written": 504,
+      "data_files_abandoned": 424,
+      "files_abandoned": 821,
+      "written_for_each_kept": 6.3,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 8
+      },
+      "strategy": "conditional",
+      "catalog": "postgres",
+      "writers": 8
+    },
+    {
+      "planned": 80,
+      "attempted": 38,
+      "done": 33,
+      "rejected": 5,
+      "unknown": 0,
+      "not_started": 42,
+      "commits_tried": 107,
+      "conflicts": 74,
+      "seconds": 2.865,
+      "recovery_seconds": {
+        "median": 0.874,
+        "longest": 1.607
+      },
+      "data_files_written": 107,
+      "data_files_abandoned": 74,
+      "files_abandoned": 102,
+      "written_for_each_kept": 3.24,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "5": 5,
+        "0": 3
+      },
+      "strategy": "bounded",
+      "catalog": "postgres",
+      "writers": 8
+    },
+    {
+      "planned": 20,
+      "attempted": 20,
+      "done": 20,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 27,
+      "conflicts": 7,
+      "seconds": 1.48,
+      "recovery_seconds": {
+        "median": 0.405,
+        "longest": 0.431
+      },
+      "data_files_written": 20,
+      "data_files_abandoned": 0,
+      "files_abandoned": 4,
+      "written_for_each_kept": 1.0,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 2
+      },
+      "strategy": "operation-id",
+      "catalog": "postgres",
+      "writers": 2
+    },
+    {
+      "planned": 20,
+      "attempted": 20,
+      "done": 20,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 38,
+      "conflicts": 18,
+      "seconds": 1.34,
+      "recovery_seconds": {
+        "median": 0.071,
+        "longest": 0.142
+      },
+      "data_files_written": 38,
+      "data_files_abandoned": 18,
+      "files_abandoned": 36,
+      "written_for_each_kept": 1.9,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 2
+      },
+      "strategy": "conditional",
+      "catalog": "postgres",
+      "writers": 2
+    },
+    {
+      "planned": 20,
+      "attempted": 20,
+      "done": 20,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 29,
+      "conflicts": 9,
+      "seconds": 1.401,
+      "recovery_seconds": {
+        "median": 0.477,
+        "longest": 0.709
+      },
+      "data_files_written": 29,
+      "data_files_abandoned": 9,
+      "files_abandoned": 15,
+      "written_for_each_kept": 1.45,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 2
+      },
+      "strategy": "bounded",
+      "catalog": "postgres",
+      "writers": 2
+    },
+    {
+      "planned": 40,
+      "attempted": 40,
+      "done": 40,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 60,
+      "conflicts": 20,
+      "seconds": 3.46,
+      "recovery_seconds": {
+        "median": 0.41,
+        "longest": 1.808
+      },
+      "data_files_written": 40,
+      "data_files_abandoned": 0,
+      "files_abandoned": 9,
+      "written_for_each_kept": 1.0,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 4
+      },
+      "strategy": "operation-id",
+      "catalog": "postgres",
+      "writers": 4
+    },
+    {
+      "planned": 40,
+      "attempted": 40,
+      "done": 40,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 142,
+      "conflicts": 102,
+      "seconds": 3.178,
+      "recovery_seconds": {
+        "median": 0.18,
+        "longest": 0.826
+      },
+      "data_files_written": 142,
+      "data_files_abandoned": 102,
+      "files_abandoned": 204,
+      "written_for_each_kept": 3.55,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 4
+      },
+      "strategy": "conditional",
+      "catalog": "postgres",
+      "writers": 4
+    },
+    {
+      "planned": 40,
+      "attempted": 32,
+      "done": 31,
+      "rejected": 1,
+      "unknown": 0,
+      "not_started": 8,
+      "commits_tried": 64,
+      "conflicts": 33,
+      "seconds": 2.675,
+      "recovery_seconds": {
+        "median": 0.414,
+        "longest": 1.919
+      },
+      "data_files_written": 64,
+      "data_files_abandoned": 33,
+      "files_abandoned": 44,
+      "written_for_each_kept": 2.06,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 3,
+        "5": 1
+      },
+      "strategy": "bounded",
+      "catalog": "postgres",
+      "writers": 4
+    },
+    {
+      "planned": 80,
+      "attempted": 44,
+      "done": 40,
+      "rejected": 4,
+      "unknown": 0,
+      "not_started": 36,
+      "commits_tried": 87,
+      "conflicts": 47,
+      "seconds": 3.172,
+      "recovery_seconds": {
+        "median": 0.182,
+        "longest": 1.739
+      },
+      "data_files_written": 44,
+      "data_files_abandoned": 4,
+      "files_abandoned": 19,
+      "written_for_each_kept": 1.1,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 4,
+        "5": 4
+      },
+      "strategy": "operation-id",
+      "catalog": "postgres",
+      "writers": 8
+    },
+    {
+      "planned": 80,
+      "attempted": 80,
+      "done": 80,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 554,
+      "conflicts": 474,
+      "seconds": 8.328,
+      "recovery_seconds": {
+        "median": 0.409,
+        "longest": 4.145
+      },
+      "data_files_written": 554,
+      "data_files_abandoned": 474,
+      "files_abandoned": 898,
+      "written_for_each_kept": 6.92,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 8
+      },
+      "strategy": "conditional",
+      "catalog": "postgres",
+      "writers": 8
+    },
+    {
+      "planned": 80,
+      "attempted": 41,
+      "done": 36,
+      "rejected": 5,
+      "unknown": 0,
+      "not_started": 39,
+      "commits_tried": 124,
+      "conflicts": 88,
+      "seconds": 3.099,
+      "recovery_seconds": {
+        "median": 0.57,
+        "longest": 1.349
+      },
+      "data_files_written": 124,
+      "data_files_abandoned": 88,
+      "files_abandoned": 123,
+      "written_for_each_kept": 3.44,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "5": 5,
+        "0": 3
+      },
+      "strategy": "bounded",
+      "catalog": "postgres",
+      "writers": 8
+    },
+    {
+      "planned": 20,
+      "attempted": 20,
+      "done": 20,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 23,
+      "conflicts": 3,
+      "seconds": 1.586,
+      "recovery_seconds": {
+        "median": 0.869,
+        "longest": 0.869
+      },
+      "data_files_written": 20,
+      "data_files_abandoned": 0,
+      "files_abandoned": 1,
+      "written_for_each_kept": 1.0,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 2
+      },
+      "strategy": "operation-id",
+      "catalog": "postgres",
+      "writers": 2
+    },
+    {
+      "planned": 20,
+      "attempted": 20,
+      "done": 20,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 38,
+      "conflicts": 18,
+      "seconds": 1.369,
+      "recovery_seconds": {
+        "median": 0.071,
+        "longest": 0.19
+      },
+      "data_files_written": 38,
+      "data_files_abandoned": 18,
+      "files_abandoned": 36,
+      "written_for_each_kept": 1.9,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 2
+      },
+      "strategy": "conditional",
+      "catalog": "postgres",
+      "writers": 2
+    },
+    {
+      "planned": 20,
+      "attempted": 20,
+      "done": 20,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 30,
+      "conflicts": 10,
+      "seconds": 1.764,
+      "recovery_seconds": {
+        "median": 0.689,
+        "longest": 1.02
+      },
+      "data_files_written": 30,
+      "data_files_abandoned": 10,
+      "files_abandoned": 15,
+      "written_for_each_kept": 1.5,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 2
+      },
+      "strategy": "bounded",
+      "catalog": "postgres",
+      "writers": 2
+    },
+    {
+      "planned": 40,
+      "attempted": 31,
+      "done": 30,
+      "rejected": 1,
+      "unknown": 0,
+      "not_started": 9,
+      "commits_tried": 42,
+      "conflicts": 12,
+      "seconds": 2.522,
+      "recovery_seconds": {
+        "median": 1.298,
+        "longest": 1.734
+      },
+      "data_files_written": 31,
+      "data_files_abandoned": 1,
+      "files_abandoned": 7,
+      "written_for_each_kept": 1.03,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 3,
+        "5": 1
+      },
+      "strategy": "operation-id",
+      "catalog": "postgres",
+      "writers": 4
+    },
+    {
+      "planned": 40,
+      "attempted": 40,
+      "done": 40,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 145,
+      "conflicts": 105,
+      "seconds": 3.391,
+      "recovery_seconds": {
+        "median": 0.152,
+        "longest": 1.101
+      },
+      "data_files_written": 145,
+      "data_files_abandoned": 105,
+      "files_abandoned": 207,
+      "written_for_each_kept": 3.62,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 4
+      },
+      "strategy": "conditional",
+      "catalog": "postgres",
+      "writers": 4
+    },
+    {
+      "planned": 40,
+      "attempted": 31,
+      "done": 30,
+      "rejected": 1,
+      "unknown": 0,
+      "not_started": 9,
+      "commits_tried": 68,
+      "conflicts": 38,
+      "seconds": 2.301,
+      "recovery_seconds": {
+        "median": 0.336,
+        "longest": 0.843
+      },
+      "data_files_written": 68,
+      "data_files_abandoned": 38,
+      "files_abandoned": 52,
+      "written_for_each_kept": 2.27,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 3,
+        "5": 1
+      },
+      "strategy": "bounded",
+      "catalog": "postgres",
+      "writers": 4
+    },
+    {
+      "planned": 80,
+      "attempted": 57,
+      "done": 54,
+      "rejected": 3,
+      "unknown": 0,
+      "not_started": 23,
+      "commits_tried": 120,
+      "conflicts": 66,
+      "seconds": 4.898,
+      "recovery_seconds": {
+        "median": 0.191,
+        "longest": 1.817
+      },
+      "data_files_written": 57,
+      "data_files_abandoned": 3,
+      "files_abandoned": 30,
+      "written_for_each_kept": 1.06,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 5,
+        "5": 3
+      },
+      "strategy": "operation-id",
+      "catalog": "postgres",
+      "writers": 8
+    },
+    {
+      "planned": 80,
+      "attempted": 80,
+      "done": 80,
+      "rejected": 0,
+      "unknown": 0,
+      "not_started": 0,
+      "commits_tried": 583,
+      "conflicts": 503,
+      "seconds": 8.545,
+      "recovery_seconds": {
+        "median": 0.502,
+        "longest": 4.273
+      },
+      "data_files_written": 583,
+      "data_files_abandoned": 503,
+      "files_abandoned": 893,
+      "written_for_each_kept": 7.29,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "0": 8
+      },
+      "strategy": "conditional",
+      "catalog": "postgres",
+      "writers": 8
+    },
+    {
+      "planned": 80,
+      "attempted": 38,
+      "done": 33,
+      "rejected": 5,
+      "unknown": 0,
+      "not_started": 42,
+      "commits_tried": 115,
+      "conflicts": 82,
+      "seconds": 3.049,
+      "recovery_seconds": {
+        "median": 0.445,
+        "longest": 1.909
+      },
+      "data_files_written": 115,
+      "data_files_abandoned": 82,
+      "files_abandoned": 116,
+      "written_for_each_kept": 3.48,
+      "lost": [],
+      "twice": [],
+      "there_but_rejected": [],
+      "there_but_not_reported": [],
+      "against_the_clock": [],
+      "failed_writers": 0,
+      "exit_codes": {
+        "5": 5,
+        "0": 3
+      },
+      "strategy": "bounded",
+      "catalog": "postgres",
+      "writers": 8
+    }
+  ],
+  "guesses": {
+    "nothing-lost": {
+      "held": true,
+      "found": [
+        0
+      ]
+    },
+    "conditional-grows": {
+      "held": true,
+      "found": [
+        1.9,
+        6.92
+      ]
+    },
+    "bounded-writes-less": {
+      "held": true,
+      "found": [
+        474,
+        82
+      ]
+    },
+    "bounded-gives-up": {
+      "held": true,
+      "found": [
+        0,
+        15
+      ]
+    },
+    "bounded-is-slower": {
+      "held": true,
+      "found": [
+        1.368,
+        1.401,
+        8.328,
+        3.049
+      ]
+    },
+    "library-writes-least": {
+      "held": false,
+      "found": [
+        12,
+        1401,
+        244,
+        12,
+        15
+      ]
+    }
+  }
+}

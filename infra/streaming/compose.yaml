@@ -2,7 +2,7 @@
 #
 # - The project has a name of its own, so no command here can reach containers of other projects.
 # - Ports are open on this machine only. Kafka and Kafka Connect ask for no password.
-# - Images are pinned by digest, because the tags of Debezium are published again from time to time.
+# - Images are pinned by digest. That of Kafka Connect is built here, from connect.Dockerfile.
 # - Nothing is mounted from the host.
 name: failure-lab-streaming
 
@@ -61,36 +61,20 @@ services:
       start_period: 90s
 
   connect:
-    image: quay.io/debezium/connect:3.8.0.Final@sha256:269e1be6a99f5a76a9e9d8519334c16c3ef03d54128a2ba01f3b65f6d7a280b0
+    # Built from connect.Dockerfile, and named after the content of that file. It is in no registry, so
+    # nobody else can answer for that name.
+    image: ${STREAMING_CONNECT_IMAGE:?run it with failure-lab streaming up}
+    pull_policy: never
     depends_on:
       kafka: { condition: service_healthy }
       postgres: { condition: service_healthy }
     environment:
-      BOOTSTRAP_SERVERS: kafka:9092
-      GROUP_ID: failure-lab
-      CONFIG_STORAGE_TOPIC: connect-configs
-      OFFSET_STORAGE_TOPIC: connect-offsets
-      STATUS_STORAGE_TOPIC: connect-status
-      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: 1
-      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: 1
-      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: 1
-      CONNECT_OFFSET_STORAGE_PARTITIONS: 1
-      CONNECT_STATUS_STORAGE_PARTITIONS: 1
-      # The default is one minute. With an hour, the position in the source is saved only when a
-      # connector is stopped, so what a crash of Connect repeats does not depend on the clock (F08).
-      CONNECT_OFFSET_FLUSH_INTERVAL_MS: 3600000
-      # Without it, every start searches all classes for plugins. That took 26 to 84 seconds instead
-      # of 4 on a busy machine, and several experiments kill and start Kafka Connect.
-      CONNECT_PLUGIN_DISCOVERY: service_load
-      # Connectors refer to the password by name, so the REST API and the evidence never show it.
-      CONNECT_CONFIG_PROVIDERS: env
-      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
       LAB_DATABASE_PASSWORD: ${STREAMING_PASSWORD:?run it with failure-lab streaming up}
-      HEAP_OPTS: -Xms256m -Xmx512m
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
     ports: ["127.0.0.1:${STREAMING_CONNECT_PORT:-38083}:8083"]
     mem_limit: 1200m
     healthcheck:
-      test: [CMD, curl, -fsS, "http://localhost:8083/connectors"]
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8083/connectors"]
       interval: 30s
       start_interval: 2s
       start_period: 120s

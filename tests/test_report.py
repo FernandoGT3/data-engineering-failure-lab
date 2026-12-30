@@ -290,7 +290,7 @@ def test_the_databases_are_never_opened(varied_history, tmp_path, monkeypatch):
 def test_scripts_and_data_have_the_same_content(built):
     output, _, _ = built
     scripts = sorted((output / "data").rglob("*.js"))
-    assert len(scripts) == 12  # ten runs, their list, and the streaming lab
+    assert len(scripts) == 13  # ten runs, their list, and the two other labs
     for script in scripts:
         _, _, content = script.read_text().partition(" = ")
         assert json.loads(content.rstrip(";\n")) == _json(script.with_suffix(".json"))

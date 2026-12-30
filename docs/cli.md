@@ -22,7 +22,9 @@ uv run failure-lab resume <run_id>
 variant of every incident ([how to read the result](evaluation.md)). The commands `history`,
 `inspect`, `metrics`, `trace` and `prune` work on [past runs](observability.md), and `report` and `demo`
 build [the Explorer](explorer.md) from them. `check-export`
-looks for private data in a generated site. `resume` continues
+looks for private data in a generated site, `check-demo` asks whether it is complete enough to be [the public
+one](releasing.md#3-publish-the-demo), and `fetch-demo` downloads a published one and compares each file with its list of
+hashes. `resume` continues
 a run that was interrupted. `start` and `clock` create and drive a run that
 [waits for a supervisor](orchestration.md#deliveries-that-do-not-come).
 
@@ -62,8 +64,8 @@ Every run gets its own directory, `artifacts/runs/<run_id>/`, which is never reu
 - `config.json`, `progress.json`: what is needed to continue the run in another process
 - `run.lock`, `attempt-N.log`: coordination and output of the separate processes
 
-`run` and `resume` return 1 if another process is using the run, and `check-export` if it finds something
-private.
+`run` and `resume` return 1 if another process is using the run, `check-export` if it finds something
+private, `check-demo` if something is missing or changed, and `fetch-demo` if a file is not what its list says.
 
 `run_id` identifies an execution. `experiment_id` identifies its configuration and inputs, so
 repetitions of the same experiment share it.
@@ -75,5 +77,19 @@ repetitions of the same experiment share it.
 [`prune`](streaming.md#resources-and-retention) and [`detection`](streaming.md#reconciliation) do not.
 
 Streaming runs are not part of `history`. `report` includes them, from `artifacts/streaming` or `--streaming-dir`, and
-needs neither the extra nor Docker for that. `demo --streaming-dir artifacts/streaming` adds the documented matrix to the
-demo, and refuses if it is not complete.
+needs neither the extra nor Docker for that. `demo --streaming-dir artifacts/streaming` adds the documented matrix to
+the demo, and refuses if it is not complete.
+
+## Lakehouse
+
+`failure-lab lakehouse` needs the `lakehouse` extra, and is described in [the lakehouse lab](lakehouse.md#run-it). `up`,
+`status` and `down` need Docker. `compare`, `evaluate`, `storm`, `trial` and `races` need it too, unless they are told
+to use `--catalog sqlite`. `snapshots` and `verify` never do. `trial contention` needs PostgreSQL in any case.
+
+`verify <directory>` reads the tables of earlier runs [a second time](lakehouse.md#a-second-reader-of-the-metadata),
+without PyIceberg, and compares. It changes nothing. It counts those that agree, differ, and cannot be compared, and
+ends with 0 only if all of them agree.
+
+Lakehouse runs are not part of `history`. `report` shows those in `artifacts/lakehouse`, or in `--lakehouse-dir`, and
+needs neither the extra nor Docker for that. `demo --lakehouse-dir artifacts/lakehouse` adds the documented ones to the
+demo, and refuses if one of them is missing.

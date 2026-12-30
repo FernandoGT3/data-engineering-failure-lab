@@ -1,6 +1,6 @@
 """Looks for anything private in a generated site, before it is shown to anybody.
 
-It shares nothing with the code that builds the site, and does not trust it. The build removes paths
+It shares nothing with the code that fills the site, and does not trust it. The build removes paths
 from error messages; this finds out whether something was left.
 """
 
@@ -9,6 +9,8 @@ import os
 import re
 import socket
 from pathlib import Path
+
+from failure_lab.publication import LIST
 
 ALLOWED = {".html", ".css", ".js", ".json", ".svg"}
 MAX_BYTES = 50_000_000
@@ -40,7 +42,7 @@ def find_problems(directory: Path) -> list[str]:
             problems.append(f"{name}: a link, which GitHub Pages does not accept")
         elif path.is_file():
             size += path.stat().st_size
-            if path.suffix not in ALLOWED:
+            if path.suffix not in ALLOWED and name != Path(LIST):
                 problems.append(f"{name}: an unexpected type of file")
                 continue
             text = path.read_text()

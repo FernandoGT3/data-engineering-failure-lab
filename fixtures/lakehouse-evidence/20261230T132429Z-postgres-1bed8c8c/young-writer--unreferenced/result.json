@@ -1,0 +1,77 @@
+{
+ "metadata": "warehouse/lab/orders/metadata/00006-b29f6c40-78de-459d-95ef-67a5545d60eb.metadata.json",
+ "table": {
+  "state": "gone",
+  "reason": "the version that the catalog points to is gone"
+ },
+ "results": [
+  {
+   "family": "CLEANED",
+   "case": "young-writer",
+   "strategy": "unreferenced",
+   "catalog": "postgres",
+   "outcome": "wrong",
+   "deferred_because": [],
+   "deleted": {
+    "files": 4,
+    "bytes": 17330
+   },
+   "deleted_names": [
+    "data/00000-0-5bdc85ac-76b8-445b-8d07-133e2aabe676.parquet",
+    "metadata/00006-b29f6c40-78de-459d-95ef-67a5545d60eb.metadata.json",
+    "metadata/5bdc85ac-76b8-445b-8d07-133e2aabe676-m0.avro",
+    "metadata/snap-8634021139563931345-0-5bdc85ac-76b8-445b-8d07-133e2aabe676.avro"
+   ],
+   "deleted_before_the_kill": [],
+   "damage": {
+    "after_the_kill": {},
+    "after_cleaning": {},
+    "at_the_end": {
+     "table": "cannot be opened"
+    }
+   },
+   "reader": null,
+   "exit_codes": {
+    "hung": 1,
+    "again": 1
+   },
+   "hung_was_confirmed": true,
+   "left_behind": null,
+   "divergences": null,
+   "looks": [],
+   "attempts": [
+    {
+     "writer": "writer",
+     "attempt": 1,
+     "exit_code": 0
+    },
+    {
+     "writer": "hung",
+     "attempt": 1,
+     "exit_code": 1
+    },
+    {
+     "writer": "cleaner",
+     "attempt": 1,
+     "exit_code": 0
+    },
+    {
+     "writer": "again",
+     "attempt": 1,
+     "exit_code": 1
+    }
+   ],
+   "problems": [],
+   "hypothesis": {
+    "outcome": "wrong",
+    "held": true,
+    "as_documented": true
+   },
+   "seconds": 7.95,
+   "second_reading": {
+    "agree": null,
+    "because": "the version that the catalog points to is gone"
+   }
+  }
+ ]
+}

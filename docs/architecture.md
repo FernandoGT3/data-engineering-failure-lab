@@ -1,5 +1,21 @@
 # Architecture
 
+This page is about the batch lab, and about what all three share. The others have pages of their own:
+[streaming](streaming.md#architecture) and [lakehouse](lakehouse.md#architecture).
+
+| | Batch | Streaming | Lakehouse |
+|---|---|---|---|
+| What is under test | dbt models and a runner, on DuckDB | Consumers of Debezium and Kafka, with a DuckDB sink | Writers of an Iceberg table |
+| Where the fault is | In a file, in the process, in a model | Between offset, sink and source | Between files, metadata and catalog |
+| Services | None | PostgreSQL, Kafka, Kafka Connect, in Docker | PostgreSQL in Docker, or none with SQLite |
+| The reference | Plain Python, from the events before the fault | Plain Python, from what the store meant to do | Plain Python, from what each operation meant |
+| Evidence | `artifacts/runs` | `artifacts/streaming` | `artifacts/lakehouse` |
+| Installed with | – | `--extra streaming` | `--extra lakehouse` |
+
+They share the method, the comparison of states row by row, the seeds, the Explorer and the check before a publication.
+They share no strategy: `resilient` is a different design in batch and in streaming. The core works without the extras,
+and CI runs its tests without them.
+
 ## Domain
 
 A fictional online store publishes **order events**. Each event is a full snapshot of one order at
@@ -243,13 +259,17 @@ src/failure_lab/
   report.py        data for the Explorer, from the evidence of past runs
   demo.py          a set of runs that shows everything
   export_check.py  looks for private data before a report is published
+  publication.py   what the public demo has to have, and what is public now
   explorer/        HTML, CSS and JavaScript of the Explorer
+  streaming/       the streaming lab (optional)
+  lakehouse/       the lakehouse lab (optional)
   cli.py           command line interface
   orchestration.py Dagster definitions (optional)
 dagster_home/      configuration of the local Dagster instance
 dbt_project/
   models/          Silver and Gold: baseline/, arrival_order/, resilient/
   tests/generic/   dbt tests written for this domain
+infra/            services of the optional labs, for Docker
 fixtures/         hand-written events and expected results
 tests/
 docs/

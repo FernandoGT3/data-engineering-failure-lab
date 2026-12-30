@@ -78,8 +78,7 @@ jobs:
       - if: always()
         run: uv run --extra streaming failure-lab streaming down
 
-  # Every streaming experiment with the documented data, and then the site exactly as pages.yml would
-  # publish it. Fails if a result is not the documented one.
+  # Every streaming experiment with the documented data. Fails if a result is not the documented one.
   streaming-experiments:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -95,18 +94,9 @@ jobs:
         timeout-minutes: 20
       - if: always()
         run: uv run --extra streaming failure-lab streaming down
-      - run: uv run --extra streaming failure-lab demo --streaming-dir artifacts/streaming
-      - run: uv run --extra streaming failure-lab check-export reports/demo
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: public-demo
-          path: |
-            reports/demo
-            reports/streaming
-          retention-days: 7
 
-  # Runs all experiments, and fails if any does not behave as documented.
-  demo:
+  # Real Iceberg tables, with PostgreSQL and with SQLite as the catalog: every experiment with both.
+  lakehouse:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -114,11 +104,71 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uv sync
-      - run: uv run failure-lab demo
-      - run: uv run failure-lab check-export reports/demo
+      - run: uv sync --extra lakehouse
+      - run: uv run --extra lakehouse failure-lab lakehouse up
+        timeout-minutes: 5
+      - run: uv run --extra lakehouse pytest tests/test_lakehouse_live.py tests/test_lakehouse_tables.py tests/test_lakehouse_core.py tests/test_lakehouse_recovery.py tests/test_lakehouse_limits.py tests/test_lakehouse_continuity.py tests/test_lakehouse_independent.py tests/test_lakehouse_evolution.py tests/test_lakehouse_description.py
+        timeout-minutes: 20
+        env:
+          FAILURE_LAB_LAKEHOUSE: "1"
+      - if: always()
+        run: uv run --extra lakehouse failure-lab lakehouse down
+
+  # Rollback, evolution, expiry, cleaning, outages and races, with both catalogs. Deletes files only in
+  # warehouses that it has made itself.
+  lakehouse-trials:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --extra lakehouse
+      - run: uv run --extra lakehouse failure-lab lakehouse up
+        timeout-minutes: 5
+      - run: uv run --extra lakehouse pytest tests/test_lakehouse_trials_live.py
+        timeout-minutes: 35
+        env:
+          FAILURE_LAB_LAKEHOUSE: "1"
+      - if: always()
+        run: uv run --extra lakehouse failure-lab lakehouse down
+
+  # Every lakehouse experiment with the documented data, and the races. Fails if one of them is missing
+  # or did not end as documented.
+  lakehouse-experiments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --extra lakehouse
+      - run: uv run --extra lakehouse failure-lab lakehouse up
+        timeout-minutes: 5
+      - run: uv run --extra lakehouse failure-lab lakehouse evaluate
+        timeout-minutes: 15
+      - run: uv run --extra lakehouse failure-lab lakehouse trial all
+        timeout-minutes: 20
+      - run: uv run --extra lakehouse failure-lab lakehouse races
+        timeout-minutes: 10
+      - if: always()
+        run: uv run --extra lakehouse failure-lab lakehouse down
+
+  # The whole public demo, made by the very steps with which pages.yml makes it. Fails if one of its 570
+  # runs is missing or did not end as documented, or if there is anything private in it.
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/public-demo
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: failure-lab-explorer
+          name: public-demo
           path: reports/demo
+          if-no-files-found: error
           retention-days: 7

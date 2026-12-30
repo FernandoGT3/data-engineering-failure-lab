@@ -12,8 +12,10 @@ import argparse
 import json
 import sys
 from datetime import timedelta
+from importlib import import_module
 from pathlib import Path
 
+from failure_lab import publication
 from failure_lab.conflicts import describe_conflicts
 from failure_lab.demo import build_demo
 from failure_lab.evaluation import as_markdown, evaluate
@@ -40,8 +42,8 @@ SHOWN_DIVERGENCES = 5
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
-    if arguments[:1] == ["streaming"]:
-        return _streaming(arguments[1:])
+    if arguments[:1] in (["streaming"], ["lakehouse"]):
+        return _optional(arguments[0], arguments[1:])
     parser = _build_parser()
     args = parser.parse_args(arguments)
     if args.command == "list":
@@ -64,14 +66,14 @@ def main(argv: list[str] | None = None) -> int:
     return _report_run(records[0], args) if args.command == "run" else _report_compare(records)
 
 
-def _streaming(argv: list[str]) -> int:
-    """The optional lab has a command line of its own, and is not imported before it is needed."""
+def _optional(lab: str, argv: list[str]) -> int:
+    """An optional lab has a command line of its own, and is not imported before it is needed."""
     try:
-        from failure_lab.streaming.cli import main as streaming
+        commands = import_module(f"failure_lab.{lab}.cli")
     except ModuleNotFoundError as error:
-        print(f"{error.name} is not installed. Run: uv sync --extra streaming", file=sys.stderr)
+        print(f"{error.name} is not installed. Run: uv sync --extra {lab}", file=sys.stderr)
         return 2
-    return streaming(argv)
+    return commands.main(argv)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -82,6 +84,7 @@ def _build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list the available scenarios")
     commands.add_parser("streaming", help="the optional streaming and CDC lab, which needs Docker")
+    commands.add_parser("lakehouse", help="the optional lab about Apache Iceberg tables")
     run = commands.add_parser("run", help="run one scenario with one strategy")
     compare = commands.add_parser("compare", help="run one scenario with every relevant strategy")
     start = commands.add_parser(
@@ -186,17 +189,34 @@ def _add_history_commands(commands) -> None:
         default=DEFAULT_ARTIFACTS_DIR / "streaming",
         help="evidence of the streaming lab; what is not there is not shown",
     )
+    report.add_argument(
+        "--lakehouse-dir",
+        type=Path,
+        default=DEFAULT_ARTIFACTS_DIR / "lakehouse",
+        help="evidence of the lakehouse lab; what is not there is not shown",
+    )
     demo = commands.add_parser("demo", help="run every incident and build the Explorer from it")
     demo.add_argument("--output", type=Path, default=DEFAULT_REPORTS_DIR / "demo")
     demo.add_argument("--jobs", type=int, default=4, help="experiments at a time (default: 4)")
     demo.add_argument(
         "--streaming-dir", type=Path, help="also show the streaming matrix, from its evidence"
     )
+    demo.add_argument(
+        "--lakehouse-dir", type=Path, help="also show the lakehouse lab, from its evidence"
+    )
     demo.add_argument("--artifacts-dir", type=Path, default=DEFAULT_ARTIFACTS_DIR / "demo")
     check = commands.add_parser(
         "check-export", help="look for private data in a generated site before publishing it"
     )
     check.add_argument("directory", type=Path)
+    whole = commands.add_parser(
+        "check-demo", help="check that a generated site is the whole public demo"
+    )
+    whole.add_argument("directory", type=Path)
+    whole.add_argument("--commit", help="the only code that may have made it")
+    fetch_ = commands.add_parser("fetch-demo", help="copy a published site, and check every file")
+    fetch_.add_argument("address")
+    fetch_.add_argument("directory", type=Path, help="a directory that does not exist yet")
     for command in (resume, clock, inspect, trace_):
         command.add_argument("run_id", help="a run id, or any part of it that is unique")
     for command in (resume, clock, history, inspect, metrics, trace_, prune_, report):
@@ -473,7 +493,11 @@ def _prune(args: argparse.Namespace) -> int:
 def _report(args: argparse.Namespace) -> int:
     _announce(
         *build_report(
-            args.artifacts_dir, args.output, args.run_id, streaming_dir=args.streaming_dir
+            args.artifacts_dir,
+            args.output,
+            args.run_id,
+            streaming_dir=args.streaming_dir,
+            lakehouse_dir=args.lakehouse_dir,
         )
     )
     return EXIT_OK
@@ -481,7 +505,7 @@ def _report(args: argparse.Namespace) -> int:
 
 def _demo(args: argparse.Namespace) -> int:
     page, count, unexpected = build_demo(
-        args.artifacts_dir, args.output, args.jobs, args.streaming_dir
+        args.artifacts_dir, args.output, args.jobs, args.streaming_dir, args.lakehouse_dir
     )
     _announce(page, count)
     for run_id in unexpected:
@@ -490,11 +514,26 @@ def _demo(args: argparse.Namespace) -> int:
 
 
 def _check_export(args: argparse.Namespace) -> int:
-    problems = find_problems(args.directory)
+    return _say(args.directory, find_problems(args.directory), "nothing private found")
+
+
+def _check_demo(args: argparse.Namespace) -> int:
+    runs = " + ".join(f"{number} {name}" for name, number in publication.RUNS.items())
+    return _say(
+        args.directory, publication.incomplete(args.directory, args.commit), f"whole: {runs}"
+    )
+
+
+def _fetch_demo(args: argparse.Namespace) -> int:
+    return _say(
+        args.directory, publication.fetch(args.address, args.directory), "every file is as listed"
+    )
+
+
+def _say(directory: Path, problems: list[str], fine: str) -> int:
     for problem in problems:
         print(problem, file=sys.stderr)
-    found = f"{len(problems)} problems" if problems else "nothing private found"
-    print(f"{args.directory}: {found}")
+    print(f"{directory}: {f'{len(problems)} problems' if problems else fine}")
     return EXIT_EXECUTION_FAILED if problems else EXIT_OK
 
 
@@ -513,6 +552,8 @@ _HISTORY_COMMANDS = {
     "report": _report,
     "demo": _demo,
     "check-export": _check_export,
+    "check-demo": _check_demo,
+    "fetch-demo": _fetch_demo,
 }
 
 

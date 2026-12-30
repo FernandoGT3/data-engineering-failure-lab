@@ -1,0 +1,37 @@
+{"at": "2026-12-30T13:31:34.333227+00:00", "writer": "second", "attempt": 1, "step": "started", "operation": null, "pid": 3472630}
+{"at": "2026-12-30T13:31:34.480916+00:00", "writer": "second", "attempt": 1, "step": "begins", "operation": "op-0004"}
+{"at": "2026-12-30T13:31:34.489736+00:00", "writer": "second", "attempt": 1, "step": "planned", "operation": "op-0004", "planned_for": "1113280805651546380", "effects": ["ord-00019", "ord-00020", "ord-00021"]}
+{"at": "2026-12-30T13:31:34.492046+00:00", "writer": "second", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "planned"}
+{"at": "2026-12-30T13:31:34.530957+00:00", "writer": "second", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "data", "file": "00000-0-dbca598f-6c66-4224-be2f-ad7cc881e0e1.parquet"}
+{"at": "2026-12-30T13:31:34.539729+00:00", "writer": "second", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "data-written"}
+{"at": "2026-12-30T13:31:34.542909+00:00", "writer": "second", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "manifest", "file": "dbca598f-6c66-4224-be2f-ad7cc881e0e1-m0.avro"}
+{"at": "2026-12-30T13:31:34.547892+00:00", "writer": "second", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "manifests-written"}
+{"at": "2026-12-30T13:31:34.550059+00:00", "writer": "second", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "manifest-list", "file": "snap-4918084893137110027-0-dbca598f-6c66-4224-be2f-ad7cc881e0e1.avro"}
+{"at": "2026-12-30T13:31:34.554363+00:00", "writer": "second", "attempt": 1, "step": "commit", "operation": "op-0004", "planned_for": "1113280805651546380"}
+{"at": "2026-12-30T13:31:34.562479+00:00", "writer": "second", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "metadata", "file": "00002-399ca2dd-ac88-40fa-ac3e-265c1b587b0c.metadata.json"}
+{"at": "2026-12-30T13:31:34.568860+00:00", "writer": "second", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "metadata-written"}
+{"at": "2026-12-30T13:31:34.570792+00:00", "writer": "second", "attempt": 1, "step": "struck", "operation": "op-0004", "point": "metadata-written", "how": "freeze"}
+{"at": "2026-12-30T13:31:35.379278+00:00", "writer": "other", "attempt": 1, "step": "started", "operation": null, "pid": 3473694}
+{"at": "2026-12-30T13:31:35.499176+00:00", "writer": "other", "attempt": 1, "step": "begins", "operation": "op-0004"}
+{"at": "2026-12-30T13:31:35.507610+00:00", "writer": "other", "attempt": 1, "step": "planned", "operation": "op-0004", "planned_for": "1113280805651546380", "effects": ["ord-00019", "ord-00020", "ord-00021"]}
+{"at": "2026-12-30T13:31:35.509770+00:00", "writer": "other", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "planned"}
+{"at": "2026-12-30T13:31:35.541239+00:00", "writer": "other", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "data", "file": "00000-0-9a84b04d-ba7a-4a9e-924e-870cf6115af8.parquet"}
+{"at": "2026-12-30T13:31:35.549317+00:00", "writer": "other", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "data-written"}
+{"at": "2026-12-30T13:31:35.554227+00:00", "writer": "other", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "manifest", "file": "9a84b04d-ba7a-4a9e-924e-870cf6115af8-m0.avro"}
+{"at": "2026-12-30T13:31:35.558571+00:00", "writer": "other", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "manifests-written"}
+{"at": "2026-12-30T13:31:35.560638+00:00", "writer": "other", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "manifest-list", "file": "snap-7514184707630075964-0-9a84b04d-ba7a-4a9e-924e-870cf6115af8.avro"}
+{"at": "2026-12-30T13:31:35.564208+00:00", "writer": "other", "attempt": 1, "step": "commit", "operation": "op-0004", "planned_for": "1113280805651546380"}
+{"at": "2026-12-30T13:31:35.569909+00:00", "writer": "other", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "metadata", "file": "00002-feea9095-f124-4c5a-9f82-068d3ce18333.metadata.json"}
+{"at": "2026-12-30T13:31:35.573980+00:00", "writer": "other", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "metadata-written"}
+{"at": "2026-12-30T13:31:35.577058+00:00", "writer": "other", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "swapping"}
+{"at": "2026-12-30T13:31:35.580874+00:00", "writer": "other", "attempt": 1, "step": "confirmed", "operation": "op-0004", "snapshot": "7514184707630075964", "metadata": "00002-feea9095-f124-4c5a-9f82-068d3ce18333.metadata.json"}
+{"at": "2026-12-30T13:31:35.582784+00:00", "writer": "other", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "committed"}
+{"at": "2026-12-30T13:31:35.584817+00:00", "writer": "other", "attempt": 1, "step": "done", "operation": "op-0004", "how": "committed", "effects": ["ord-00019", "ord-00020", "ord-00021"]}
+{"at": "2026-12-30T13:31:35.586477+00:00", "writer": "other", "attempt": 1, "step": "finished", "operation": "op-0004"}
+{"at": "2026-12-30T13:31:35.945923+00:00", "writer": "second", "attempt": 1, "step": "resumed", "operation": "op-0004", "point": "metadata-written"}
+{"at": "2026-12-30T13:31:35.955125+00:00", "writer": "second", "attempt": 1, "step": "refused", "operation": "op-0004", "by": "catalog", "reason": "Table has been updated by another process: lab.orders"}
+{"at": "2026-12-30T13:31:35.957369+00:00", "writer": "second", "attempt": 1, "step": "deletes", "operation": "op-0004", "kind": "manifest", "file": "dbca598f-6c66-4224-be2f-ad7cc881e0e1-m0.avro"}
+{"at": "2026-12-30T13:31:35.959793+00:00", "writer": "second", "attempt": 1, "step": "deletes", "operation": "op-0004", "kind": "manifest-list", "file": "snap-4918084893137110027-0-dbca598f-6c66-4224-be2f-ad7cc881e0e1.avro"}
+{"at": "2026-12-30T13:31:35.961607+00:00", "writer": "second", "attempt": 1, "step": "conflict", "operation": "op-0004", "kind": "CommitFailedException", "reason": "Table has been updated by another process: lab.orders"}
+{"at": "2026-12-30T13:31:35.969059+00:00", "writer": "second", "attempt": 1, "step": "done", "operation": "op-0004", "how": "found in the snapshots", "snapshot": "7514184707630075964"}
+{"at": "2026-12-30T13:31:35.971198+00:00", "writer": "second", "attempt": 1, "step": "finished", "operation": "op-0004"}

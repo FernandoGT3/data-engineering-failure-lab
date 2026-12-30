@@ -4,6 +4,15 @@ name: Publish demo
 
 on:
   workflow_dispatch:
+    inputs:
+      undo:
+        description: "To go back: the ID of the run of this workflow that is to be undone. Builds nothing"
+        required: false
+        default: ""
+      first:
+        description: "Nothing is public yet, so there is nothing to keep"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -17,38 +26,78 @@ env:
 
 jobs:
   build:
-    # A release can be published again, which is also the way back from a bad publication.
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    # A release can be published again, too.
+    if: inputs.undo == '' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The services exist only in here, and only the files of the site are published.
+      - uses: ./.github/actions/public-demo
+      # What this publication replaces. So the way back needs no image, no package and no experiment.
+      - if: "!inputs.first"
+        run: uv run --no-sync failure-lab fetch-demo "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/" previous-demo
+      - if: "!inputs.first"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          enable-cache: false # what is published is built from the lock file alone
-      - run: uv sync --extra streaming
-      # The streaming matrix, on real PostgreSQL, Debezium and Kafka. They are gone before the site is
-      # built, and only the files of the site are published.
-      - run: uv run --extra streaming failure-lab streaming up
-        timeout-minutes: 10
-      - run: uv run --extra streaming failure-lab streaming evaluate
-        timeout-minutes: 20
-      - if: always()
-        run: uv run --extra streaming failure-lab streaming down
-      # Fails if any of the experiments does not end as documented, so that is never published.
-      - run: uv run --extra streaming failure-lab demo --streaming-dir artifacts/streaming
-      - run: uv run --extra streaming failure-lab check-export reports/demo
+          name: previous-demo
+          path: previous-demo
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-demo
+          path: reports/demo
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: reports/demo
           retention-days: 1
 
+  undo:
+    if: inputs.undo != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv sync
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: previous-demo
+          path: site
+          run-id: ${{ inputs.undo }}
+          github-token: ${{ github.token }}
+      - run: uv run --no-sync failure-lab check-export site
+      - run: sha256sum --check --quiet SHA256SUMS
+        working-directory: site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-demo
+          path: site
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+          retention-days: 1
+
   deploy:
-    needs: build
+    needs: [build, undo]
+    # One of the two is always skipped.
+    if: ${{ !cancelled() && !failure() && contains(needs.*.result, 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Nothing of the repository runs in this job, the only one that can publish.
@@ -58,6 +107,40 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      address: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # What anybody gets from the public address has to be what was checked, file by file.
+  verify:
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv sync
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: public-demo
+          path: approved
+      - env:
+          ADDRESS: ${{ needs.deploy.outputs.address }}
+        # GitHub Pages may hand out the files of before for up to ten minutes.
+        run: |
+          for attempt in {1..12}; do
+            if curl -fsS "${ADDRESS%/}/SHA256SUMS" | cmp - approved/SHA256SUMS &&
+              uv run --no-sync failure-lab fetch-demo "$ADDRESS" "public-$attempt" &&
+              cmp "public-$attempt/SHA256SUMS" approved/SHA256SUMS; then exit 0; fi
+            sleep 60
+          done
+          exit 1

@@ -2,6 +2,9 @@
 "use strict";
 
 const main = document.getElementById("main");
+// The views of each laboratory. Batch has those that no other one has.
+const DOMAINS = [["Batch", null], ["Streaming", STREAM_VIEWS], ["Lakehouse", LAKE_VIEWS]];
+const domainOf = (view) => DOMAINS.find(([, views]) => views?.has(view)) ?? DOMAINS[0];
 
 function render(moveFocus) {
   const { view, params } = route();
@@ -12,9 +15,10 @@ function render(moveFocus) {
     item.setAttribute("aria-current", "page");
   }
   const [title, draw] = VIEWS[chosen];
-  document.title = `${STREAM_VIEWS.has(chosen) ? "Streaming: " : ""}${title} · Failure Lab Explorer`;
+  const [domain, views] = domainOf(chosen);
+  document.title = `${views ? `${domain}: ` : ""}${title} · Failure Lab Explorer`;
   const content = REPORT
-    ? RUNS.length || chosen === "incidents" || STREAM_VIEWS.has(chosen)
+    ? RUNS.length || chosen === "incidents" || views
       ? draw(params)
       : [h("h1", null, title), note("none", "There are no runs in this report. Run an experiment, then make the report again:"), h("pre", null, "uv run failure-lab compare partial-write\nuv run failure-lab report")]
     : [h("h1", null, "No data"), note("bad", "data/report.js is missing. Make the report again with: uv run failure-lab report")];
@@ -28,8 +32,8 @@ function render(moveFocus) {
 
 const entries = Object.entries(VIEWS).map(([view, [title]]) => [view, h("a", { href: address(view), "data-view": view }, title)]);
 document.getElementById("nav").append(
-  ...[["Batch", false], ["Streaming", true]].map(([domain, streams]) =>
-    h("div", { role: "group", "aria-label": domain }, h("span", { class: "domain", "aria-hidden": "true" }, domain), entries.filter(([view]) => STREAM_VIEWS.has(view) === streams).map(([, item]) => item))),
+  ...DOMAINS.map(([domain]) =>
+    h("div", { role: "group", "aria-label": domain }, h("span", { class: "domain", "aria-hidden": "true" }, domain), entries.filter(([view]) => domainOf(view)[0] === domain).map(([, item]) => item))),
 );
 
 const theme = document.getElementById("theme");

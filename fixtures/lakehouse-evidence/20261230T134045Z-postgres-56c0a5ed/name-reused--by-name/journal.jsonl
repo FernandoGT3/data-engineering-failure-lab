@@ -1,0 +1,86 @@
+{"at": "2026-12-30T13:41:04.992192+00:00", "writer": "writer", "attempt": 1, "step": "started", "operation": null, "pid": 3814622}
+{"at": "2026-12-30T13:41:05.191083+00:00", "writer": "writer", "attempt": 1, "step": "begins", "operation": "op-0001"}
+{"at": "2026-12-30T13:41:05.198805+00:00", "writer": "writer", "attempt": 1, "step": "planned", "operation": "op-0001", "planned_for": null, "effects": ["ord-00001", "ord-00002", "ord-00003", "ord-00004", "ord-00005", "ord-00006", "ord-00007", "ord-00008", "ord-00009", "ord-00010", "ord-00011", "ord-00012"]}
+{"at": "2026-12-30T13:41:05.200663+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0001", "point": "planned"}
+{"at": "2026-12-30T13:41:05.240594+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0001", "kind": "data", "file": "00000-0-5fdbed5c-eecd-453b-a9c7-6c411e0b7154.parquet"}
+{"at": "2026-12-30T13:41:05.249476+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0001", "point": "data-written"}
+{"at": "2026-12-30T13:41:05.251387+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0001", "kind": "manifest", "file": "5fdbed5c-eecd-453b-a9c7-6c411e0b7154-m0.avro"}
+{"at": "2026-12-30T13:41:05.255975+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0001", "point": "manifests-written"}
+{"at": "2026-12-30T13:41:05.258096+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0001", "kind": "manifest-list", "file": "snap-3558422871116258491-0-5fdbed5c-eecd-453b-a9c7-6c411e0b7154.avro"}
+{"at": "2026-12-30T13:41:05.262041+00:00", "writer": "writer", "attempt": 1, "step": "commit", "operation": "op-0001", "planned_for": null}
+{"at": "2026-12-30T13:41:05.270204+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0001", "kind": "metadata", "file": "00001-02be2990-9e81-43cd-8caf-436cff2bddff.metadata.json"}
+{"at": "2026-12-30T13:41:05.276105+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0001", "point": "metadata-written"}
+{"at": "2026-12-30T13:41:05.280094+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0001", "point": "swapping"}
+{"at": "2026-12-30T13:41:05.284073+00:00", "writer": "writer", "attempt": 1, "step": "confirmed", "operation": "op-0001", "snapshot": "3558422871116258491", "metadata": "00001-02be2990-9e81-43cd-8caf-436cff2bddff.metadata.json"}
+{"at": "2026-12-30T13:41:05.286027+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0001", "point": "committed"}
+{"at": "2026-12-30T13:41:05.288190+00:00", "writer": "writer", "attempt": 1, "step": "done", "operation": "op-0001", "how": "committed", "effects": ["ord-00001", "ord-00002", "ord-00003", "ord-00004", "ord-00005", "ord-00006", "ord-00007", "ord-00008", "ord-00009", "ord-00010", "ord-00011", "ord-00012"]}
+{"at": "2026-12-30T13:41:05.290253+00:00", "writer": "writer", "attempt": 1, "step": "begins", "operation": "op-0002"}
+{"at": "2026-12-30T13:41:05.297785+00:00", "writer": "writer", "attempt": 1, "step": "planned", "operation": "op-0002", "planned_for": "3558422871116258491", "effects": ["ord-00013", "ord-00014", "ord-00015", "ord-00016", "ord-00017", "ord-00018"]}
+{"at": "2026-12-30T13:41:05.299718+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0002", "point": "planned"}
+{"at": "2026-12-30T13:41:05.308760+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0002", "kind": "data", "file": "00000-0-4530bd8f-377c-4533-8a68-92b4f1c59f56.parquet"}
+{"at": "2026-12-30T13:41:05.315563+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0002", "point": "data-written"}
+{"at": "2026-12-30T13:41:05.319766+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0002", "kind": "manifest", "file": "4530bd8f-377c-4533-8a68-92b4f1c59f56-m0.avro"}
+{"at": "2026-12-30T13:41:05.323651+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0002", "point": "manifests-written"}
+{"at": "2026-12-30T13:41:05.326017+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0002", "kind": "manifest-list", "file": "snap-7238748096490624784-0-4530bd8f-377c-4533-8a68-92b4f1c59f56.avro"}
+{"at": "2026-12-30T13:41:05.330455+00:00", "writer": "writer", "attempt": 1, "step": "commit", "operation": "op-0002", "planned_for": "3558422871116258491"}
+{"at": "2026-12-30T13:41:05.339788+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0002", "kind": "metadata", "file": "00002-cf2a0247-50d6-4621-8e27-10da219fd49b.metadata.json"}
+{"at": "2026-12-30T13:41:05.343991+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0002", "point": "metadata-written"}
+{"at": "2026-12-30T13:41:05.348197+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0002", "point": "swapping"}
+{"at": "2026-12-30T13:41:05.352510+00:00", "writer": "writer", "attempt": 1, "step": "confirmed", "operation": "op-0002", "snapshot": "7238748096490624784", "metadata": "00002-cf2a0247-50d6-4621-8e27-10da219fd49b.metadata.json"}
+{"at": "2026-12-30T13:41:05.354161+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0002", "point": "committed"}
+{"at": "2026-12-30T13:41:05.356145+00:00", "writer": "writer", "attempt": 1, "step": "done", "operation": "op-0002", "how": "committed", "effects": ["ord-00013", "ord-00014", "ord-00015", "ord-00016", "ord-00017", "ord-00018"]}
+{"at": "2026-12-30T13:41:05.358580+00:00", "writer": "writer", "attempt": 1, "step": "begins", "operation": "op-0003"}
+{"at": "2026-12-30T13:41:05.378401+00:00", "writer": "writer", "attempt": 1, "step": "planned", "operation": "op-0003", "planned_for": "7238748096490624784", "effects": ["ord-00001", "ord-00002", "ord-00003", "ord-00004", "ord-00005", "ord-00006"]}
+{"at": "2026-12-30T13:41:05.380034+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0003", "point": "planned"}
+{"at": "2026-12-30T13:41:05.405173+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0003", "kind": "data", "file": "00000-0-8f4acffd-7f4c-4fca-95bb-6f9ad6afa6e5.parquet"}
+{"at": "2026-12-30T13:41:05.420324+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0003", "point": "data-written"}
+{"at": "2026-12-30T13:41:05.423597+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0003", "kind": "manifest", "file": "8f4acffd-7f4c-4fca-95bb-6f9ad6afa6e5-m0.avro"}
+{"at": "2026-12-30T13:41:05.434147+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0003", "kind": "manifest", "file": "8f4acffd-7f4c-4fca-95bb-6f9ad6afa6e5-m1.avro"}
+{"at": "2026-12-30T13:41:05.439534+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0003", "point": "manifests-written"}
+{"at": "2026-12-30T13:41:05.441911+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0003", "kind": "manifest-list", "file": "snap-2719625334241556965-0-8f4acffd-7f4c-4fca-95bb-6f9ad6afa6e5.avro"}
+{"at": "2026-12-30T13:41:05.451085+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0003", "kind": "data", "file": "00000-0-a1ebae5f-9948-4e2c-82e3-4e37308d1440.parquet"}
+{"at": "2026-12-30T13:41:05.457956+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0003", "kind": "manifest", "file": "a1ebae5f-9948-4e2c-82e3-4e37308d1440-m0.avro"}
+{"at": "2026-12-30T13:41:05.462455+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0003", "kind": "manifest-list", "file": "snap-2621742332148764737-0-a1ebae5f-9948-4e2c-82e3-4e37308d1440.avro"}
+{"at": "2026-12-30T13:41:05.467244+00:00", "writer": "writer", "attempt": 1, "step": "commit", "operation": "op-0003", "planned_for": "7238748096490624784"}
+{"at": "2026-12-30T13:41:05.475486+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0003", "kind": "metadata", "file": "00003-acf39a0a-470d-470f-9150-f3b700a2201f.metadata.json"}
+{"at": "2026-12-30T13:41:05.479781+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0003", "point": "metadata-written"}
+{"at": "2026-12-30T13:41:05.483401+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0003", "point": "swapping"}
+{"at": "2026-12-30T13:41:05.487535+00:00", "writer": "writer", "attempt": 1, "step": "confirmed", "operation": "op-0003", "snapshot": "2621742332148764737", "metadata": "00003-acf39a0a-470d-470f-9150-f3b700a2201f.metadata.json"}
+{"at": "2026-12-30T13:41:05.489200+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0003", "point": "committed"}
+{"at": "2026-12-30T13:41:05.491303+00:00", "writer": "writer", "attempt": 1, "step": "done", "operation": "op-0003", "how": "committed", "effects": ["ord-00001", "ord-00002", "ord-00003", "ord-00004", "ord-00005", "ord-00006"]}
+{"at": "2026-12-30T13:41:05.493018+00:00", "writer": "writer", "attempt": 1, "step": "begins", "operation": "op-0004"}
+{"at": "2026-12-30T13:41:05.498993+00:00", "writer": "writer", "attempt": 1, "step": "planned", "operation": "op-0004", "planned_for": "2621742332148764737", "effects": ["ord-00019", "ord-00020", "ord-00021", "ord-00022", "ord-00023", "ord-00024"]}
+{"at": "2026-12-30T13:41:05.501156+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "planned"}
+{"at": "2026-12-30T13:41:05.509874+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "data", "file": "00000-0-9d89cb05-36b7-4d56-a53e-1c2ab62726b8.parquet"}
+{"at": "2026-12-30T13:41:05.516352+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "data-written"}
+{"at": "2026-12-30T13:41:05.519314+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "manifest", "file": "9d89cb05-36b7-4d56-a53e-1c2ab62726b8-m0.avro"}
+{"at": "2026-12-30T13:41:05.523852+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "manifests-written"}
+{"at": "2026-12-30T13:41:05.525843+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "manifest-list", "file": "snap-7550545724006298776-0-9d89cb05-36b7-4d56-a53e-1c2ab62726b8.avro"}
+{"at": "2026-12-30T13:41:05.530610+00:00", "writer": "writer", "attempt": 1, "step": "commit", "operation": "op-0004", "planned_for": "2621742332148764737"}
+{"at": "2026-12-30T13:41:05.540044+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0004", "kind": "metadata", "file": "00004-007b0a6a-9426-40a5-b5ca-3143cc1870e0.metadata.json"}
+{"at": "2026-12-30T13:41:05.544000+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "metadata-written"}
+{"at": "2026-12-30T13:41:05.547850+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "swapping"}
+{"at": "2026-12-30T13:41:05.552434+00:00", "writer": "writer", "attempt": 1, "step": "confirmed", "operation": "op-0004", "snapshot": "7550545724006298776", "metadata": "00004-007b0a6a-9426-40a5-b5ca-3143cc1870e0.metadata.json"}
+{"at": "2026-12-30T13:41:05.554610+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0004", "point": "committed"}
+{"at": "2026-12-30T13:41:05.556503+00:00", "writer": "writer", "attempt": 1, "step": "done", "operation": "op-0004", "how": "committed", "effects": ["ord-00019", "ord-00020", "ord-00021", "ord-00022", "ord-00023", "ord-00024"]}
+{"at": "2026-12-30T13:41:05.558350+00:00", "writer": "writer", "attempt": 1, "step": "begins", "operation": "op-0005"}
+{"at": "2026-12-30T13:41:05.582385+00:00", "writer": "writer", "attempt": 1, "step": "planned", "operation": "op-0005", "planned_for": "7550545724006298776", "effects": ["ord-00017", "ord-00018"]}
+{"at": "2026-12-30T13:41:05.584720+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0005", "point": "planned"}
+{"at": "2026-12-30T13:41:05.618054+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0005", "kind": "data", "file": "00000-0-0eb5cbbc-53a8-4e6c-a915-e96b88229918.parquet"}
+{"at": "2026-12-30T13:41:05.639262+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0005", "point": "data-written"}
+{"at": "2026-12-30T13:41:05.648955+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0005", "kind": "manifest", "file": "0eb5cbbc-53a8-4e6c-a915-e96b88229918-m0.avro"}
+{"at": "2026-12-30T13:41:05.651542+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0005", "kind": "manifest", "file": "0eb5cbbc-53a8-4e6c-a915-e96b88229918-m1.avro"}
+{"at": "2026-12-30T13:41:05.656700+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0005", "point": "manifests-written"}
+{"at": "2026-12-30T13:41:05.658605+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0005", "kind": "manifest-list", "file": "snap-3840441311475088464-0-0eb5cbbc-53a8-4e6c-a915-e96b88229918.avro"}
+{"at": "2026-12-30T13:41:05.664309+00:00", "writer": "writer", "attempt": 1, "step": "commit", "operation": "op-0005", "planned_for": "7550545724006298776"}
+{"at": "2026-12-30T13:41:05.672201+00:00", "writer": "writer", "attempt": 1, "step": "creates", "operation": "op-0005", "kind": "metadata", "file": "00005-04e8f95e-f095-4149-9369-ed7ddb44b92d.metadata.json"}
+{"at": "2026-12-30T13:41:05.676178+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0005", "point": "metadata-written"}
+{"at": "2026-12-30T13:41:05.679385+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0005", "point": "swapping"}
+{"at": "2026-12-30T13:41:05.683063+00:00", "writer": "writer", "attempt": 1, "step": "confirmed", "operation": "op-0005", "snapshot": "3840441311475088464", "metadata": "00005-04e8f95e-f095-4149-9369-ed7ddb44b92d.metadata.json"}
+{"at": "2026-12-30T13:41:05.685130+00:00", "writer": "writer", "attempt": 1, "step": "reached", "operation": "op-0005", "point": "committed"}
+{"at": "2026-12-30T13:41:05.687061+00:00", "writer": "writer", "attempt": 1, "step": "done", "operation": "op-0005", "how": "committed", "effects": ["ord-00017", "ord-00018"]}
+{"at": "2026-12-30T13:41:05.688985+00:00", "writer": "writer", "attempt": 1, "step": "finished", "operation": "op-0005"}
+{"at": "2026-12-30T13:41:06.998952+00:00", "writer": "late", "attempt": 1, "step": "started", "operation": null, "pid": 3815917}
+{"at": "2026-12-30T13:41:07.191577+00:00", "writer": "late", "attempt": 1, "step": "begins", "operation": "op-0006"}
+{"at": "2026-12-30T13:41:07.201001+00:00", "writer": "late", "attempt": 1, "step": "planned", "operation": "op-0006", "planned_for": "1157656874744198958", "effects": ["ord-00025", "ord-00026", "ord-00027", "ord-00028", "ord-00029", "ord-00030"]}
+{"at": "2026-12-30T13:41:07.203338+00:00", "writer": "late", "attempt": 1, "step": "reached", "operation": "op-0006", "point": "planned"}
