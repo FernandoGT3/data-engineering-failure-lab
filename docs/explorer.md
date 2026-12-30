@@ -65,7 +65,7 @@ The [lakehouse lab](lakehouse.md) has two views as well:
 | Outcomes | What was asked, what came of it, which hypotheses were refuted, and what did nobody compare? |
 | One run | How did the table get into its state, who did what, and does a second reader agree? |
 
-![The history of a table that went back](images/explorer-lakehouse-run.png)
+![The history of a table that went back, with a decision](images/explorer-lineage.png)
 
 `One run` draws the history of the table. Each column is a commit, and a line leads from a snapshot to the one that was
 built on it:
