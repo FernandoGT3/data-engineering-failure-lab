@@ -84,3 +84,33 @@ FORGOTTEN = table(
 #   * After a plain rollback to the snapshot from before the fence, the fence is gone.
 #   * ``ledger`` and ``decided`` make each version of the metadata larger with each operation, and
 #     ``carried`` does not.
+
+# What did the maintenance do, in its own words, and is that true? Stated in phase 7C, after a
+# review had found that a dry run expired snapshots and built fences, and before any of this was
+# changed. A trial had confirmed that finding: with an expiry requested, the dry run of every
+# strategy moved the pointer of the catalog.
+#
+#   * planned: only asked. Nothing has changed, and nothing says that it would be safe later,
+#   * nothing: there was nothing to do. No metadata has changed, and no file is gone,
+#   * untouched: it cannot be shown that it is safe, and nothing has changed,
+#   * expired: metadata has changed, by an expiry or a fence, and deleting was put off,
+#   * finished: everything that was wanted has been done,
+#   * unknown: nobody can say whether the catalog has accepted a change. Nothing was deleted.
+MAINTAINED = table(
+    ("unreferenced", "leases", "fenced"),
+    dry_run=("Only asked, with an expiry", "planned planned planned"),
+    alone=("Expires and deletes, and nobody is there", "finished finished finished"),
+    twice=("The same for the second time", "nothing nothing nothing"),
+    reader_there=("A reader is registered", "finished expired expired"),
+    commits_are_repeated=(
+        "PyIceberg may repeat refused commits of this table",
+        "finished finished untouched",
+    ),
+    reply_lost=("The catalog has expired, and the answer is lost", "unknown unknown unknown"),
+)
+# About these:
+#   * What a dry run predicts is what a run does right after it, if nobody comes in between.
+#   * If somebody comes in between, the run decides again. Given the plan, it deletes nothing that
+#     is not in it, and nothing that is needed by now.
+#   * Two files with one name in different directories are two files. Where only a name is known, as
+#     in the logs of the writers, the maintenance refuses to choose.
