@@ -8,16 +8,17 @@ a ground truth that was computed independently. The question is not "did the job
 **"is the data right?"**.
 
 Many data incidents do not look like failures. A producer resends a file, a field changes its unit, a consumer confirms
-what it has not written yet. Nothing raises an error, and the numbers are wrong from then on. The lab makes such incidents
-repeatable, so that prevention, detection and recovery can be tested instead of assumed.
+what it has not written yet. Nothing raises an error, and the numbers are wrong from then on. The lab makes such
+incidents repeatable, so that prevention, detection and recovery can be tested instead of assumed.
 
-**[Open the demo](https://fernandogt3.github.io/data-engineering-failure-lab/)**: 156 recorded runs of the lab, in the browser, with nothing to install.
+**[Open the demo](https://fernandogt3.github.io/data-engineering-failure-lab/)**: 156 recorded runs of the lab, in the
+browser, with nothing to install.
 
 | Laboratory | Built with | Incidents | Main matrix |
 |---|---|---|---:|
 | **Batch** | DuckDB and dbt, on Parquet files | F01 to F06 | 60 experiments |
 | **Streaming**, optional and experimental | PostgreSQL, Debezium, Kafka and DuckDB | F07 to F11 | 92 experiments |
-| **[Lakehouse](docs/lakehouse.md)**, optional and in development, not part of the demo | Apache Iceberg with PyIceberg, PostgreSQL and DuckDB | F15 to F17, F19 | 98 experiments, and [148 trials](docs/lakehouse.md#going-back-cleaning-up-giving-up) |
+| **[Lakehouse](docs/lakehouse.md)**, optional and in development, not part of the demo | Apache Iceberg with PyIceberg, PostgreSQL and DuckDB | F15 to F19 | 98 experiments, and [trials](docs/lakehouse.md#going-back-cleaning-up-giving-up) of six more questions |
 
 It is an experiment, not a product or a reliability platform: it has never processed production data, and does not claim
 to make a pipeline reliable.
@@ -58,9 +59,9 @@ A confirmed hypothesis is not correct data: many of them predict that a strategy
   [made it wrong](docs/incidents/F04-partial-write.md#learnings).
 - **Each kind of test sees something else.** Unit tests, constraints and reconciliations
   [noticed different incidents](docs/incidents/F06-wrong-update-key.md#results), and some were noticed by none.
-- **The strategy under test fails, too.** It ends up wrong in 2 of 28 cases: a batch that never arrives, and a
-  field whose [meaning changes without a word](docs/incidents/F05-schema-drift.md#learnings). In the second one an
-  alert came, but [only after consumers had read wrong data](docs/incidents/F05-schema-drift.md#the-alert-that-was-missing).
+- **The strategy under test fails, too.** It ends up wrong in 2 of 28 cases: a batch that never arrives, and a field
+  whose [meaning changes without a word](docs/incidents/F05-schema-drift.md#learnings). In the second one an alert came,
+  but [only after consumers had read wrong data](docs/incidents/F05-schema-drift.md#the-alert-that-was-missing).
 - **Hypotheses can fail.** In an additional case with other data (seed 255), the damage of F06 repairs itself
   before anybody looks. The lab reports that hypothesis as refuted.
 
@@ -80,18 +81,20 @@ them the lag was 0 at the end.**
 - **Zero lag means that everything was read.** It says nothing about what was written.
   [A crash at the wrong moment](docs/incidents/F07-offset-commit.md#results) lost 10 changes, or applied them twice, and
   the lag was 0 both times.
-- **Confirming an offset and storing an effect are two commits.** What joins them is keeping the position in the sink. That
-  still does not help when [Debezium sends a change again](docs/incidents/F08-cdc-replay.md#results) at a new offset.
-- **Complete is not the same as ordered.** Publishing only whole transactions still showed
-  [states that the source never had](docs/incidents/F09-source-transactions.md#results), in 14 of 30 looks. Only the order
-  of the commits prevented that, and it made readers wait.
+- **Confirming an offset and storing an effect are two commits.** What joins them is keeping the position in the sink.
+  That still does not help when [Debezium sends a change again](docs/incidents/F08-cdc-replay.md#results) at a new
+  offset.
+- **Complete is not the same as ordered.** Publishing only whole transactions still showed [states that the source never
+  had](docs/incidents/F09-source-transactions.md#results), in 14 of 30 looks. Only the order of the commits prevented
+  that, and it made readers wait.
 - **Deletes need a memory.** A repeated tombstone [deleted 37 living rows](docs/incidents/F10-deletes.md#results), and a
   sink that forgets deleted rows counts their past again.
 - **A snapshot does not say what is gone.** After a second one, four of six strategies reported
   [about 7,500 too much revenue](docs/incidents/F11-snapshot.md#results). A comparison with the source found it, and no
   consumer did.
-- **The strategies under test have limits, too.** `resilient` is wrong after a second snapshot. `complete` was expected to
-  handle snapshots, and could not: these are the three refuted hypotheses. `ordered` stops for good if a record is missing.
+- **The strategies under test have limits, too.** `resilient` is wrong after a second snapshot. `complete` was expected
+  to handle snapshots, and could not: these are the three refuted hypotheses. `ordered` stops for good if a record is
+  missing.
 
 ## Incident catalogue
 
@@ -122,6 +125,7 @@ Lakehouse, [in development](docs/lakehouse.md):
 | [F15](docs/incidents/F15-interrupted-commit.md) Interrupted commit | `interrupted-commit` | All files are written, and the operation never took place |
 | [F16](docs/incidents/F16-concurrent-writers.md) Concurrent writers | `concurrent-writers` | No commit is lost, and a decision is wrong all the same |
 | [F17](docs/incidents/F17-rollback-time-travel.md) Rollback and time travel | `trial F17` | The table goes back, and the wrong operation is published again |
+| [F18](docs/incidents/F18-schema-partition-evolution.md) Schema and partition evolution | `trial F18` | Every commit is accepted, and values land under a name that means something else |
 | [F19](docs/incidents/F19-orphan-files-expiration.md) Orphan files and expiration | `trial F19` | A cleaning deletes files that nobody refers to, and a later commit breaks the table |
 
 ## Architecture
@@ -188,10 +192,11 @@ Streaming, where each strategy adds one idea to the one before it:
 
 ## Technologies
 
-Python 3.12, [DuckDB](https://duckdb.org) and [dbt Core](https://www.getdbt.com) with dbt-duckdb, on Parquet
-files. [Dagster](https://dagster.io) is optional, and so are [PostgreSQL](https://www.postgresql.org),
-[Debezium](https://debezium.io) and [Apache Kafka](https://kafka.apache.org), in Docker. The Explorer is plain HTML, CSS and JavaScript. Tests run with
-pytest and headless Chrome. [uv](https://docs.astral.sh/uv/) installs exact versions from a lock file.
+Python 3.12, [DuckDB](https://duckdb.org) and [dbt Core](https://www.getdbt.com) with dbt-duckdb, on Parquet files.
+[Dagster](https://dagster.io) is optional, and so are [PostgreSQL](https://www.postgresql.org),
+[Debezium](https://debezium.io) and [Apache Kafka](https://kafka.apache.org), in Docker. The Explorer is plain HTML, CSS
+and JavaScript. Tests run with pytest and headless Chrome. [uv](https://docs.astral.sh/uv/) installs exact versions from
+a lock file.
 
 ## Quickstart: batch
 
@@ -226,7 +231,8 @@ wrong, and it did. So this hypothesis is confirmed, although the data is `violat
 
 ## Quickstart: streaming
 
-You also need Docker Engine 25 with Compose 2.20.2 or later, about 2.5 GB of disk for three images, and 2 GB of free memory.
+You also need Docker Engine 25 with Compose 2.20.2 or later, about 2.5 GB of disk for three images, and 2 GB of free
+memory.
 
 ```bash
 uv sync --locked --extra streaming
@@ -241,9 +247,9 @@ The services listen on `127.0.0.1` only, with a generated password. `down` remov
 
 ## Reproducing experiments
 
-The same method applies to all labs: a hypothesis is committed before the first run, the fault is injected and shown to have
-taken place, and the result is compared with a reference that the pipeline never sees. A refuted hypothesis
-[stays in the report](docs/experiments.md).
+The same method applies to all labs: a hypothesis is committed before the first run, the fault is injected and shown to
+have taken place, and the result is compared with a reference that the pipeline never sees. A refuted hypothesis [stays
+in the report](docs/experiments.md).
 
 ```bash
 uv run failure-lab list                                              # all scenarios
@@ -284,7 +290,8 @@ Both write a static site, and print the address of its first page. It needs no s
 | ![Overview](docs/images/explorer-overview-dark.png) | ![Timeline](docs/images/explorer-timeline-dark.png) |
 | ![Detection](docs/images/explorer-detection-light.png) | ![Data state](docs/images/explorer-data-light.png) |
 
-The captures show the site that `demo` generates, which is also [published here](https://fernandogt3.github.io/data-engineering-failure-lab/). See [how to read it](docs/explorer.md).
+The captures show the site that `demo` generates, which is also [published
+here](https://fernandogt3.github.io/data-engineering-failure-lab/). See [how to read it](docs/explorer.md).
 
 ## Tests and validation
 
@@ -293,10 +300,11 @@ uv run --extra dagster pytest
 uv run ruff check .
 ```
 
-Tests that exercise a strategy run the real pipeline, dbt included. Many kill and restart real processes, so the
-suite takes a few minutes. The live tests of the streaming and lakehouse labs need their services and are
-[skipped](docs/streaming.md#tests) [without them](docs/lakehouse.md#tests). CI runs everything, both matrices included. The tests of the Explorer open its pages in headless Chrome and compare them with the
-raw artifacts. Without Chrome they are skipped, and without `--extra dagster` so are the orchestration tests.
+Tests that exercise a strategy run the real pipeline, dbt included. Many kill and restart real processes, so the suite
+takes a few minutes. The live tests of the streaming and lakehouse labs need their services and are
+[skipped](docs/streaming.md#tests) [without them](docs/lakehouse.md#tests). CI runs everything, both matrices included.
+The tests of the Explorer open its pages in headless Chrome and compare them with the raw artifacts. Without Chrome they
+are skipped, and without `--extra dagster` so are the orchestration tests.
 
 ## Limitations
 
@@ -318,10 +326,11 @@ The [full list](docs/limitations.md) is longer.
 
 [The details](docs/roadmap.md) say what each part should answer.
 
-- **Streaming and CDC lab:** the first part, F07 to F11, is complete. Open are schema evolution (F12), rebalancing (F13), and
-  lag and backpressure (F14)
-- **Lakehouse Reliability Lab:** [the first part](docs/lakehouse.md), F15 to F17 and F19, is in development. Open is schema and
-  partition evolution (F18). Smaller pieces are in the [backlog](docs/backlog.md)
+- **Streaming and CDC lab:** the first part, F07 to F11, is complete. Open are schema evolution (F12), rebalancing
+  (F13), and lag and backpressure (F14)
+- **Lakehouse Reliability Lab:** [the first part](docs/lakehouse.md), F15 to F19, is in development for 0.3.0, with
+  [conditions](docs/roadmap.md#what-030-has-to-show) for its release. Smaller pieces are in the
+  [backlog](docs/backlog.md)
 
 ## Documentation
 

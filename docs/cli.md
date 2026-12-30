@@ -75,13 +75,19 @@ repetitions of the same experiment share it.
 [`prune`](streaming.md#resources-and-retention) and [`detection`](streaming.md#reconciliation) do not.
 
 Streaming runs are not part of `history`. `report` includes them, from `artifacts/streaming` or `--streaming-dir`, and
-needs neither the extra nor Docker for that. `demo --streaming-dir artifacts/streaming` adds the documented matrix to the
-demo, and refuses if it is not complete.
+needs neither the extra nor Docker for that. `demo --streaming-dir artifacts/streaming` adds the documented matrix to
+the demo, and refuses if it is not complete.
 
 ## Lakehouse
 
 `failure-lab lakehouse` needs the `lakehouse` extra, and is described in [the lakehouse lab](lakehouse.md#run-it). `up`,
-`status` and `down` need Docker. `compare`, `evaluate`, `storm`, `trial` and `races` need it too, unless they are told to
-use `--catalog sqlite`. `snapshots` never does. `trial contention` needs PostgreSQL in any case.
+`status` and `down` need Docker. `compare`, `evaluate`, `storm`, `trial` and `races` need it too, unless they are told
+to use `--catalog sqlite`. `snapshots` and `verify` never do. `trial contention` needs PostgreSQL in any case.
 
-Lakehouse runs are not part of `history`, `report` or `demo` yet.
+`verify <directory>` reads the tables of earlier runs [a second time](lakehouse.md#a-second-reader-of-the-metadata),
+without PyIceberg, and compares. It changes nothing. It counts those that agree, differ, and cannot be compared, and
+ends with 0 only if all of them agree.
+
+Lakehouse runs are not part of `history`. `report` shows those in `artifacts/lakehouse`, or in `--lakehouse-dir`, and
+needs neither the extra nor Docker for that. `demo --lakehouse-dir artifacts/lakehouse` adds the documented ones to the
+demo, and refuses if one of them is missing.

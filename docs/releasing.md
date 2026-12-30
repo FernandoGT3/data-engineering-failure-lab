@@ -33,6 +33,9 @@ holds for the owner, too. No review is required, so one person can still maintai
 | `demo` | All experiments end as documented, and the site contains nothing private |
 | `streaming` | The live tests of the streaming lab, on real PostgreSQL, Debezium and Kafka |
 | `streaming-experiments` | All streaming experiments end as documented, and the whole public site can be built |
+| `lakehouse` | The lakehouse lab with both catalogs, its second reader, and tables that were damaged on purpose |
+| `lakehouse-trials` | Every trial and a race, with both catalogs |
+| `lakehouse-experiments` | All lakehouse experiments end as documented, and the Explorer that shows them contains nothing private |
 
 ```bash
 git push -u origin <branch>
@@ -41,8 +44,10 @@ gh pr checks --watch
 git push origin <branch>:main    # the very commits that were checked. GitHub then closes the pull request as merged
 ```
 
-All six are required, and run for every pull request and every push to `main`, without filters by path. A filter would
-leave a required check waiting for ever. None needs a secret, so they also run for forks and for Dependabot.
+The first six are required. The three of the lakehouse lab are not yet: that is to be decided [before
+0.3.0](roadmap.md#what-030-has-to-show). All of them run for every pull request and every push to `main`, without
+filters by path. A filter would leave a required check waiting for ever. None needs a secret, so they also run for forks
+and for Dependabot.
 
 The last two download images from public registries, and try that three times. If a registry stays away for longer,
 `gh run rerun <id> --failed` is the way out, and not a weaker rule.
@@ -68,7 +73,8 @@ The site is static, uses relative addresses, and takes about 5 MB. It is never c
 source is **GitHub Actions**, and in *Settings → Environments* only `main` and tags `v*` may deploy to
 `github-pages`.
 
-Then open [the site](https://fernandogt3.github.io/data-engineering-failure-lab/), follow the links under *Start here*, and look at it on a phone.
+Then open [the site](https://fernandogt3.github.io/data-engineering-failure-lab/), follow the links under *Start here*,
+and look at it on a phone.
 
 ## 4. Tag and release
 

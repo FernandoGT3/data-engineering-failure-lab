@@ -34,7 +34,8 @@ In short:
 
 ## Strategies
 
-All writers work like [`conditional`](F16-concurrent-writers.md#strategies), and differ in where they look for what is done:
+All writers work like [`conditional`](F16-concurrent-writers.md#strategies), and differ in where they look for what is
+done:
 
 | | An operation is done if |
 |---|---|
@@ -61,8 +62,8 @@ uv run --extra lakehouse failure-lab lakehouse trial asked --catalog sqlite     
 
 ### Everything is sent again
 
-Operations 1 to 8 are done. Number 6 was wrong, and the table goes back to 5. Then the producer sends all eight again, as
-producers do after an incident. Seed 42, 12 orders:
+Operations 1 to 8 are done. Number 6 was wrong, and the table goes back to 5. Then the producer sends all eight again,
+as producers do after an incident. Seed 42, 12 orders:
 
 | What the rollback was meant for | `any-snapshot` | `lineage` | `carried` | `ledger` | `decided` |
 |---|---|---|---|---|---|
@@ -72,31 +73,35 @@ producers do after an incident. Seed 42, 12 orders:
 | Nobody has said it | **wrong** | **wrong** | **wrong** | **wrong** | undecided |
 | 6 is withdrawn, and an old attempt at it wakes up | failed | failed | failed | failed | right |
 
-*Undecided* means that the writer says that it cannot know, changes nothing, and ends with exit code 6. *Failed* means that it
-ended with an error and changed nothing.
+*Undecided* means that the writer says that it cannot know, changes nothing, and ends with exit code 6. *Failed* means
+that it ended with an error and changed nothing.
 
-- **In the usual case, all four automatic memories were wrong, in two opposite ways.** `lineage` and `carried` forget what was
-  taken back, and publish the wrong operation again: 34 rows instead of 28. `any-snapshot` and `ledger` remember it
-  as done, and the two good operations are never repeated: 22 rows. Every writer reported success.
-- **Never done, and done and reverted, look the same to `lineage`.** That is no mistake. Its question is whether the rows are in
-  the table, and they are not. The question after a rollback is another one.
-- **`conditional`, which was right in all cases of F15 and F16, was wrong here.** It protects against repeating what is there.
-  It does not protect against repeating what somebody wanted to be gone.
+- **In the usual case, all four automatic memories were wrong, in two opposite ways.** `lineage` and `carried` forget
+  what was taken back, and publish the wrong operation again: 34 rows instead of 28. `any-snapshot` and `ledger`
+  remember it as done, and the two good operations are never repeated: 22 rows. Every writer reported success.
+- **Never done, and done and reverted, look the same to `lineage`.** That is no mistake. Its question is whether the
+  rows are in the table, and they are not. The question after a rollback is another one.
+- **`conditional`, which was right in all cases of F15 and F16, was wrong here.** It protects against repeating what is
+  there. It does not protect against repeating what somebody wanted to be gone.
 - **Repeating is right or wrong only in relation to a decision.** The three first rows are the same table with the same
   history. `decided` is not cleverer than the others. It is told more, and it stops if it is not told.
 
 ### The hypothesis that was wrong
 
 `hung-writer` was meant to show a classic trap. A writer plans on top of snapshot 5 and hangs. Another process publishes
-number 6, and it is taken back. Now 5 is current again, and the comparison of snapshots that [protected `conditional`](F16-concurrent-writers.md)
-finds nothing. So the old attempt should have been accepted, with all four memories.
+number 6, and it is taken back. Now 5 is current again, and the comparison of snapshots that [protected
+`conditional`](F16-concurrent-writers.md) finds nothing. So the old attempt should have been accepted, with all four
+memories.
 
-It was refused. A table also numbers its snapshots, and the number does not go back with a rollback. The attempt came with
-a number that had been used, and PyIceberg said `Cannot add snapshot with sequence number 7 older than last sequence number 7`.
+It was refused. A table also numbers its snapshots, and the number does not go back with a rollback. The attempt came
+with a number that had been used, and PyIceberg said `Cannot add snapshot with sequence number 7 older than last
+sequence number 7`.
 
-- **The protection is real, and nobody had asked for it.** The prediction had read the comparison of snapshots, and not this one.
-- It depends on the version of the format. PyIceberg 0.12 makes this check for version 2, the default. A table in version 1 has no
-  such numbers, and there [a test](../../tests/test_lakehouse_recovery.py) shows the withdrawn operation being published again.
+- **The protection is real, and nobody had asked for it.** The prediction had read the comparison of snapshots, and not
+  this one.
+- It depends on the version of the format. PyIceberg 0.12 makes this check for version 2, the default. A table in
+  version 1 has no such numbers, and there [a test](../../tests/test_lakehouse_recovery.py) shows the withdrawn
+  operation being published again.
 - It is a `ValueError`, not a conflict. Neither PyIceberg nor these writers plan again, so the process ends with
   something that looks like a mistake in the program. The mark of `decided` turns it into an ordinary conflict.
 
@@ -114,17 +119,17 @@ The original prediction is still in `history.py`, with what happens instead next
 | The same, and the files were deleted | **wrong** | undecided | undecided |
 | When a snapshot was ready, but not committed yet | **wrong** | **wrong** | **wrong** |
 
-*By timestamp* is `snapshot_as_of_timestamp`. *By lineage* is the rule behind `rollback_to_timestamp`. *By version* looks
-for the version of the metadata that was the newest one, and takes its current snapshot.
+*By timestamp* is `snapshot_as_of_timestamp`. *By lineage* is the rule behind `rollback_to_timestamp`. *By version*
+looks for the version of the metadata that was the newest one, and takes its current snapshot.
 
-- **A snapshot in the history is no proof that it was ever current.** PyIceberg writes both snapshots of a change into the
-  history. A reader of the past gets a state in which orders are missing that were never missing for anybody. Worse,
+- **A snapshot in the history is no proof that it was ever current.** PyIceberg writes both snapshots of a change into
+  the history. A reader of the past gets a state in which orders are missing that were never missing for anybody. Worse,
   `rollback_to_snapshot` accepts such a snapshot, though its documentation speaks of one that used to be current. That
-  [publishes](../../tests/test_lakehouse_recovery.py) half of an operation. **Take the target of a rollback from what the
-  catalog has confirmed, or from the log of versions.**
-- **After an expiry, the wrong answer comes without a warning.** PyIceberg removes the entry of the expired snapshot from the
-  history. The one before it then seems to have been current for longer. The answer had the right number of rows,
-  and the payments of the last operation were missing.
+  [publishes](../../tests/test_lakehouse_recovery.py) half of an operation. **Take the target of a rollback from what
+  the catalog has confirmed, or from the log of versions.**
+- **After an expiry, the wrong answer comes without a warning.** PyIceberg removes the entry of the expired snapshot
+  from the history. The one before it then seems to have been current for longer. The answer had the right number of
+  rows, and the payments of the last operation were missing.
 - **No strategy knew when a snapshot was really published.** The time of a snapshot is taken when it is prepared. In
   `published-late`, the writer hung between that and its commit. The table claims that everybody could see rows that
   nobody could see. Only a clock outside of the writer could tell, for example a column that the catalog fills in.
@@ -140,25 +145,32 @@ is added.
 | Asks whether its last snapshot is an ancestor | right | undecided | undecided |
 | Compares the whole table with its copy | right | right | right |
 
-- **A rollback does not take anything back outside of the table.** The 12 messages were sent, whatever the consumer did next. Those that
-  noticed could correct them. The first one did not notice, and still has the orders.
+- **A rollback does not take anything back outside of the table.** The 12 messages were sent, whatever the consumer did
+  next. Those that noticed could correct them. The first one did not notice, and still has the orders.
 - Readers that hold a snapshot are not disturbed by a rollback. They finish with what they began.
 
 ## Learnings
 
-- **Decide first, then go back, and write the decision into the same commit.** A decision in a ticket is not seen by the writer
-  that is started again at night.
+- **Decide first, then go back, and write the decision into the same commit.** A decision in a ticket is not seen by the
+  writer that is started again at night.
 - **"Is it in the table?" and "was it done?" are two questions.** A strategy for retries answers the first one.
 - **Keep the producer stopped until the decision is there**, or give it a strategy that stops by itself.
-- **Consumers need to know a rollback from an append.** The parent of a snapshot tells them, as long as nobody expires it.
-- **A table is a poor witness of its own past.** If it matters what was visible when, note it where the commit is accepted.
+- **Consumers need to know a rollback from an append.** The parent of a snapshot tells them, as long as nobody expires
+  it.
+- **A table is a poor witness of its own past.** If it matters what was visible when, note it where the commit is
+  accepted.
 
 ## Limitations
 
 - One producer, whose operations have an order. With several, the mark of `carried` needs one value for each of them.
-- `decided` is a tool of this lab with 60 lines, not a feature of Iceberg. Whoever uses the rollback of PyIceberg goes past
-  it. The writer then notices, and stops.
-- The entries of `ledger` and `decided` are never removed. Each one adds about 100 bytes to every version of the metadata.
+- `decided` is a tool of this lab with 60 lines, not a feature of Iceberg. Whoever uses the rollback of PyIceberg goes
+  past it. The writer then notices, and stops.
+- Up to phase 7B, the mark that `decided` leaves did not repeat the mark of `carried`, so a later expiry could take that
+  memory away. It repeats it now, or moves it back, and refuses [what such a mark cannot
+  say](../lakehouse.md#the-memory-of-a-table). No result above changed.
+- The entries of `ledger` and `decided` are never removed. Each one adds about 100 bytes to every version of the
+  metadata.
 - Whether other engines write intermediate snapshots into the history, and how they treat it after an expiry, was not
   tested. What is said here is about PyIceberg 0.12.0 and version 2 of the format.
-- Rolling back while other writers are at work was only tested in one way: PyIceberg refuses the rollback, and does not repeat it.
+- Rolling back while other writers are at work was only tested in one way: PyIceberg refuses the rollback, and does not
+  repeat it.

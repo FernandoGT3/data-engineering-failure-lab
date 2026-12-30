@@ -5,9 +5,10 @@ answers "what did consumers see, who noticed, and is it right now?".
 
 ![Two strategies in the same incident](images/explorer-compare-light.png)
 
-The [public demo](https://fernandogt3.github.io/data-engineering-failure-lab/) is the output of `failure-lab demo`, built and published by GitHub Actions. It shows 156
-recorded runs: 64 of the batch lab and the 92 of the streaming matrix. The services of the streaming lab only run while it
-is being built. Nothing runs behind the pages.
+The [public demo](https://fernandogt3.github.io/data-engineering-failure-lab/) is the output of `failure-lab demo`,
+built and published by GitHub Actions. It shows 156 recorded runs: 64 of the batch lab and the 92 of the streaming
+matrix. The services of the streaming lab only run while it is being built. Nothing runs behind the pages. It is version
+0.2.0, and does not show the [lakehouse lab](lakehouse.md) yet.
 
 ## Build it
 
@@ -16,13 +17,15 @@ uv run failure-lab report
 uv run failure-lab report --run-id <run_id> --run-id <run_id> --output reports/selected
 uv run failure-lab demo
 uv run failure-lab demo --streaming-dir artifacts/streaming    # after "failure-lab streaming evaluate"
+uv run failure-lab demo --lakehouse-dir artifacts/lakehouse    # after "failure-lab lakehouse evaluate" and "trial all"
 ```
 
-`report` covers every run in `artifacts/`, or the ones you name, and the streaming runs in `artifacts/streaming`. `demo`
-first runs every batch incident with every strategy, which takes a few minutes, and reports only those runs. With
-`--streaming-dir` it adds the documented streaming experiments, and nothing else that is in that directory. It refuses if
-one of the 92 is missing or did not end as documented. Both print the address of a page. Open it in a browser: it needs no
-server and no network.
+`report` covers every run in `artifacts/`, or the ones you name, the streaming runs in `artifacts/streaming`, and the
+lakehouse runs in `artifacts/lakehouse`. `demo` first runs every batch incident with every strategy, which takes a few
+minutes, and reports only those runs. With `--streaming-dir` it adds the documented streaming experiments, and nothing
+else that is in that directory. It refuses if one of the 92 is missing or did not end as documented. `--lakehouse-dir`
+does the same with the 414 documented runs of the lakehouse lab. The workflow that publishes the demo does not use it.
+Both print the address of a page. Open it in a browser: it needs no server and no network.
 
 ## Views
 
@@ -47,6 +50,32 @@ The runs of the optional [streaming lab](streaming.md) have two views of their o
 
 `One run` begins with three questions that are easily taken for one: is anything left to read, does the consumer report
 success, and is the data right? A report without streaming runs says how to make some.
+
+The [lakehouse lab](lakehouse.md) has two views as well:
+
+| View | Question |
+|---|---|
+| Outcomes | What was asked, what came of it, which hypotheses were refuted, and what did nobody compare? |
+| One run | How did the table get into its state, who did what, and does a second reader agree? |
+
+![The history of a table that went back](images/explorer-lakehouse-run.png)
+
+`One run` draws the history of the table. Each column is a commit, and a line leads from a snapshot to the one that was
+built on it:
+
+| Sign | A snapshot |
+|---|---|
+| Filled | In the history of the current one, which has a ring |
+| Hollow | Not in it: taken back, or overtaken |
+| Diamond | Never current. A commit added it together with a later one, and no reader could see it |
+| Dashed | Expired. Only older versions of the metadata still know it, and nothing is said about its files |
+
+Below that is what readers got after each commit, with an arrow if the table went back, and what else has changed:
+columns, partitions, or snapshots that were expired. The same is there as a table. Then follow the columns by their
+number in each schema, the decisions that were written down with a rollback, the files by what still refers to them, and
+the steps of each process in the order of the clock.
+
+![The trials about columns and partitions](images/explorer-lakehouse-outcomes.png)
 
 Filters are part of the address, so any selection can be bookmarked.
 
@@ -73,6 +102,14 @@ The Overview has one row for each case. If a strategy has no result there, it sa
 
 - **Cases have a fixed order:** by incident, variant, data and strategy. When they ran does not matter, except in the
   lists of runs, which begin with the newest.
+- **Populations are never added up.** The Overview has one line for each: main matrices, trials, complementary runs with
+  other data or another strategy, and exploratory races. They ask different questions, so there is no rate over all of
+  them. The word *trial* means a case that asks one question, with expectations of its own.
+- **What is missing is named.** A laboratory without runs says so, a population says how many of its runs are missing, a
+  cell says `not run`, and a table that no second reader could compare says *not compared*, with the reason. None of
+  these is drawn like a success.
+- **Problems of an experiment come first.** If a fault did not take place, or two readers disagree where nobody had
+  asked for it, the page says that the outcome proves nothing.
 - **The main matrix and additional cases are counted separately.** A run belongs to the matrix if
   `failure-lab evaluate` made it. [Why that matters](evaluation.md#which-runs-are-counted).
 - **A confirmed hypothesis is not correct data,** so the Overview counts both.
@@ -93,9 +130,10 @@ flowchart LR
     R[result.json<br/>progress.json<br/>journal.jsonl] --> P[report.py] --> D[data/*.js<br/>data/*.json] --> V[HTML, CSS and JavaScript]
 ```
 
-`report.py` is the only place that interprets evidence, together with `streaming/evidence.py` for streaming runs. It repeats no verdict of the oracle and no rule of the
-recovery: it copies and classifies what the runs recorded. It never opens a run's database, because another
-process may be writing to it. The pages only draw.
+`report.py` is the only place that interprets evidence, together with `streaming/evidence.py` and
+`lakehouse/evidence.py` for the other labs. It repeats no verdict of the oracle and no rule of the recovery: it copies
+and classifies what the runs recorded. It never opens a run's database, because another process may be writing to it.
+The pages only draw.
 
 Each data page lists the files it was made from with their SHA-256, so any figure can be traced back. The
 data has its own `report_schema_version`. The Overview says which version and commit made the report, and each streaming
@@ -105,7 +143,7 @@ The Explorer is not a source of truth. It is a copy, made at the time shown on e
 
 ## Why there is no framework
 
-There are nine pages of tables and bars, and no state beyond the address. Plain HTML, CSS and JavaScript
+There are eleven pages of tables and bars, one drawing, and no state beyond the address. Plain HTML, CSS and JavaScript
 need no build step and no dependency to keep up to date. The data is loaded as scripts because browsers do
 not let a page opened from disk fetch files.
 
@@ -127,15 +165,18 @@ Publish the output of `demo`, not of `report`: the demo contains a fixed selecti
 
 ## Tests
 
-`tests/test_report.py` compares the report with the raw artifacts. `tests/test_explorer.py` opens the pages in
-headless Chrome and compares what they show with the same artifacts. It is skipped if Chrome is not
-installed, except on CI, where that is an error. The streaming views are tested with evidence of real runs that is part
-of the repository.
+`tests/test_report.py` compares the report with the raw artifacts. `tests/test_explorer.py` opens the pages in headless
+Chrome and compares what they show with the same artifacts. It is skipped if Chrome is not installed, except on CI,
+where that is an error. The streaming and lakehouse views are tested with evidence of real runs that is part of the
+repository, without their tables. `tests/test_lakehouse_evidence.py` also damages, removes and changes that evidence.
 
 ## Limitations
 
 - It does not update itself. Build the report again after new runs.
-- Every run in the report is listed on one page. It was used with 108 runs, not with thousands.
+- Every run in the report is listed on one page. It was used with about 800 runs of the three labs, not with many
+  thousands.
+- The description of a lakehouse table is made at the end of its experiment. Runs from before phase 7C have none, and
+  the page says so.
 - Tested automatically in Chrome. For version 0.1.1, the batch views were also opened by hand in WebKitGTK 2.52, at two
   sizes. Firefox was not tried.
 - Error messages are part of the report. See above before you share one.
