@@ -174,6 +174,64 @@ function facts(entries) {
 const note = (tone, ...children) => h("p", { class: `note ${tone}` }, ...children);
 const section = (title, ...children) => h("section", null, h("h2", null, title), ...children);
 
+// ---------------------------------------------------------------- Laboratories
+
+// What this report has of each laboratory, as report.py has counted it. None of them needs another
+// one to be there, and an absent one says nothing about the rest.
+const LABS = REPORT?.laboratories ?? {};
+const labHas = (id) => ["with_result", "without_result", "unreadable", "races"].some((what) => LABS[id]?.[what]);
+
+const LAB_GUIDES = {
+  batch: { name: "Batch", view: "runs", needs: "They need neither Docker nor any further package.", commands: ["uv run failure-lab compare partial-write"] },
+  streaming: {
+    name: "Streaming", view: "streaming", needs: "They need Docker, and real PostgreSQL, Debezium and Kafka.",
+    commands: ["uv sync --extra streaming", "uv run --extra streaming failure-lab streaming up", "uv run --extra streaming failure-lab streaming evaluate"],
+  },
+  lakehouse: {
+    name: "Lakehouse", view: "lakehouse", needs: "They need PyIceberg. Some of them work without Docker, and all of them with a PostgreSQL in Docker as the catalog.",
+    commands: ["uv sync --extra lakehouse", "", "# some, without Docker", "uv run --extra lakehouse failure-lab lakehouse compare interrupted-commit --catalog sqlite", "",
+      "# all", "uv run --extra lakehouse failure-lab lakehouse up", "uv run --extra lakehouse failure-lab lakehouse evaluate", "uv run --extra lakehouse failure-lab lakehouse trial all", ""],
+  },
+};
+const howToRun = ({ commands }) => h("pre", null, [...commands, "uv run failure-lab report"].join("\n"));
+
+// Runs that cannot be shown. Without this, they would look like runs that nobody made.
+function leftOut(id) {
+  const { without_result: open, unreadable } = LABS[id];
+  return [
+    open && `${plural(open, "run")} ${open === 1 ? "has" : "have"} no result: still running, interrupted, or failed.`,
+    unreadable && `${plural(unreadable, "result")} cannot be read: damaged, or from another version of the lab.`,
+  ].filter(Boolean).join(" ");
+}
+
+function leftOutNote(id) {
+  const text = leftOut(id);
+  return text ? note("warn", h("span", { id: "left-out" }, `${text} `), LABS[id].with_result ? "They are not counted below." : "Nothing is claimed about the data.") : null;
+}
+
+// A view of a laboratory without a run that could be shown in it.
+function emptyLab(id, title) {
+  const guide = LAB_GUIDES[id];
+  const others = Object.keys(LAB_GUIDES).filter((other) => other !== id && labHas(other));
+  const races = LABS[id]?.races;
+  return [
+    h("h1", null, title),
+    labHas(id)
+      ? [leftOutNote(id), races ? note("none", `This report has ${plural(races, "race")} of this laboratory, and no single run. `, link(guide.view, { id: "contention" }, "Show the races")) : null]
+      : note("none", `This report has no ${id} runs${LABS[id]?.included === false ? ", because it was made without them" : ""}${others.length ? "" : ", and no runs of any other laboratory"}.`),
+    others.length ? h("p", { id: "others" }, "It has runs of: ", others.map((other, i) => [i ? ", " : "", link(LAB_GUIDES[other].view, {}, LAB_GUIDES[other].name)])) : null,
+    h("p", null, `${guide.needs} Run them, then make the report again:`), howToRun(guide),
+  ];
+}
+
+function emptyReport(title) {
+  return [
+    h("h1", null, title),
+    note("none", "There are no runs in this report. Run an experiment of any laboratory, then make the report again. None of them needs another one."),
+    Object.values(LAB_GUIDES).map((guide) => section(guide.name, h("p", null, guide.needs), howToRun(guide))),
+  ];
+}
+
 function select(id, label, options, value, onchange) {
   return h(
     "div",

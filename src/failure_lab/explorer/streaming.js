@@ -49,19 +49,11 @@ function optionsText(options) {
 
 const caseText = (run) => `${STREAMING.cases[run.case].description}${isDefault(run.options) ? "" : ` (${optionsText(run.options)})`}`;
 
-function noStreaming(title) {
-  return [
-    h("h1", null, title),
-    note("none", "This report has no streaming runs. They need Docker, and real PostgreSQL, Debezium and Kafka. Run them, then make the report again:"),
-    h("pre", null, "uv sync --extra streaming\nuv run --extra streaming failure-lab streaming up\nuv run --extra streaming failure-lab streaming evaluate\nuv run failure-lab report"),
-  ];
-}
-
 // ---------------------------------------------------------------- All runs
 
 function streaming(params) {
   const title = "Zero lag, exit code 0. Is the data right?";
-  if (!STREAM_RUNS.length) return noStreaming(title);
+  if (!STREAM_RUNS.length) return emptyLab("streaming", title);
   const calm = STREAM_RUNS.filter((r) => r.reported_success && r.lag === 0);
   const wrong = calm.filter((r) => r.outcome === "wrong");
   const names = Object.keys(STREAMING.strategies).filter((s) => STREAM_RUNS.some((r) => r.strategy === s));
@@ -77,6 +69,7 @@ function streaming(params) {
     h("h1", null, title),
     h("p", { class: "lead" }, "PostgreSQL, Debezium and Kafka carry the changes of a small store to a DuckDB sink. Consumers are killed, offsets are moved, and Debezium is made to send changes again or to repeat its snapshot. Every consumer of a case reads the same records."),
     h("p", { class: "lead", id: "stream-silent" }, h("b", null, `${wrong.length} of ${STREAM_RUNS.length}`), ` runs reported success with no lag, and left wrong data.`),
+    leftOutNote("streaming"),
     section("Outcome of every run",
       h("ul", { class: "legend" }, Object.values(STREAM_OUTCOMES).map(([symbol, tone, text]) => h("li", null, h("span", { class: `glyph ${tone}`, "aria-hidden": "true" }, symbol), text))),
       outcomeTable("Outcomes by case and strategy", regular, main),
@@ -136,7 +129,7 @@ function streamIncidents(params) {
 
 function streamRun(params) {
   const title = "Streaming run";
-  if (!STREAM_RUNS.length) return noStreaming(title);
+  if (!STREAM_RUNS.length) return emptyLab("streaming", title);
   const run = params.has("run") ? streamRunById.get(params.get("run")) : STREAM_RUNS.find((r) => r.outcome === "wrong") ?? STREAM_RUNS[0];
   const groups = [...groupBy(STREAM_RUNS, (r) => STREAMING.cases[r.case].incident ?? "No fault")];
   const picker = h("div", { class: "filters" }, select("stream-run", "Run", groups.map(([label, runs]) => ({

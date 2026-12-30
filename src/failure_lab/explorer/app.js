@@ -5,6 +5,9 @@ const main = document.getElementById("main");
 // The views of each laboratory. Batch has those that no other one has.
 const DOMAINS = [["Batch", null], ["Streaming", STREAM_VIEWS], ["Lakehouse", LAKE_VIEWS]];
 const domainOf = (view) => DOMAINS.find(([, views]) => views?.has(view)) ?? DOMAINS[0];
+// The other views of batch have nothing to draw without a batch run. These two have: the overview is
+// about all laboratories, and the catalog of incidents does not depend on runs.
+const WITHOUT_RUNS = new Set(["overview", "incidents"]);
 
 function render(moveFocus) {
   const { view, params } = route();
@@ -18,9 +21,9 @@ function render(moveFocus) {
   const [domain, views] = domainOf(chosen);
   document.title = `${views ? `${domain}: ` : ""}${title} · Failure Lab Explorer`;
   const content = REPORT
-    ? RUNS.length || chosen === "incidents" || views
+    ? RUNS.length || WITHOUT_RUNS.has(chosen) || views
       ? draw(params)
-      : [h("h1", null, title), note("none", "There are no runs in this report. Run an experiment, then make the report again:"), h("pre", null, "uv run failure-lab compare partial-write\nuv run failure-lab report")]
+      : emptyLab("batch", title)
     : [h("h1", null, "No data"), note("bad", "data/report.js is missing. Make the report again with: uv run failure-lab report")];
   main.replaceChildren(...[content].flat(3).filter(Boolean));
   main.dataset.view = chosen;

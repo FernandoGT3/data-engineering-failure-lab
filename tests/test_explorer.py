@@ -9,7 +9,7 @@ import shutil
 import subprocess
 from collections import Counter
 from html.parser import HTMLParser
-from itertools import pairwise
+from itertools import combinations, pairwise
 from random import Random
 from urllib.parse import urlencode
 
@@ -34,6 +34,9 @@ STREAMING_VIEWS = ("streaming", "stream-run")
 LAKEHOUSE_VIEWS = ("lakehouse", "lake-run")
 EVIDENCE = FIXTURES_DIR / "streaming-evidence"  # of real runs; see test_streaming_transactions.py
 LAKE = FIXTURES_DIR / "lakehouse-evidence"  # the same; see test_lakehouse_evidence.py
+LABS = {"batch": VIEWS, "streaming": STREAMING_VIEWS, "lakehouse": LAKEHOUSE_VIEWS}
+# Every report that somebody can have: of nothing, of one laboratory, of two, and of all of them.
+COMBINATIONS = [there for n in range(4) for there in combinations(LABS, n)]
 VOID = {"meta", "link", "br", "input", "hr", "img"}
 
 
@@ -45,6 +48,11 @@ class Node:
     def text(self) -> str:
         parts = (c if isinstance(c, str) else c.text for c in self.children)
         return " ".join(" ".join(parts).split())
+
+    @property
+    def whole(self) -> str:
+        """The text as it was written. HTMLParser may hand it over in pieces."""
+        return "".join(c if isinstance(c, str) else c.whole for c in self.children)
 
     def all(self, tag=None, **attributes):
         """Descendants by tag and attributes. ``data_run`` stands for ``data-run``."""
@@ -140,8 +148,9 @@ def test_every_view_opens_without_errors(visit, view):
 
 
 PROBE = """addEventListener("load", () => setTimeout(() => {
-  const { clientWidth, scrollWidth } = document.documentElement;
-  parent.postMessage([location.hash, clientWidth, scrollWidth], "*");
+  const { clientWidth, scrollWidth, dataset } = document.documentElement;
+  const main = document.getElementById("main").outerHTML;
+  parent.postMessage([location.href, clientWidth, scrollWidth, dataset.error ?? null, main], "*");
 }, 500));"""
 FRAMES = """<!doctype html><html><body><script>
 addEventListener("message", (e) => {
@@ -152,33 +161,179 @@ addEventListener("message", (e) => {
 </script>%s</body></html>"""
 
 
-@pytest.mark.parametrize("width", (375, 768))
-def test_no_view_is_wider_than_the_screen(site, tmp_path, width):
-    """A page that is too wide can be moved sideways on a phone, and hides what it says."""
-    copy = shutil.copytree(site, tmp_path / "site")
-    index = (copy / "index.html").read_text()
-    script = '<script src="app.js"></script>'
-    assert script in index
-    (copy / "index.html").write_text(
-        index.replace(script, f'{script}<script src="probe.js"></script>')
-    )
-    (copy / "probe.js").write_text(PROBE)
-    views = VIEWS + STREAMING_VIEWS + LAKEHOUSE_VIEWS
-    frame = f'<iframe width="{width}" height="800" src="index.html#/%s"></iframe>'
-    (copy / "frames.html").write_text(FRAMES % "".join(frame % view for view in views))
+def _look(root, addresses, width=1280) -> dict[str, tuple[int, int, Node]]:
+    """Many pages at once, each in a frame of its own. A browser for each would take minutes.
+
+    Every site below ``root`` gets a script that hands over what a page shows. Returns the width of
+    each page, how wide it wanted to be, and its content.
+    """
+    for index in root.rglob("index.html"):
+        text = index.read_text()
+        script = '<script src="app.js"></script>'
+        if "probe.js" not in text:
+            assert script in text
+            index.write_text(text.replace(script, f'{script}<script src="probe.js"></script>'))
+            (index.parent / "probe.js").write_text(PROBE)
+    frame = f'<iframe width="{width}" height="800" src="%s"></iframe>'
+    (root / "frames.html").write_text(FRAMES % "".join(frame % a for a in addresses))
     command = [CHROME, "--headless", "--disable-gpu", "--no-first-run", "--hide-scrollbars"]
-    command += [f"--user-data-dir={tmp_path / 'profile'}", "--virtual-time-budget=8000"]
+    command += [f"--user-data-dir={root.parent / 'profile'}", "--virtual-time-budget=15000"]
     done = subprocess.run(
-        [*command, "--dump-dom", (copy / "frames.html").as_uri()],
+        [*command, "--dump-dom", (root / "frames.html").as_uri()],
         capture_output=True,
         text=True,
         timeout=180,
         check=True,
     )
-    found = [json.loads(p.text) for p in Document(done.stdout).root.all("p")]
-    assert {address for address, _, _ in found} == {f"#/{view}" for view in views}
-    assert {seen for _, seen, _ in found} == {width}
-    assert [(address, needed) for address, seen, needed in found if needed > seen] == []
+    found = {}
+    for message in Document(done.stdout).root.all("p"):
+        address, seen, needed, error, main = json.loads(message.whole)
+        assert error is None, f"{address}: {error}"
+        found[address.removeprefix(f"{root.as_uri()}/")] = seen, needed, Document(main).root
+    assert found.keys() == set(addresses)
+    return found
+
+
+@pytest.mark.parametrize("width", (375, 768))
+def test_no_view_is_wider_than_the_screen(site, tmp_path, width):
+    """A page that is too wide can be moved sideways on a phone, and hides what it says."""
+    copy = shutil.copytree(site, tmp_path / "site")
+    views = VIEWS + STREAMING_VIEWS + LAKEHOUSE_VIEWS
+    found = _look(copy, [f"index.html#/{view}" for view in views], width)
+    assert {seen for seen, _, _ in found.values()} == {width}
+    assert [(view, needed) for view, (seen, needed, _) in found.items() if needed > seen] == []
+
+
+# ------------------------------------------------------- Reports of some laboratories, or of none
+
+
+@pytest.fixture(scope="module")
+def reports(varied_history, tmp_path_factory):
+    """Every view of every combination, as (laboratories, view)."""
+    root = tmp_path_factory.mktemp("combinations") / "sites"
+    evidence = {"batch": varied_history[0], "streaming": EVIDENCE, "lakehouse": LAKE}
+    addresses = {}
+    for there in COMBINATIONS:
+        name = "-".join(there) or "nothing"
+        batch, streams, lake = (
+            evidence[lab] if lab in there else root.parent / "none" / lab for lab in LABS
+        )
+        build_report(batch, root / name, streaming_dir=streams, lakehouse_dir=lake)
+        for view in (v for views in LABS.values() for v in views):
+            addresses[there, view] = f"{name}/index.html#/{view}"
+    found = _look(root, addresses.values())
+    return {key: found[address][2] for key, address in addresses.items()}
+
+
+@pytest.mark.parametrize("there", COMBINATIONS, ids=lambda there: "-".join(there) or "nothing")
+def test_a_report_says_what_it_has_of_each_laboratory(reports, there):
+    """Batch is one of three. A report without it is not an empty one."""
+    overview = reports[there, "overview"]
+    assert ("There are no runs in this report" in overview.text) == (not there)
+    rows = {r.attributes["data-lab"]: r for r in overview.all("tr", data_lab=True)}
+    if not there:
+        for command in ("compare partial-write", "streaming evaluate", "lakehouse compare"):
+            assert f"failure-lab {command}" in overview.text
+    for lab, views in LABS.items():
+        if there:
+            absent = rows[lab if lab in rows else f"{lab}-matrix"].attributes.get("data-absent")
+            assert (absent is None) == (lab in there), lab
+        for view in views:
+            text = reports[there, view].text
+            if view in ("overview", "incidents"):  # the catalog needs no runs
+                continue
+            assert "There are no runs in this report" not in text, view
+            assert ("no runs of any other laboratory" in text) == (not there), view
+            assert (f"This report has no {lab} runs" in text) == (lab not in there), view
+            others = [other for other in there if other != lab]
+            if lab not in there and others:  # where to go instead, and only there
+                links = {a.text.lower() for a in reports[there, view].one(id="others").all("a")}
+                assert links == set(others), view
+    # What belongs to batch alone is not shown as if it had been counted.
+    assert ("Outcome of every run" in overview.text) == ("batch" in there)
+    assert ("Latest runs" in overview.text) == ("batch" in there)
+    assert "0 of 0" not in overview.text
+
+
+@pytest.mark.parametrize("there", COMBINATIONS, ids=lambda there: "-".join(there) or "nothing")
+def test_a_laboratory_looks_the_same_whatever_else_is_in_the_report(reports, there):
+    whole = tuple(LABS)
+    for lab in there:
+        for view in LABS[lab]:
+            if view != "overview":
+                assert reports[there, view].text == reports[whole, view].text, view
+    rows = {
+        r.attributes["data-lab"]: r.text
+        for r in reports[there, "overview"].all("tr", data_lab=True)
+    }
+    of_all = {
+        r.attributes["data-lab"]: r.text
+        for r in reports[whole, "overview"].all("tr", data_lab=True)
+    }
+    for name, text in of_all.items():
+        if name.partition("-")[0] in there:
+            assert rows[name] == text
+    # Each population is a row with a denominator of its own, and nobody adds them up.
+    assert rows.keys() <= of_all.keys() | set(LABS)
+
+
+def _unfinished(tmp_path, keep_results: bool) -> dict:
+    """The evidence of both labs, with a run that died, and one that nobody can read."""
+    streams = shutil.copytree(EVIDENCE, tmp_path / "streams")
+    lake = shutil.copytree(LAKE, tmp_path / "lake")
+    for root, pattern in ((streams, "*/runs/*/result.json"), (lake, "*/*/result.json")):
+        dead, damaged, *others = sorted(root.glob(pattern))
+        dead.unlink()
+        damaged.write_text('{"case":')
+        if not keep_results:
+            for path in others:
+                shutil.rmtree(path.parent)
+    if not keep_results:
+        for path in lake.glob("*/races.json"):
+            path.unlink()
+    return {"streaming_dir": streams, "lakehouse_dir": lake}
+
+
+def test_runs_without_a_result_are_not_the_same_as_no_runs(varied_history, tmp_path):
+    for keep in (True, False):
+        where = tmp_path / str(keep)
+        build_report(tmp_path / "none", where / "sites" / "x", **_unfinished(where, keep))
+        views = ("overview", "runs", *STREAMING_VIEWS, *LAKEHOUSE_VIEWS)
+        found = _look(where / "sites", [f"x/index.html#/{view}" for view in views])
+        pages = {view: found[f"x/index.html#/{view}"][2] for view in views}
+        assert "There are no runs in this report" not in pages["overview"].text
+        assert "This report has no batch runs" in pages["runs"].text
+        for lab, view in (("streaming", "streaming"), ("lakehouse", "lakehouse")):
+            left = pages[view].one(id="left-out").text
+            assert "1 run has no result" in left and "1 result cannot be read" in left
+            assert f"no {lab} runs" not in pages[view].text
+            row = pages["overview"].one("tr", data_left_out=lab).text
+            assert "1 run has no result" in row and "1 result cannot be read" in row
+            assert ("Nothing is claimed about the data" in pages[view].text) == (not keep)
+
+
+def test_races_alone_are_not_an_empty_laboratory(tmp_path):
+    (races,) = LAKE.glob("*/races.json")
+    shutil.copytree(races.parent, tmp_path / "lake" / races.parent.name)
+    build_report(tmp_path / "none", tmp_path / "sites" / "x", lakehouse_dir=tmp_path / "lake")
+    views = ("overview", *LAKEHOUSE_VIEWS)
+    found = _look(tmp_path / "sites", [f"x/index.html#/{view}" for view in views])
+    overview, lakehouse, one = (found[f"x/index.html#/{view}"][2] for view in views)
+    assert "There are no runs in this report" not in overview.text
+    assert "27" in overview.one("tr", data_lab="lakehouse-races").text
+    assert "This report has no lakehouse runs" not in lakehouse.text and "Races" in lakehouse.text
+    assert "27 races" in one.text
+
+
+def test_a_batch_report_without_any_result_claims_nothing(varied_history, tmp_path):
+    artifacts_dir, ids = varied_history
+    root = tmp_path / "sites"
+    build_report(artifacts_dir, root / "x", [ids["waiting"], ids["interrupted"], ids["damaged"]])
+    found = _look(root, [f"x/index.html#/{view}" for view in ("overview", "detection")])
+    overview, detection = (page for _, _, page in found.values())
+    assert "No batch run has a result yet, so nothing is claimed" in overview.one(id="silent").text
+    assert "0 of 0" not in overview.text + detection.text
+    assert "No batch run has a result yet" in detection.text
 
 
 def test_the_overview_counts_what_is_in_the_artifacts(varied_history, visit):
@@ -577,7 +732,16 @@ def test_the_laboratories_are_not_added_up(site, batch_only, visit):
             in rows[f"lakehouse-{population['id']}"].text
         )
     assert "not right or wrong" in rows["lakehouse-races"].text
-    assert not list(visit("overview", output=batch_only).all("tr", data_lab=True))
+    # A report of batch alone names the others, as a report of any other laboratory does.
+    alone = {
+        r.attributes["data-lab"]: r
+        for r in visit("overview", output=batch_only).all("tr", data_lab=True)
+    }
+    assert {lab for lab, row in alone.items() if "data-absent" in row.attributes} == {
+        "streaming",
+        "lakehouse",
+    }
+    assert alone["batch"].text == rows["batch"].text
 
 
 def test_a_laboratory_that_is_not_there_is_named_as_absent(varied_history, visit, tmp_path):

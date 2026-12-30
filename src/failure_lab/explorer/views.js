@@ -56,6 +56,13 @@ const FIGURES = [
 const GROUPS = { matrix: "Main matrix", additional: "Additional cases", all: "All runs" };
 
 function overview() {
+  if (!Object.keys(LABS).some(labHas)) return emptyReport("Overview");
+  const opening = [
+    h("h1", null, "Did the job succeed, and is the data right?"),
+    h("p", { class: "lead" }, "This laboratory breaks a small data pipeline on purpose, lets it recover, and compares every table with a ground truth that the pipeline never sees. A job can finish without an error and still leave wrong numbers behind. These pages show when that happened, who noticed, and what was left."),
+  ];
+  if (!RUNS.length) return [...opening, laboratories(), starts(), originSection()];
+
   const find = (id) => REPORT.groups.find((g) => g.id === id);
   const main = find("matrix") ?? find("all");
   const extra = find("additional");
@@ -94,12 +101,12 @@ function overview() {
   ];
   const one = main.id === "matrix" && main.totals.evaluations === 1;
   return [
-    h("h1", null, "Did the job succeed, and is the data right?"),
-    h("p", { class: "lead" }, "This laboratory breaks a small data pipeline on purpose, lets it recover, and compares every table with a ground truth that the pipeline never sees. A job can finish without an error and still leave wrong numbers behind. These pages show when that happened, who noticed, and what was left."),
-    h("p", { class: "lead", id: "silent" },
+    ...opening,
+    main.totals.judged || extra?.totals.judged ? h("p", { class: "lead", id: "silent" },
       h("b", null, `${main.totals.silent} of ${main.totals.judged}`), one ? " experiments of the main matrix" : " runs with a result",
       " showed consumers wrong data, or ended up with it, while the pipeline reported success and raised no alert.",
-      main.totals.alerted_late ? ` In ${main.totals.alerted_late} more, an alert came only after the correction.` : null),
+      main.totals.alerted_late ? ` In ${main.totals.alerted_late} more, an alert came only after the correction.` : null)
+      : h("p", { class: "lead", id: "silent" }, "No batch run has a result yet, so nothing is claimed about its data."),
     laboratories(main, extra),
     starts(),
     section("Outcome of every run",
@@ -122,7 +129,6 @@ function overview() {
 function laboratories(main, extra) {
   const streams = window.FAILURE_LAB_STREAMING?.runs ?? [];
   const lake = window.FAILURE_LAB_LAKEHOUSE;
-  if (!streams.length && !lake?.runs.length) return null;
   const tally = (held) => ({ held: held.filter((v) => v === true).length, refuted: held.filter((v) => v === false).length });
   const line = (id, kind, name, runs, right, wrong, other, { held, refuted }) =>
     h("tr", { "data-lab": id }, rowHead(name, h("small", null, kind)), number(runs), number(count(right)), number(count(wrong)), cell(other || "–"), number(count(held)), number(count(refuted)));
@@ -134,7 +140,10 @@ function laboratories(main, extra) {
       tally(RUNS.filter((r) => !extra || Boolean(r.evaluation) === (id === "batch")).map((r) => r.hypothesis_held)));
   };
   const lab = (name) => h("tr", { class: "question" }, h("th", { scope: "rowgroup", colspan: 7 }, name));
-  const absent = (id, view) => h("tr", { "data-lab": id, "data-absent": "true" }, h("td", { colspan: 7 }, badge("warn", "!", "Nothing of it is in this report."), " ", link(view, {}, "How to run it")));
+  const more = (id) => (leftOut(id) ? h("tr", { "data-left-out": id }, h("td", { colspan: 7 }, badge("warn", "?", "Not shown."), ` ${leftOut(id)}`)) : null);
+  // What there is of a laboratory, or that there is nothing. Runs that cannot be shown are not nothing.
+  const labRows = (id, lines) => (labHas(id) ? [lines, id === "batch" ? null : more(id)]
+    : h("tr", { "data-lab": id, "data-absent": "true" }, h("td", { colspan: 7 }, badge("warn", "!", "Nothing of it is in this report."), " ", link(LAB_GUIDES[id].view, {}, "How to run it"))));
   const stream = (id, kind, name, runs) => {
     const of = (outcome) => runs.filter((r) => r.outcome === outcome).length;
     return runs.length ? line(id, kind, link("streaming", {}, name), count(runs.length), of("right"), of("wrong"), of("unproven") ? `${count(of("unproven"))} said that they are incomplete` : null, tally(runs.map((r) => r.hypothesis.held))) : null;
@@ -155,18 +164,20 @@ function laboratories(main, extra) {
   return section("The laboratories",
     table("Runs in this report, by laboratory and population", ["Population", { name: "Runs", class: "num" }, { name: "Right at the end", class: "num" }, { name: "Wrong at the end", class: "num" }, "Ended otherwise", { name: "As predicted", class: "num" }, { name: "Refuted", class: "num" }], [
       lab("Batch: files, DuckDB and dbt"),
-      batch("batch", main, GROUPS[main.id], "Loads that are repeated, late, partial or interrupted"),
-      batch("batch-additional", extra, "Complementary", GROUPS.additional),
+      labRows("batch", [
+        batch("batch", main, GROUPS[main?.id], "Loads that are repeated, late, partial or interrupted"),
+        batch("batch-additional", extra, "Complementary", GROUPS.additional),
+      ]),
       lab("Streaming: PostgreSQL, Debezium and Kafka (experimental)"),
-      streams.length ? [
+      labRows("streaming", [
         stream("streaming", "Main matrix", "Consumers that crash, and logs that repeat", streams.filter((r) => isDefault(r.options))),
         stream("streaming-additional", "Complementary", "The same with other data or settings", streams.filter((r) => !isDefault(r.options))),
-      ] : absent("streaming", "streaming"),
+      ]),
       lab("Lakehouse: Apache Iceberg (experimental)"),
-      lake?.runs.length ? [...lake.populations.map(lakeLine), otherData(lake.runs.filter((r) => !isLakeDefault(r)))] : absent("lakehouse", "lakehouse"),
+      labRows("lakehouse", lake?.runs.length ? [...lake.populations.map(lakeLine), otherData(lake.runs.filter((r) => !isLakeDefault(r)))] : null),
       lake?.races ? h("tr", { "data-lab": "lakehouse-races" }, rowHead(link("lakehouse", { id: "contention" }, "Races of several writers"), h("small", null, "Exploratory")), number(count(lake.races.races.length)), h("td", { colspan: 5 }, "They measure time and refusals on one machine, and are not right or wrong.")) : null,
-    ].flat().filter(Boolean), { class: "labs", cards: true }),
-    h("p", { class: "quiet small" }, "Each row asks other questions, of another pipeline. So nothing is added up, and there is no rate over all of them. A wrong result that was predicted is a result as well. What follows on this page is batch."));
+    ].flat(3).filter(Boolean), { class: "labs", cards: true }),
+    h("p", { class: "quiet small" }, "Each row asks other questions, of another pipeline. So nothing is added up, and there is no rate over all of them. A wrong result that was predicted is a result as well.", RUNS.length ? " What follows on this page is batch." : null));
 }
 
 function codeText(code) {
@@ -549,6 +560,7 @@ function resultOf(run, check) {
 
 function detection(params) {
   const latest = latestOfEach(RUNS.filter(isJudged));
+  if (!latest.length) return [h("h1", null, "Detection and recovery"), note("none", "No batch run has a result yet, so nobody can say who noticed what. "), h("p", null, link("runs", {}, "What there is of them"))];
   const filters = { incident: params.get("incident") ?? "", strategy: params.get("strategy") ?? "", by: params.get("by") ?? "" };
   const results = h("div", { id: "results" });
   const update = () => {

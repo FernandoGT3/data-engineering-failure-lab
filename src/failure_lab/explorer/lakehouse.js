@@ -40,14 +40,6 @@ const lakeBadge = (run) => {
 
 const CATALOG_NAMES = { postgres: "PostgreSQL", sqlite: "SQLite" };
 
-function noLakehouse(title) {
-  return [
-    h("h1", null, title),
-    note("none", "This report has no lakehouse runs. They need PyIceberg, and most of them a PostgreSQL in Docker as the catalog. Run them, then make the report again:"),
-    h("pre", null, "uv sync --extra lakehouse\nuv run --extra lakehouse failure-lab lakehouse up\nuv run --extra lakehouse failure-lab lakehouse evaluate\nuv run --extra lakehouse failure-lab lakehouse trial all\nuv run failure-lab report"),
-  ];
-}
-
 // ---------------------------------------------------------------- All runs
 
 const POPULATION_KINDS = {
@@ -58,12 +50,14 @@ const POPULATION_KINDS = {
 
 function lakehouse(params) {
   const title = "The commit was confirmed. Is the table right?";
-  if (!LAKE_RUNS.length) return noLakehouse(title);
-  const chosen = LAKE.incidents.find((i) => i.id === params.get("id")) ?? LAKE.incidents[0];
+  if (!LAKE_RUNS.length && !LAKE?.races) return emptyLab("lakehouse", title);
+  const first = LAKE_RUNS.length ? LAKE.incidents[0].id : "contention"; // races are all there is
+  const chosen = LAKE.incidents.find((i) => i.id === params.get("id")) ?? LAKE.incidents.find((i) => i.id === first);
   const others = LAKE_RUNS.filter((r) => !isLakeDefault(r));
   return [
     h("h1", null, title),
     h("p", { class: "lead" }, "Apache Iceberg keeps a table as files, and a catalog that points to the current version of them. Here, writers die while they commit, meet each other, and wake up late. Tables go back in time, change their columns, and are cleaned up while somebody is at work. The reference of the lab is never shown to any strategy."),
+    leftOutNote("lakehouse"),
     section("What was run", populationTable(),
       h("p", { class: "quiet small" }, "Each row asks questions of its own, so there is no rate over all of them. A hypothesis that held is not the same as a table that is right: many predict that a strategy fails. The races measure one machine, and are listed under Contention.")),
     section("Questions and outcomes",
@@ -71,10 +65,10 @@ function lakehouse(params) {
         h("a", { href: address("lakehouse", { id: i.id }), "aria-current": i === chosen ? "true" : null }, /^F\d/.test(i.id) ? h("b", null, `${i.id} `) : null, i.name))),
       lakeIncident(chosen)),
     others.length ? section("Runs with other data", h("p", null, "Somebody ran these on purpose. They are not counted above."), h("details", { id: "lake-others" }, h("summary", null, plural(others.length, "run")), h("ul", null, others.map((r) => h("li", null, h("a", { href: lakeAddress(r) }, `${lakeName(r)}, ${r.strategy}`), `: ${r.outcome}`))))) : null,
-    secondReadings(),
-    section("What ran", h("p", { class: "quiet", id: "lake-origin" },
+    LAKE_RUNS.length ? secondReadings() : null,
+    LAKE.origin ? section("What ran", h("p", { class: "quiet", id: "lake-origin" },
       `PyIceberg ${LAKE.origin.packages.pyiceberg}, PyArrow ${LAKE.origin.packages.pyarrow}, DuckDB ${LAKE.origin.packages.duckdb}. Recorded ${when(LAKE.origin.first)} to ${when(LAKE.origin.last)}, not live. Made by `,
-      LAKE.origin.code.flatMap((code, i) => [i ? "; " : "", codeText(code)]), ". One machine, one table for each run, and a local directory instead of an object store.")),
+      LAKE.origin.code.flatMap((code, i) => [i ? "; " : "", codeText(code)]), ". One machine, one table for each run, and a local directory instead of an object store.")) : null,
   ];
 }
 
@@ -182,7 +176,7 @@ function secondReadings() {
 
 function lakeRun(params) {
   const title = "Lakehouse run";
-  if (!LAKE_RUNS.length) return noLakehouse(title);
+  if (!LAKE_RUNS.length) return emptyLab("lakehouse", title);
   const run = params.has("run") ? lakeRunById.get(params.get("run")) : LAKE_RUNS.find((r) => r.family === "resent" && r.outcome === "wrong") ?? LAKE_RUNS[0];
   const picker = h("div", { class: "filters" }, select("lake-run", "Run", LAKE.families.map((f) => ({
     label: f.name, options: LAKE_RUNS.filter((r) => r.family === f.id).map((r) => [r.id, `${lakeName(r)}: ${r.strategy}`]),
