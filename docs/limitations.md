@@ -45,10 +45,10 @@ per group, and a small log with a known end. Its identities are valid for one Po
 strategies always shows states that the source had, and that one stops for good if a record is missing. Nothing in it is
 exactly-once from end to end.
 
-**The image of Debezium cannot be pinned for long.** Its registry [deletes the old image](streaming.md#technologies)
-whenever it builds the tag again, which is almost every night. So a new clone, CI and the publication of the demo fail
-after that, until somebody changes the digest. What would last is an image made here, from the official one of Kafka and
-the connector from Maven Central, checked by its hash. That changes a laboratory that is released, and is not decided.
+**What can be downloaded today can be gone tomorrow.** It has happened: the image of Debezium that version 0.2.0 names was
+deleted by its registry, so a new clone of that version cannot start the streaming lab. Since 0.3.0 the lab [makes that
+image itself](streaming.md#the-image-of-kafka-connect), from places that have kept what they published so far. All labs
+still depend on Docker Hub, Maven Central and PyPI. Their hashes are fixed here, and their existence is not.
 
 ## Lakehouse
 

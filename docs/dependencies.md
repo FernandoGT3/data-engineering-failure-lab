@@ -50,4 +50,4 @@ There is no `NOTICE` file, because nothing that would require one is redistribut
 
 ## Known vulnerabilities
 
-CI runs `uv audit` on everything that `uv.lock` can install. On 2026-12-28 it reported none.
+CI runs `uv audit` on everything that `uv.lock` can install. On 2026-12-30 it reported none.

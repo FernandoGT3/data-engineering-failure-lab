@@ -136,10 +136,11 @@ its default. Nobody noticed, and the documentation said an hour. It made no diff
 sent again was the same in every capture of a case, except for one of F11, in which more rows had left before the crash.
 A test now reads the settings that the worker really uses.
 
-The 92 experiments ended as before, with the hour and with the minute. What changed from capture to capture had done so
-[before](#what-can-differ-from-one-capture-to-the-next). A change [at the very position of a
-snapshot](incidents/F11-snapshot.md#a-change-at-the-very-position-of-a-snapshot) seems to be more common: it was in both
-matrices with this image, and in none of the last four with the old one.
+The 92 experiments ended as before, with the hour and with the minute, and what changed from one matrix to the next was
+[known to change](#what-repeats-exactly-and-what-does-not). A change [at the very position of a
+snapshot](incidents/F11-snapshot.md#a-change-at-the-very-position-of-a-snapshot) was in 2 of 4 captures with this image
+where it can matter, and in 2 of 18 with the old ones. So it needs neither of them, and the numbers are too small to say
+which has it more often.
 
 **To change a version,** read the release notes of Debezium for the versions of Kafka that it was tested with, and then:
 
@@ -156,17 +157,8 @@ evaluate`, and compare the results with the documented ones before anything else
 
 **Version 0.2.0** stays as it was released, so its own references are broken, and a new clone of that tag cannot start
 the streaming lab. The maintainer keeps a copy of the old image. With it, and with one changed line, the 92 experiments of
-the tag ended as documented on 2026-12-30.
-
-### What can differ from one capture to the next
-
-Outcomes, exit codes, lost and repeated changes and the amounts are the same each time, with
-[one exception](incidents/F11-snapshot.md#a-change-at-the-very-position-of-a-snapshot). These are not:
-
-- Positions in the log of PostgreSQL, transaction numbers and names
-- In `healthy`, how often readers looked, because they read while the source is still changing. So also what they saw
-  and how much `ordered` held back
-- How many rows of a snapshot had left before the crash
+the tag ended as documented on 2026-12-30. That shows that the old results can still be repeated by whoever has the image,
+and not that 0.2.0 works again.
 
 ## Architecture
 
@@ -379,9 +371,10 @@ rows. One lost change can make three rows wrong, and a change that is applied tw
 | Outcome, exit code and lag of every documented case | Durations |
 | Lost and repeated changes, revenue, and every difference with the reference | In `healthy`, whose consumers read while the source writes: how many states were seen or torn, and how many changes waited |
 | – | In `snapshot-repeated`, the revenue of `resilient`: +7,462.57 or +7,477.33, [wrong either way](incidents/F11-snapshot.md#a-change-at-the-very-position-of-a-snapshot) |
+| – | In `snapshot-interrupted`, how many rows had left before the crash. In 10 of 11 captures it was 6, and the revenue of `resilient` +7,648.23. In one it was 12, and +7,462.57 |
 | What was held back, in changes and transactions, except in `healthy` | The same in bytes, by about 1%, because internal numbers have other digits |
 
-Three evaluations of the 92 experiments, one of them in another checkout, agreed on the left side field by field. Tests
+Seven evaluations of the 92 experiments, with four images of Kafka Connect and in three checkouts, agreed on the left side. Tests
 and hypotheses only use the left side, and bounds such as "none" or "at least one" for the right side.
 
 ## Safety
