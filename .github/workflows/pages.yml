@@ -138,7 +138,8 @@ jobs:
         # GitHub Pages may hand out the files of before for up to ten minutes.
         run: |
           for attempt in {1..12}; do
-            if uv run --no-sync failure-lab fetch-demo "$ADDRESS" "public-$attempt" &&
+            if curl -fsS "${ADDRESS%/}/SHA256SUMS" | cmp - approved/SHA256SUMS &&
+              uv run --no-sync failure-lab fetch-demo "$ADDRESS" "public-$attempt" &&
               cmp "public-$attempt/SHA256SUMS" approved/SHA256SUMS; then exit 0; fi
             sleep 60
           done

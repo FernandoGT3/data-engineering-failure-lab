@@ -6,9 +6,15 @@ answers "what did consumers see, who noticed, and is it right now?".
 ![Two strategies in the same incident](images/explorer-compare-light.png)
 
 The [public demo](https://fernandogt3.github.io/data-engineering-failure-lab/) is the output of `failure-lab demo`,
-built and published by GitHub Actions. It shows 156 recorded runs: 64 of the batch lab and the 92 of the streaming
-matrix. The services of the streaming lab only run while it is being built. Nothing runs behind the pages. It is version
-0.2.0, and does not show the [lakehouse lab](lakehouse.md) yet.
+built and published by GitHub Actions. It shows 570 recorded runs of version 0.3.0:
+
+| Lab | Runs | Beside them, and not counted |
+|---|---|---|
+| Batch | 60 of the main matrix, and 4 with other data | – |
+| Streaming | 92 | – |
+| Lakehouse | 98 of the main matrix, and 316 trials | The same with another catalog (371), and 27 races |
+
+The services only run while it is being built. Nothing runs behind the pages.
 
 ## Build it
 
@@ -18,14 +24,15 @@ uv run failure-lab report --run-id <run_id> --run-id <run_id> --output reports/s
 uv run failure-lab demo
 uv run failure-lab demo --streaming-dir artifacts/streaming    # after "failure-lab streaming evaluate"
 uv run failure-lab demo --lakehouse-dir artifacts/lakehouse    # after "failure-lab lakehouse evaluate" and "trial all"
+uv run failure-lab check-demo reports/demo                     # is it all that the public one has to have?
 ```
 
 `report` covers every run in `artifacts/`, or the ones you name, the streaming runs in `artifacts/streaming`, and the
 lakehouse runs in `artifacts/lakehouse`. `demo` first runs every batch incident with every strategy, which takes a few
 minutes, and reports only those runs. With `--streaming-dir` it adds the documented streaming experiments, and nothing
 else that is in that directory. It refuses if one of the 92 is missing or did not end as documented. `--lakehouse-dir`
-does the same with the 414 documented runs of the lakehouse lab. The workflow that publishes the demo does not use it.
-Both print the address of a page. Open it in a browser: it needs no server and no network.
+does the same with the 414 documented runs of the lakehouse lab. The public demo has [both, and the
+races](releasing.md#3-publish-the-demo). `report` and `demo` print the address of a page. Open it in a browser: it needs no server and no network.
 
 ## Views
 
@@ -158,6 +165,9 @@ without trusting that: for paths, the names of the user and the machine, email a
 values of environment variables that sound secret, links, and unexpected types of files. It names the file and the
 kind of problem, not the value. It cannot recognize everything, so it does not replace reading.
 
+`SHA256SUMS` lists every file of the site. `sha256sum -c SHA256SUMS`, in its directory, finds what was damaged or changed
+later. `failure-lab fetch-demo <address> <directory>` downloads a published site by that list, and compares.
+
 All displayed text is inserted as text, never as HTML. A content security policy also keeps the pages from loading
 or sending anything, or running a script that is not one of their own files.
 
@@ -177,6 +187,7 @@ repository, without their tables. `tests/test_lakehouse_evidence.py` also damage
   thousands.
 - The description of a lakehouse table is made at the end of its experiment. Runs from before phase 7C have none, and
   the page says so.
-- Tested automatically in Chrome. For version 0.1.1, the batch views were also opened by hand in WebKitGTK 2.52, at two
-  sizes. Firefox was not tried.
+- Tested automatically in Chrome. For version 0.3.0, all 732 addresses that the pages of the demo link to were also
+  opened by a script, in Chrome 159 and in WebKitGTK 2.52, at the size of a desktop, a tablet and a phone. That found two
+  views that were wider than a phone. Firefox was not tried.
 - Error messages are part of the report. See above before you share one.
