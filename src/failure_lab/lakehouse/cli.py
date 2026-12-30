@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 from failure_lab.lakehouse import catalogs
@@ -20,6 +21,7 @@ from failure_lab.lakehouse.contention_experiment import (
     check_guesses,
     race,
 )
+from failure_lab.lakehouse.crosscheck import verify
 from failure_lab.lakehouse.experiment import ExperimentError, run_cells
 from failure_lab.lakehouse.inspection import Inspection
 from failure_lab.lakehouse.scenarios import CASES, CELLS, SCENARIOS, Options
@@ -65,6 +67,9 @@ def main(argv: list[str]) -> int:
     snapshots = commands.add_parser("snapshots", help="show the history of a table of a run")
     snapshots.add_argument("run", type=Path, help="the directory of the run")
     snapshots.add_argument("--at", metavar="SNAPSHOT", help="read the table as of this snapshot")
+    verify_ = commands.add_parser("verify", help="read the tables of experiments a second time")
+    verify_.add_argument("directory", type=Path, help="of an evaluation, or of all of them")
+    verify_.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args(argv)
     try:
         if args.command == "up":
@@ -76,6 +81,8 @@ def main(argv: list[str]) -> int:
                 print(f"{service['Service']:<10} {service['State']:<10} {service['Health'] or '-'}")
         elif args.command == "snapshots":
             _snapshots(parser, args)
+        elif args.command == "verify":
+            return _verify(parser, args)
         elif args.command == "storm":
             return _storm(args)
         elif args.command == "races":
@@ -88,6 +95,22 @@ def main(argv: list[str]) -> int:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
     return EXIT_OK
+
+
+def _verify(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """The tables stay as they are. A difference is no error of this command, and still not good."""
+    readings = verify(args.directory, args.jobs)
+    if not readings:
+        parser.error(f"no experiment in {args.directory}")
+    words = {True: "agree", False: "DIFFER", None: "not compared"}
+    for name, reading in readings.items():
+        if reading["agree"] is None:
+            print(f"{name}: {reading['because']}")
+        for found in reading.get("differences", ()):
+            print(f"{name}: {found['aspect']}, {found['where']}")
+    counts = Counter(words[reading["agree"]] for reading in readings.values())
+    print(", ".join(f"{word}: {counts[word]}" for word in words.values()))
+    return EXIT_OK if counts["agree"] == len(readings) else EXIT_REFUTED
 
 
 def _storm(args: argparse.Namespace) -> int:

@@ -12,6 +12,7 @@ from failure_lab.lakehouse.contention import TROUBLES
 from failure_lab.lakehouse.contention_experiment import troubled
 from failure_lab.lakehouse.continuity import CONTINUED
 from failure_lab.lakehouse.continuity_experiment import continued
+from failure_lab.lakehouse.crosscheck import problems_of, second_reading
 from failure_lab.lakehouse.experiment import new_directory, run_cells
 from failure_lab.lakehouse.history import ASKED, FOLLOWED, RESENT
 from failure_lab.lakehouse.history_experiment import asked, followed, resent
@@ -90,8 +91,14 @@ def _keep(results: list[dict]) -> list[dict]:
             f"select metadata_location from iceberg_tables where catalog_name = '{stage.name}'"
         ).scalar_one()
     stage.catalog.engine.dispose()
+    reading = second_reading(location)
+    problems = problems_of(reading, stage.differs, stage.unreadable)
     for result in results:
         result["evidence"] = str(stage.directory)
+        result["second_reading"] = reading
+        if problems:
+            result["problems"] = [*result["problems"], *problems]
+            result["hypothesis"] |= {"held": False, "as_documented": False}
     kept = {
         "metadata": f"warehouse/{'/'.join(location.rsplit('/', 4)[1:])}",
         "results": [{k: v for k, v in r.items() if k != "evidence"} for r in results],

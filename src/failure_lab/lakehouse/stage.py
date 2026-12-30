@@ -90,6 +90,8 @@ class Stage:
         self.looks: list[dict] = []
         self.reads: list[dict] = []
         self.problems: list[str] = []  # why this was not the experiment that it was meant to be
+        self.differs: set[str] = set()  # what it breaks on purpose, see crosscheck.py
+        self.unreadable = False  # nobody can open the table at the end, and that is a finding
         self.started = time.monotonic()
 
     def start(

@@ -14,6 +14,7 @@ from pathlib import Path
 from failure_lab.journal import read_journal
 from failure_lab.lakehouse import catalogs
 from failure_lab.lakehouse.connection import LosesTheReply
+from failure_lab.lakehouse.crosscheck import problems_of, second_reading
 from failure_lab.lakehouse.inspection import FILE_KINDS, Inspection, revenue
 from failure_lab.lakehouse.memory import OPERATION_ID
 from failure_lab.lakehouse.precedence import known_precedence
@@ -248,6 +249,8 @@ def _judge(run: Run, before: list[Operation], concurrent: list[Operation]) -> di
         run.check(f"snapshot {look['snapshot']} is not what it was", look["state"] == known)
     run.check("two readers disagree", all(s["readers_agree"] for s in snapshots))
     run.check("needed files are missing", not any(storage[k]["missing"] for k in storage))
+    reading = second_reading(final.location)
+    run.problems += problems_of(reading)
     # Where the result is right, nobody has seen half of an operation, unless it was two commits.
     kept = result == "wrong" or bool(seen["never_meant"]) == (
         run.strategy.split and run.case.point is None
@@ -287,6 +290,7 @@ def _judge(run: Run, before: list[Operation], concurrent: list[Operation]) -> di
         "storage": storage,
         "snapshots": snapshots,
         "versions": final.versions,
+        "second_reading": reading,
         "metadata": f"warehouse/{'/'.join(final.location.rsplit('/', 4)[1:])}",
         "seconds": round(time.monotonic() - run.started, 2),
     }
