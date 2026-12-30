@@ -139,6 +139,48 @@ def test_every_view_opens_without_errors(visit, view):
     assert levels[0] == 1 and all(b <= a + 1 for a, b in pairwise(levels)), "a skipped heading"
 
 
+PROBE = """addEventListener("load", () => setTimeout(() => {
+  const { clientWidth, scrollWidth } = document.documentElement;
+  parent.postMessage([location.hash, clientWidth, scrollWidth], "*");
+}, 500));"""
+FRAMES = """<!doctype html><html><body><script>
+addEventListener("message", (e) => {
+  const p = document.createElement("p");
+  p.textContent = JSON.stringify(e.data);
+  document.body.append(p);
+});
+</script>%s</body></html>"""
+
+
+@pytest.mark.parametrize("width", (375, 768))
+def test_no_view_is_wider_than_the_screen(site, tmp_path, width):
+    """A page that is too wide can be moved sideways on a phone, and hides what it says."""
+    copy = shutil.copytree(site, tmp_path / "site")
+    index = (copy / "index.html").read_text()
+    script = '<script src="app.js"></script>'
+    assert script in index
+    (copy / "index.html").write_text(
+        index.replace(script, f'{script}<script src="probe.js"></script>')
+    )
+    (copy / "probe.js").write_text(PROBE)
+    views = VIEWS + STREAMING_VIEWS + LAKEHOUSE_VIEWS
+    frame = f'<iframe width="{width}" height="800" src="index.html#/%s"></iframe>'
+    (copy / "frames.html").write_text(FRAMES % "".join(frame % view for view in views))
+    command = [CHROME, "--headless", "--disable-gpu", "--no-first-run", "--hide-scrollbars"]
+    command += [f"--user-data-dir={tmp_path / 'profile'}", "--virtual-time-budget=8000"]
+    done = subprocess.run(
+        [*command, "--dump-dom", (copy / "frames.html").as_uri()],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=True,
+    )
+    found = [json.loads(p.text) for p in Document(done.stdout).root.all("p")]
+    assert {address for address, _, _ in found} == {f"#/{view}" for view in views}
+    assert {seen for _, seen, _ in found} == {width}
+    assert [(address, needed) for address, seen, needed in found if needed > seen] == []
+
+
 def test_the_overview_counts_what_is_in_the_artifacts(varied_history, visit):
     main = visit("overview")
     figures = main.one(id="figures")
