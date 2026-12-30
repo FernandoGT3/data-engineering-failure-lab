@@ -64,9 +64,32 @@ engines on the same table.
 | OPS-04 | Notice early that something can no longer be downloaded | Only when somebody runs CI, or cannot install the lab | A run of CI by the calendar, or a small check of every pinned address | P1 |
 | OPS-05 | Tests that cost less time | All of them take about 25 minutes on CI, in nine jobs side by side, and most of an hour on a laptop | Python starts often and slowly, and the tests of the Explorer start a browser for each page. [Measure](observability.md) first | P2 |
 | OPS-06 | Try the Explorer in other browsers, for each release | By hand, in [WebKit](explorer.md#limitations) | An automatic run in Firefox and WebKit, on CI | P2 |
-| OPS-07 | A setting that is asked for, and not applied | Done for Kafka Connect in 0.3.0. The lab [had been wrong about one](streaming.md#the-image-of-kafka-connect) | The same question to PostgreSQL and to the broker: which settings do they really use? | P2 |
+| OPS-07 | **Check the settings that are really in use, in every lab.** What a file or a variable asks for is not what runs, until somebody has asked the running system | Done for Kafka Connect in 0.3.0 | [The rest](#settings-that-are-really-in-use) | P1 |
 
 F12, F13 and F14 are questions of their own, in the [roadmap](roadmap.md#phase-6-streaming-and-cdc-failure-lab).
+
+### Settings that are really in use
+
+In version 0.2.0, the lab asked Kafka Connect to save its positions every hour, the image replaced that by a minute, and
+the documents said an hour. Every test passed, because [no result depended on
+it](streaming.md#the-image-of-kafka-connect). That was luck, and not a property of the method: a setting can be part of a
+hypothesis. It was found by comparing two images, and not by a check.
+
+So OPS-07 is about all labs. For each setting that an experiment or a document relies on, read it from the running system,
+compare it with what was asked for, keep it with the evidence, and refuse to judge a run in which it is another one:
+
+| Where | Examples | Where the answer could come from |
+|---|---|---|
+| Kafka Connect | Interval for positions, time to shut down | Its log at the start. **Done**, by a live test |
+| Debezium's connector | Mode of the snapshot, boundaries of transactions, tombstones | `GET /connectors/<name>/config`, and its log |
+| Kafka | Partitions, retention, compaction | `describe_configs` of the broker and of each topic |
+| Consumers | Automatic commits, where to begin without an offset | The log of the client, with `debug=conf` |
+| PostgreSQL, for both labs | Level of the log, durability of a commit, isolation, timeouts | `pg_settings`, in the session that does the work |
+| Iceberg | Version of the format, repetitions of a commit | The properties in the metadata of the table, and not in the code |
+| DuckDB and dbt | Threads, size of a block | `duckdb_settings()` and `pragma database_size`, on the connection that is used |
+
+Nothing but the first row is implemented. Which settings matter has to be decided for each hypothesis first, or the list
+gets long and says little.
 
 ## For the external list
 
@@ -85,3 +108,4 @@ Which entries may be the same. Nothing is merged or renamed here. That is a deci
 | OPS-01 | An entry about the image of Debezium, or the infrastructure of streaming | Done |
 | OPS-02, OPS-03 | Entries about reproducing old versions | |
 | OPS-05 | An entry about the duration of the tests | |
+| OPS-07 | Entries about evidence, versions or the environment of an experiment | It concerns all three labs, so it may be part of an existing entry |
