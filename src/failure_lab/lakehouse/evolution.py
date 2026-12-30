@@ -26,6 +26,11 @@ Three trials were **restated before their first run**: ``partitions-changed`` of
 become days. When the partitions of another experiment were first used, PyIceberg refused to write
 into partitions by month: that takes the package ``pyiceberg-core``, which this lab does not have.
 So partitions are made from whole columns here. The first version is in commit cab75ef.
+
+Three trials were **added before the first run** of F18, when its code was being written:
+``name-reused-optional``, ``partition-renamed`` and ``names-exchanged``. The source says that the
+values of a column are found by its number, but those of its partition by its name. And a column
+that must not be empty might protect a table from a writer that uses names.
 """
 
 from failure_lab.lakehouse.trials import table
@@ -127,6 +132,10 @@ WRITTEN = table(
         "The owner renames a column, and gives its name to a new one",
         "wrong right rejected right",
     ),
+    name_reused_optional=(
+        "The same, and the column that lost its name may be empty",
+        "wrong right rejected right",
+    ),
     # PyIceberg leaves out a column whose number the table does not have, and says nothing.
     removed=("The owner removes a column that it writes", "failed right rejected rejected"),
     # Like changed-meaning in F05: names, types and numbers stay. The owner raises a number of its
@@ -162,20 +171,30 @@ WRITTEN = table(
 # PyIceberg answers with the help of the partitions, get the same answers as a look at all rows, and
 # if a look at all rows shows what was written.
 PARTITIONED = table(
-    ("operation-id", "conditional"),
-    changed_before=("The table gets partitions. Then the writer goes on", "right right"),
-    changed_under_way=("The same, between its look and its commit", "right right"),
+    ("operation-id", "conditional", "contract"),
+    changed_before=("The table gets partitions. Then the writer goes on", "right right -"),
+    changed_under_way=("The same, between its look and its commit", "right right -"),
     # The catalog refuses. PyIceberg repeats with the same files, and takes their status for the
     # value of the new column. The files do not have that column, so readers believe it.
     refined_and_repeated=(
         "A column is added, and replaces the status as the partition, while the files of the "
         "writer are ready",
-        "wrong right",
+        "wrong right -",
     ),
     # Files without a partition do not fit into a list with one.
     introduced_and_repeated=(
         "A table without partitions gets some while the files of the writer are ready",
-        "failed right",
+        "failed right -",
+    ),
+    # The writer hands over the numbers of the columns, and the names that they had once.
+    partition_renamed=(
+        "The column that the partitions are made from gets another name. Then the writer goes on",
+        "failed failed right",
+    ),
+    # Nothing is missing, so nothing fails. The files get the values of the other column.
+    names_exchanged=(
+        "That column and another one exchange their names. Then the writer goes on",
+        "wrong wrong right",
     ),
 )
 
