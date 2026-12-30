@@ -1,4 +1,4 @@
-# Backlog of the lakehouse lab
+# Backlog
 
 What the experiments have recommended, and what became of it. The [roadmap](roadmap.md) has the questions of whole
 phases. This page has the smaller pieces.
@@ -8,25 +8,27 @@ phases. This page has the smaller pieces.
 > LH-13 on, the numbers are proposals from F17 and F19, and have to be confirmed there.
 
 > LH-21 and LH-22 are proposals from the review of F17 and F19. This page ended at LH-20, so they are the next free numbers here.
-> Whether they are free in the external list as well has to be confirmed there, and so do LH-23 to LH-27.
+> Whether they are free in the external list as well has to be confirmed there, and so do LH-23 to LH-27. What is about the
+> whole project has names that begin with OPS, for the same reason. [The last section](#for-the-external-list) proposes
+> what belongs to what.
 
-## Investigated
+## Lakehouse: investigated
 
 | | Recommendation | Result | Open |
 |---|---|---|---|
 | F15, F16 | Interrupted commits, concurrent writers | [F15](incidents/F15-interrupted-commit.md), [F16](incidents/F16-concurrent-writers.md) | – |
 | LH-06 | Limited repetitions, pauses, random parts | [`bounded` and `patient`](incidents/F16-concurrent-writers.md#with-an-end) | Good values for the limits. Those of this lab are examples |
 | LH-07 | Keep the identity of an operation after an expiry | [Three memories survive it](incidents/F19-orphan-files-expiration.md#what-is-forgotten), each with a condition | When entries may be removed (LH-14) |
-| LH-08 | A second reader of the metadata, independent of PyIceberg | [It exists](lakehouse.md#a-second-reader-of-the-metadata), runs after each experiment, and found two mistakes | It knows what this lab writes. Another engine would be stronger |
+| LH-08 | A second reader of the metadata, independent of PyIceberg | Done, for what this lab writes. [It exists](lakehouse.md#a-second-reader-of-the-metadata), runs after each experiment, and found two mistakes | Another engine would be stronger (LH-27) |
 | LH-09 | Writers that hang, timeouts of the catalog | [Timeouts of PostgreSQL](incidents/F16-concurrent-writers.md#with-an-end) end the wait on both sides | Catalogs that are servers |
 | LH-11 | Snapshots that exist, and states that were published | [They differ in two ways](incidents/F17-rollback-time-travel.md#asked-about-the-past) | A time of publication that does not come from the writer (LH-16) |
 | LH-12 | Cleaning while writers are at work | [A fence is safe under conditions](incidents/F19-orphan-files-expiration.md#why-the-fence-holds-and-when-it-does-not), a window is not | Readers and other branches |
-| LH-13 | An agreement on what everybody carries on who adds a snapshot | [A contract, and strategies that notice a breach](lakehouse.md#the-memory-of-a-table) | Writers that have never heard of it. Several producers |
+| LH-13 | An agreement on what everybody carries on who adds a snapshot | Done, as a contract: [it is written down, and strategies notice a breach](lakehouse.md#the-memory-of-a-table) | It binds nobody who has never heard of it. Several producers |
 | LH-21 | A dry run that changes nothing, and a maintenance that says what it did | [Done](incidents/F19-orphan-files-expiration.md#what-the-maintenance-says). Proposed as P1 | – |
 | LH-22 | Compare files by their whole path | [Done](incidents/F19-orphan-files-expiration.md#what-the-maintenance-says). Proposed as P2 | Links and other storage are refused, not supported |
-| F18 | Schema and partition evolution | [F18](incidents/F18-schema-partition-evolution.md) | Partitions by time and by bucket (LH-23), and format 3 |
+| F18 | Schema and partition evolution | Done: [F18](incidents/F18-schema-partition-evolution.md) | Partitions by time and by bucket (LH-23), and format 3 |
 
-## Open
+## Lakehouse: open
 
 | | Recommendation | Why | Priority |
 |---|---|---|---|
@@ -49,9 +51,37 @@ Nothing was reported to the PyIceberg project yet, and F18 adds
 other partitions, partitions that are found by the name of a column, fewer decimals, and a column of earlier partitions
 that can be removed. Each needs a small example against the current version first.
 
-One thing is open in the streaming lab, and not only on this branch: the image of Debezium
-[cannot be pinned for long](limitations.md#streaming), so CI of `main` and the publication of the demo fail as well, once
-its digest is gone. It has no number here, because it is not about the lakehouse lab.
-
 Also still open from before: object storage, REST catalogs, a loss of power, commits to several tables, and other
 engines on the same table.
+
+## The whole project
+
+| | Recommendation | State | Open | Priority |
+|---|---|---|---|---|
+| OPS-01 | An image of Kafka Connect that can be made again | Done in 0.3.0: [built from an official image and a signed release](streaming.md#the-image-of-kafka-connect) | – | – |
+| OPS-02 | Keep what the lab depends on, for years | Partly. Pins stop changes, not deletions. The maintainer has a copy of the image of 0.2.0 | A copy of the images, the connector and the Python packages of each release, with hashes, and a test that builds from the copy alone | P1 |
+| OPS-03 | Keep the evidence, for years | Partly. The site of each release is [attached to it](releasing.md#4-tag-and-release), and so is the last one of 0.2.0 | Logs, journals and tables are only in artifacts that GitHub deletes, or on one machine | P2 |
+| OPS-04 | Notice early that something can no longer be downloaded | Only when somebody runs CI, or cannot install the lab | A run of CI by the calendar, or a small check of every pinned address | P1 |
+| OPS-05 | Tests that cost less time | All of them take about 25 minutes on CI, in nine jobs side by side, and most of an hour on a laptop | Python starts often and slowly, and the tests of the Explorer start a browser for each page. [Measure](observability.md) first | P2 |
+| OPS-06 | Try the Explorer in other browsers, for each release | By hand, in [WebKit](explorer.md#limitations) | An automatic run in Firefox and WebKit, on CI | P2 |
+| OPS-07 | A setting that is asked for, and not applied | Done for Kafka Connect in 0.3.0. The lab [had been wrong about one](streaming.md#the-image-of-kafka-connect) | The same question to PostgreSQL and to the broker: which settings do they really use? | P2 |
+
+F12, F13 and F14 are questions of their own, in the [roadmap](roadmap.md#phase-6-streaming-and-cdc-failure-lab).
+
+## For the external list
+
+Which entries may be the same. Nothing is merged or renamed here. That is a decision for whoever keeps that list:
+
+| Here | Compare with | Why |
+|---|---|---|
+| LH-08, LH-27 | Each other | LH-27 is the part of LH-08 that is open. If one entry is enough, keep LH-08 as done and LH-27 as open |
+| LH-07, LH-13, LH-14 | Each other | The memory of a table: that it exists, who has to keep it, and when it may be shortened. Three questions, and not duplicates |
+| LH-11, LH-16 | Each other | LH-16 is what LH-11 left open |
+| LH-12, LH-19 | Each other | LH-19 is one possible solution for what LH-12 left open |
+| LH-21, LH-22 | Entries about maintenance or a dry run, from before LH-06 | Both came from the review of F19, where they were called P1 and P2, which are not priorities |
+| LH-23 | An entry for F18, or for partitions | F18 itself is done. Only partitions by time and bucket are open |
+| LH-24, LH-26 | Each other, and an entry about checks on the distribution of values | All three want to notice that a value has another meaning, or is gone |
+| F18 | An incident, and maybe also an entry with a number | If there is one, it can be closed |
+| OPS-01 | An entry about the image of Debezium, or the infrastructure of streaming | Done |
+| OPS-02, OPS-03 | Entries about reproducing old versions | |
+| OPS-05 | An entry about the duration of the tests | |
