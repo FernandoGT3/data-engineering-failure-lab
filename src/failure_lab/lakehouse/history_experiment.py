@@ -54,7 +54,7 @@ def verdict(stage: Stage, trial: Trial, family: str, name: str, strategy: str, *
         "problems": stage.problems,
         "hypothesis": {
             "outcome": expected,
-            "held": not stage.problems and outcome == expected,
+            "held": not stage.problems and outcome == expected if trial.predicted else None,
             "as_documented": not stage.problems and outcome == trial.documented(strategy),
         },
         "seconds": round(time.monotonic() - stage.started, 2),

@@ -660,7 +660,8 @@ class Attempt:
     value: object = None
     value_afterwards: object = None
     as_it_was: Callable[[object], object] = lambda value: value  # for a type that writes it anew
-    prepare: Callable[[Table], None] | None = None
+    prepare: Callable[[Table], None] | None = None  # before there are rows
+    between: Callable[[Table], None] | None = None  # when there are some
 
 
 def _schema(change: Callable) -> Callable[[Table], None]:
@@ -715,6 +716,11 @@ ATTEMPTS = {
     "remove-partition-source": Attempt(
         _schema(lambda update: update.delete_column("status")), prepare=partition_by("status")
     ),
+    "remove-old-partition-source": Attempt(
+        _schema(lambda update: update.delete_column("status")),
+        prepare=partition_by("status"),
+        between=partition_by(without=("status",)),
+    ),
     "to-optional": Attempt(_schema(lambda update: update.make_column_optional("version"))),
     "to-required": Attempt(
         _schema(lambda update: update.update_column("extra", required=True)), StringType(), "x", "y"
@@ -735,7 +741,7 @@ ATTEMPTS = {
     "partition-by-month": Attempt(_spec(_by_month)),
     "month-to-day": Attempt(
         _spec(lambda u: u.remove_field("month").add_field("order_date", DayTransform(), "day")),
-        prepare=_spec(_by_month),
+        between=_spec(_by_month),  # nobody can write to it, see partition-by-month
     ),
     "partition-as-before": Attempt(
         one_after_another(partition_by("status"), partition_by("order_date", without=("status",))),
@@ -769,13 +775,11 @@ def changed(name: str, strategy: str, options: Options, kind: str, root: Path) -
     old = [
         row | ({NEW: attempt.value} if attempt.column else {}) for row in some_orders(options, 1)
     ]
-    if name == "month-to-day":  # nobody can write between the two changes, see partition-by-month
-        _add(table, old)
+    if attempt.prepare:
         attempt.prepare(table)
-    else:
-        if attempt.prepare:
-            attempt.prepare(table)
-        _add(table, old)
+    _add(table, old)
+    if attempt.between:
+        attempt.between(table)
     table.refresh()
     before, steps = table.metadata_location, {}
     facts = {"schema": table.schema().schema_id, "spec": table.spec().spec_id}
@@ -798,6 +802,13 @@ def changed(name: str, strategy: str, options: Options, kind: str, root: Path) -
         )
         | {"evidence": stage}
     ]
+
+
+def _remove_first(table: Table) -> None:
+    table.delete(
+        EqualTo(table.schema().find_column_name(ORDER), some_orders(Options(), 1)[0][ORDER])
+    )
+    table.refresh()
 
 
 def _ids(table: Table) -> dict:
@@ -841,6 +852,11 @@ def _try(attempt: Attempt, name, table: Table, old: Rows, options: Options, step
     if everything is None:
         return "broken"
     if not same(everything, there + new):
+        return "wrong"
+    # Copy-on-write: a file is read, written again without the row, and taken out of its partition.
+    if step("remove one", lambda: _remove_first(table)) is None:
+        return "broken"
+    if not same(_scan(table), there[1:] + new):
         return "wrong"
     return "beyond" if name in BEYOND else "accepted"
 

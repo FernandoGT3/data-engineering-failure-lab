@@ -22,6 +22,8 @@ class Trial:
     # What happens instead, where an experiment refuted the hypothesis. That one stays as it was.
     refuted: dict[str, str] = field(default_factory=dict)
     postgres_only: bool = False
+    # False: it was written down when its outcome was known. It cannot hold or be refuted.
+    predicted: bool = True
 
     def documented(self, strategy: str) -> str:
         return self.refuted.get(strategy) or self.expected[strategy]

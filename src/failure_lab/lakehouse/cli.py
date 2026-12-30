@@ -222,10 +222,10 @@ def trials_as_markdown(results: list[dict]) -> str:
             if any((case, s) in mine for s in strategies):
                 rows.append((trial.description, *(_cell(mine.get((case, s))) for s in strategies)))
         parts.append(_table(rows))
-    held = sum(r["hypothesis"]["held"] for r in results)
+    held = [r["hypothesis"]["held"] for r in results if r["hypothesis"]["held"] is not None]
     known = sum(r["hypothesis"]["as_documented"] for r in results)
     parts.append(
-        f"{held} of {len(results)} hypotheses held. "
+        f"{sum(held)} of {len(held)} hypotheses held. "
         f"{known} of {len(results)} results are the documented ones."
     )
     return "\n\n".join(parts) + "\n"
@@ -237,6 +237,8 @@ def _cell(result: dict | None) -> str:
     hypothesis = result["hypothesis"]
     if hypothesis["held"]:
         return result["outcome"]
+    if hypothesis["held"] is None:
+        return f"{result['outcome']} (observed, not predicted)"
     known = "as documented" if hypothesis["as_documented"] else "NOT DOCUMENTED"
     return f"**{result['outcome']}**, not {hypothesis['outcome']} ({known})"
 

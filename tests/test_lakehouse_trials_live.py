@@ -1,4 +1,4 @@
-"""Every trial of F17, F19 and contention, with both catalogs. As ``test_lakehouse_live.py``."""
+"""Every trial of F17, F18, F19 and the others, with both catalogs. As ``test_lakehouse_live.py``."""
 
 import json
 import os
@@ -79,7 +79,9 @@ def test_the_outcome_is_the_documented_one(kind, family, case, strategy, evaluat
     trial = FAMILIES[family][0][case]
     assert result["problems"] == []
     assert result["outcome"] == trial.documented(strategy)
-    assert result["hypothesis"]["held"] == (strategy not in trial.refuted)
+    assert result["hypothesis"]["held"] == (
+        strategy not in trial.refuted if trial.predicted else None
+    )
 
 
 @pytest.mark.parametrize("kind", EACH["cleaned"])

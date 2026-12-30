@@ -1,4 +1,4 @@
-"""Runs the trials of F17, F19 and contention, several at once, and keeps the evidence of each."""
+"""Runs the trials of F17, F18, F19 and the others, several at once, and keeps the evidence of each."""
 
 import json
 from collections.abc import Callable

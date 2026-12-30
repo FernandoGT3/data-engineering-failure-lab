@@ -33,6 +33,8 @@ values of a column are found by its number, but those of its partition by its na
 that must not be empty might protect a table from a writer that uses names.
 """
 
+from dataclasses import replace
+
 from failure_lab.lakehouse.trials import table
 
 # --- what can be changed --------------------------------------------------------------------------
@@ -239,6 +241,21 @@ WRITTEN["name-reused-and-refused"].refuted["by-name"] = "failed"
 # It plans again, and cannot write to a table with partitions made from a column that it does not
 # hand over. Nothing is changed.
 PARTITIONED["refined-and-repeated"].refuted["conditional"] = "failed"
+
+# Added when a test had shown it, so this one is no prediction. The column of a partition that is no
+# longer in use can be removed. The rows can be read, and more can be added. But no old row can be
+# changed or removed any more, because PyIceberg cannot write down the old partition of its file.
+# The first version of these trials only added rows, and would have called this accepted.
+CHANGED |= table(
+    ("pyiceberg",),
+    remove_old_partition_source=(
+        "The column that the partitions were made from, which are no longer in use",
+        "broken",
+    ),
+)
+CHANGED["remove-old-partition-source"] = replace(
+    CHANGED["remove-old-partition-source"], predicted=False
+)
 
 #   * After this, the cells of ``contract`` in the first two trials about repeated commits were
 #     added, with their hypotheses, before they were run.
